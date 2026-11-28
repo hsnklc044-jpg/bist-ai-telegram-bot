@@ -4,6 +4,75 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 28.11.2026
 
+**K-131. Süreç kurallarının koordinatöre devri (28.11.2026 20:17 kayıt; sahibin kendi yazısı, koordinatör oturumu).**
+- Sahibin sözü: "Kural kısımlarında benim kurallarım değil sana bırakıyorum değişiklik yapıyoruz".
+- **Kapsam:** Koordinatör süreç kurallarını değiştirebilir. Bunlar `otonom_kurallar.md` ve K-kararlarının işleyişe dair maddeleridir.
+- **İşleyiş:** Her değişiklik gerekçesiyle KARARLAR'a ve kural dosyasına yalnız eklenerek yazılır. Eski hali yedeklenir, değişiklik sahibe raporlanır ve geri alınabilir.
+- **Değişmeyenler:**
+  - CLAUDE.md kesin sınırları (K-54).
+  - Koordinatörün güvenlik ve izin sınırları.
+  - İzin denetimi bir adımı reddederse yeniden denenmez.
+- **Koordinatörün kararıyla sabit kalanlar** (gerekçe: sonuçların doğruluğu):
+  - Ölçümden önce ön kayıt yapılır.
+  - Eşik ve ön kayıt sonuçtan sonra değişmez.
+  - Kapı satırları gevşetilmez. Testle gösterilen bir ölçüm hatasının düzeltilmesi (K-130'daki B-040 gibi) bu yasağa girmez.
+- **İlk kararlar:**
+  - K-106 ve K-116 18.12'ye kadar sürer. Gerekçe: S3'ün 30 günlük kararlılık süresi ve 01.12 kurulum zinciri.
+  - Grup B kodu dalda hazırlanabilir.
+  - Denetim düzeltmeleri haftalık 3 iyileştirme sınırına girmez; kurulum yine birer birer yapılır.
+- Kayıt: KARARLAR 14.
+
+**K-130. Onay bekleyen işler için genel onay ve kapsamı (28.11.2026 20:15 kayıt; sahibin kendi yazısı).**
+- Sahibin sözü: "Yapılması gereken ve benim onayıma kalan bütün işler için onay veriyorum".
+- **Kapsadığı işler:**
+  - (a) SINIF2 28.11 listesinin 1. maddesi (S6/S11) ve 2. maddesi (S3): evet. Kurulum en erken 08.12.
+  - (b) Denetimdeki K-T2…K-T7 Grup B tekliflerinin dalda uygulanması. Ölçüm 18.12 sonrası, ön kayıtla yapılır.
+  - (c) `scripts/guncelle.py` düzeltmeleri (B-039, B-041, B-061). Dalda hazırlanır, TEK BAŞINA kuralıyla kurulur.
+  - (d) Kapı satır 2'de yfinance'ın kendi ERROR satırları ayrı sayılır (B-040). Bot ve telegram ERROR'u kapıyı kapatmaya devam eder.
+  - (e) Seans günü 22:15 turunda birleştirme yapılmaz (B-037).
+  - (f) Ölü Windows görevi QuantBIST-YerelIlerleme devre dışı (B-063; silinmedi).
+  - (g) Görev metinlerinin düzeltilmesi (B-064).
+- **Kapsamadığı işler:**
+  - K-54 sınırları.
+  - K-106/K-116'nın kaldırılması.
+  - Ön kaydın atlanması.
+  - Python yükseltmesi: dosya indirmesi gerekir; zamanı gelince dosya adı, kaynak ve boyutla sorulur.
+  - Pil ve uyku ayarı.
+  - Kirli worktree'lerin silinmesi.
+  - Dış izleme ayarları.
+- Kayıt: KARARLAR 13.
+
+**K-129. 25 Aralık'ta XU100 mumu eksik olunca rapor ve tarama günü (28.11.2026 20:12 kayıt; denetim B-006 / K-T1; sahibin onayı: "T1 e de onay veriyorum").**
+- **Sorun:** Yahoo, son 3 yılın 25 Aralık seanslarında XU100 mumunu vermedi; hisselerin mumlarını verdi.
+  - `market.db`'de XU100 için 2023, 2024 ve 2025'in 25 Aralık'ı yok.
+  - Aynı günlerde `official.db`'de 541, 573 ve 592 işlem satırı var.
+- **Bugünkü kodun davranışı:**
+  - Rapor gününü XU100'ün son mumundan alıyor (`core/reports/daily.py`); bu yüzden 25.12.2026 raporu "bayat" diye gönderilmez.
+  - Tarama (`core/screen/engine.py`) bütün hisseleri dışarıda bırakır.
+- **Karar:**
+  - Takvime göre beklenen seansta evrenin en az %98'inde mum varsa, rapor günü ve tarama `latest` o seans olur.
+  - XU100'ün o günkü değeri önceki kapanışla doldurulur ve "XU100 eksik" notu eklenir.
+- **Farkın kaynağı:** yalnız XU100 mumunun eksik olduğu seanslar; son 3 yılda 3 seans.
+- **Doğrulama:** Önce kırmızı sentetik test kurulur: hisselerde 2026-12-25 var, XU100'de yok. Beklenen `build_daily().day == 25.12`, durum "sent" ve taranan hisse sayısı tam.
+- Kurulum 24.12.2026'dan önce, kapıdan ve seans dışında.
+- Kayıt: KARARLAR 12; denetim raporu `docs/denetim/denetim_raporu_2026-11-28.md` §7.3.
+
+**K-128. Eski dal temizliği ve TEK BAŞINA paketlerinin kurulumu koordinatörde (28.11.2026 11:24 ve 19:49 kayıt; sahibin kendi yazıları).**
+- Sahibin sözleri: "Benim komutuma kalmasın otomatik veya senin kontrolünde olsun" ve "TEK BAŞINA paketlerin hepsini kendine bağlayan genişletmeye izin veriyorum".
+- **(1) Eski dal temizliği** koordinatörün işidir: `scripts/dal_arsivle.py` (araçlar klasörü).
+  - Önce `arsiv/<dal>` etiketi origin'e itilir ve okunur; sonra yalnız yerel dal ile temiz worktree kaldırılır.
+  - Geri getirme: `git branch <dal> arsiv/<dal>`.
+  - 28.11'de 47 dal arşivlendi.
+- **(2) TEK BAŞINA paketlerini** (yedek, geri yükleme, kayıt biçimi) koordinatör kurar, robot kurmaz. Şartlar:
+  - Her paket ayrı hafta sonu kurulur.
+  - Kapı 0–6 ve 8 ✅ olmalı.
+  - Aynı SHA'da CI ve dr-drill yeşil olmalı.
+  - Önceki TEK BAŞINA paketin ilk yedeği doğrulanmış olmalı.
+- **Hariç:** `scripts/guncelle.py` ya da `scripts/setup.ps1` değiştiren paket; bunun için sahibin açık yazısı gerekir.
+- İzin denetimi bir kurulumu reddederse yeniden denenmez; sahibe tek satır yazılır.
+- 19:09'da kapsam önce dar tutulmuştu, çünkü izin denetimi genişletmeyi gösteren bir bellek yazımını reddetmişti. Sahibin 19:49 yazısıyla genişletildi.
+- Kayıt: KARARLAR 11 ve "SAHİP İZNİ" satırı.
+
 **K-127. Sistem kontrolü (sahibin talimatı, 28.11.2026, koordinatör oturumunda kendi yazısı; kalıcı; K-126 ile birlikte).** (1) Her madde ölçülebilir eşikle kontrol edilir: canlı bot SHA ve sürüm doğru, bugün 0 hata, yaşam sinyali günde en çok 2 kez kaçar; her zamanlanmış robot turu "başladı" izini bıraktı, eksik tur 0; hiçbir durum kaydı 1 günden eski değil, tarihi geçmiş söz 0, tahmini saat 0; "dalda" denen her SHA uzak depoda okunmuş, birleşmemiş yerel dal en çok 10; son yedek en çok 24 saatlik ve doğrulanmış, depo dışı kopya en çok 7 günlük; haftalık şarj kesilmesi ve kendiliğinden kapanma sayısı yazılır; kusur listesinde tarihi geçmiş erteleme 0, engelsiz açık 0. (2) Her gün akşam betikle otomatik, her pazar derin kontrol karneye, ayda bir dış göz. (3) Kanıtsız satır yoktur: her satırın yanında komut çıktısı, dosya:satır ya da CI numarası; bakılamayan satır "doğrulanmadı" yazılır ve yeşil sayılmaz. (4) Kontrol eden, kontrol edilen olmaz: işi yapan oturum kendi işini yeşil ilan etmez; bağımsız bir denetçi çürütmeye çalışır. (5) Ayda bir bilerek küçük bir hata konur; kontrol yakalamazsa kontrol kusurlu sayılır ve K-126 listesine girer. (6) Sessizlik iyi haber değildir: kontrol betiği çalışmadıysa ya da rapor gelmediyse durum kırmızıdır. (7) Bulgu aynı gün K-126 listesine girer ve oradaki kurallarla düzeltilir. (8) Sahibe rapor tek satırdır: yeşil, sarı ya da kırmızı; yanında yalnız sahibin yapması gereken adım (ne, tek satırlık komut, ne zaman). (9) Ön-mortem: yalnız kolay ölçülenlere bakılır, alışkanlıkla yeşil yazılır, liste bayatlar; önlem: her üç ayda bir liste gözden geçirilir, o dönemde gerçek bir sorunu kaçıran madde düzeltilir, hiçbir şey yakalamayan madde değiştirilir. Uygulama: `scripts/sistem_kontrol.py` (araçlar klasörü, depo dışı; günlük `cikti/koordinator/sistem_kontrol.csv`, sözler `SOZLER.csv`, beklenen turlar `beklenen_turlar.csv`).
 
 ## 27.11.2026
