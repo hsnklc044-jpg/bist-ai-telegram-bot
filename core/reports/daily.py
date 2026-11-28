@@ -546,6 +546,21 @@ SEND_ATTEMPTS = 3
 SEND_PAUSES = (5, 20)  # seconds between attempts
 
 
+class TelegramSendError(RuntimeError):
+    """Telegram refused a part (4xx). B-003: the text is the status and Telegram's reason, never the URL:
+    the URL holds the bot token, and httpx's HTTPStatusError text holds the URL."""
+
+
+def _refusal(response) -> str:
+    """'Telegram HTTP 401: Unauthorized'; the status alone when the answer has no description."""
+
+    try:
+        reason = response.json().get("description")
+    except Exception:  # noqa: BLE001 - not Telegram's JSON (a proxy page): the status says enough
+        reason = None
+    return f"Telegram HTTP {response.status_code}" + (f": {reason}" if reason else "")
+
+
 def send_telegram(text: str, token: str, chat_id: int, post=None, sleep=None, source: str = "günlük rapor",
                   data: bool = False) -> None:
     """
@@ -581,7 +596,9 @@ def send_telegram(text: str, token: str, chat_id: int, post=None, sleep=None, so
 
 
 def _send_part(part: str, token: str, chat_id: int, post, sleep, retryable) -> None:
-    """One part with retries: a network error, a 5xx or a 429 is retried; a 4xx is not."""
+    """One part with retries: a network error, a 5xx or a 429 is retried; a 4xx is not (TelegramSendError)."""
+
+    import httpx
 
     for attempt in range(SEND_ATTEMPTS):
         try:
@@ -600,6 +617,8 @@ def _send_part(part: str, token: str, chat_id: int, post, sleep, retryable) -> N
                 raise
             logger.warning("Telegram send failed, retrying | %s", exc)
             sleep(SEND_PAUSES[min(attempt, len(SEND_PAUSES) - 1)])
+        except httpx.HTTPStatusError as exc:  # B-003: never passed on, its text holds the token
+            raise TelegramSendError(_refusal(exc.response)) from None
 
 
 def _with_backup_line(text: str) -> str:
@@ -953,11 +972,12 @@ def _notify_failure(error: Exception, log_name: str) -> None:
     """Tell the user in Telegram that the scheduled report did not come out."""
 
     try:
+        from core.infrastructure.outbox import scrub
         from core.infrastructure.settings import require_bot_settings
 
         s = require_bot_settings()
         send_telegram(
-            f"⚠️ QuantBIST günlük rapor hazırlanamadı.\n{type(error).__name__}: {error}\n"
+            f"⚠️ QuantBIST günlük rapor hazırlanamadı.\n{scrub(f'{type(error).__name__}: {error}')}\n"
             f"Ayrıntı: {log_name}",
             s.bot_token,
             s.chat_id,
@@ -1303,6 +1323,8 @@ def main(argv: list[str] | None = None) -> int:
     import traceback
     from datetime import datetime
 
+    from core.infrastructure.outbox import scrub
+
     utf8_output(sys.stdout)
     utf8_output(sys.stderr)
     parser = argparse.ArgumentParser(description="QuantBIST daily report")
@@ -1348,11 +1370,12 @@ def main(argv: list[str] | None = None) -> int:
         print(exc)
         return 0
     except Exception as exc:  # noqa: BLE001 - the scheduled run must leave a trace
-        error = traceback.format_exc()
+        error = scrub(traceback.format_exc())  # B-003: no token or monitoring address in a log or runs.csv
+        detail = scrub(f"{type(exc).__name__}: {exc}")
         logger.error("Daily report failed\n%s", error)
         write_log("HATA\n" + error)
-        record_run(started, "failed", detail=f"{type(exc).__name__}: {exc}")
-        run_line("failed", detail=f"{type(exc).__name__}: {exc}")
+        record_run(started, "failed", detail=detail)
+        run_line("failed", detail=detail)
         print(error, file=sys.stderr)
         if args.send:
             _notify_failure(exc, str(log_file or "logs/quantbist.log"))
