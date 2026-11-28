@@ -77,8 +77,8 @@ from core.infrastructure.logger import get_logger
 
 logger = get_logger(__name__)
 _conflict_reported = False  # a second bot with the same token is reported once per run
-_network_reported_at: float | None = None  # a network outage is reported once per NETWORK_REPORT_EVERY
-NETWORK_REPORT_EVERY = 600  # seconds
+_network_reported_at: float | None = None  # a polling outage is reported once per NETWORK_REPORT_EVERY
+NETWORK_REPORT_EVERY = 600  # seconds; a job's failure is never held back by it (B-060)
 
 COMMANDS = (
     ("start", start),
@@ -196,13 +196,20 @@ async def on_error(
     from telegram.error import Conflict, NetworkError
 
     if isinstance(context.error, NetworkError) and not isinstance(context.error, Conflict):
+        job = getattr(context, "job", None)
+        if job is not None:
+            # B-060 (audit 28.11.2026): a job's message that did not go is lost, nothing runs the job again, and the
+            # 10-minute limit below hid the second one (22-24.11). Every one is a line with the job's name, a WARNING.
+            logger.warning("Telegram'a mesaj gönderilemedi: %s (%s: %s)", job.name, type(context.error).__name__,
+                           context.error)
+            return
         # 10.11.2026: the internet was down for an hour and polling logged an ERROR traceback every 30 s.
         # An outage is not a code error: one WARNING without a traceback, again only after a quiet period.
         global _network_reported_at
         now = time.monotonic()
         if _network_reported_at is None or now - _network_reported_at >= NETWORK_REPORT_EVERY:
             _network_reported_at = now
-            logger.warning("Telegram'a ulaşılamıyor (ağ): %s; bot yeniden deniyor.", context.error)
+            logger.warning("Telegram'a ulaşılamıyor (ağ): %s; bot bağlantıyı yeniden deniyor.", context.error)
         return
 
     if isinstance(context.error, Conflict):
