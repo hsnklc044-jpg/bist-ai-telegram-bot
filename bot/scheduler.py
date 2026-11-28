@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import html
 import os
-from datetime import time
+from datetime import time, timedelta
 
 from telegram.ext import Application, ContextTypes
 
@@ -42,6 +42,12 @@ WATCH_JOB = "report_watch"
 # python-telegram-bot lets a job start at most 1 second late; after sleep or a late internet the
 # day's run was skipped silently. A daily job may now start up to 4 hours late, once.
 LATE_START = {"misfire_grace_time": 4 * 3600, "coalesce": True}
+
+# B-036 (audit 28.11.2026): 24.11 the PC slept on battery 13:45-19:57:58, the 20:00 check alarmed at 20:00:16 and the
+# report went at 20:04 (the Windows task's StartWhenAvailable). Right after a wake-up the check runs once more later.
+WAKE_GAP = timedelta(minutes=15)  # no heartbeat this long (the bot beats every 5 minutes): the PC was asleep or off
+WAKE_WAIT = timedelta(minutes=15)  # a gap that ended this recently: the check waits this long, once
+WATCH_AFTER_WAKE_JOB = "report_watch_after_wake"
 
 
 def report_time(raw: str | None = None) -> time | None:
@@ -216,15 +222,43 @@ def mark_sent(check, now, state_path) -> None:
     _write_sent_alerts(path, sent)
 
 
+def just_woke_up(now, path=None) -> bool:
+    """B-036: the latest heartbeat gap of WAKE_GAP or more (logs/heartbeats.csv) ended WAKE_WAIT or less before `now`.
+    A gap still open at `now` ends now (the job runs, so the PC is awake). No record: False, the check runs as before."""
+
+    from itertools import pairwise
+    from pathlib import Path
+
+    from core.reports import slo
+
+    path = Path(path or slo.HEARTBEATS_FILE)
+    try:
+        rows = slo._rows(path) if path.exists() else []
+        beats = sorted(t for r in rows if (t := slo._when(r.get("at"))) and t <= now)
+    except Exception:  # noqa: BLE001 - an unreadable record never holds the check back
+        logger.warning("Heartbeat record unreadable; the health watch runs at once", exc_info=True)
+        return False
+    if not beats:
+        return False
+    return any(end - start >= WAKE_GAP and now - end <= WAKE_WAIT for start, end in pairwise([*beats, now]))
+
+
 async def report_watch_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Weekday 20:00: all health checks; each problem is sent once, repeated only after 3 days.
-    B-002: an alert is marked only after it went out, and one that fails never stops the next one."""
+    B-002: an alert is marked only after it went out, and one that fails never stops the next one.
+    B-036: right after a wake-up nothing is checked yet; the check runs once WAKE_WAIT later, and that run never waits."""
 
     from core.config.paths import LOG_DIR
     from core.infrastructure import outbox
     from core.reports.health import health_checks
 
     now = now_istanbul()
+    if getattr(context.job, "name", None) != WATCH_AFTER_WAKE_JOB and await asyncio.to_thread(just_woke_up, now):
+        later = now + WAKE_WAIT
+        context.job_queue.run_once(report_watch_job, when=later, name=WATCH_AFTER_WAKE_JOB,
+                                   chat_id=context.job.chat_id, job_kwargs=LATE_START)
+        logger.info("Health watch: the PC has just woken up; the check runs at %s (B-036).", f"{later:%H:%M}")
+        return
     checks = await asyncio.to_thread(health_checks, now)
     state = LOG_DIR / ALERT_STATE
     failed = None
@@ -653,8 +687,10 @@ def schedule_official_prices(app: Application, chat_id: int | None = None) -> bo
 
     if app.job_queue is None:
         return False
+    # B-036, CAN-12: with the 1 s default a PC asleep at 02:30 skipped the night's import; LATE_START runs it once on
+    # a wake-up by 06:30 (never at bot start: the next run is always the coming 02:30)
     app.job_queue.run_daily(official_prices_job, time=IMPORT_AT.replace(tzinfo=ISTANBUL), name=OFFICIAL_JOB,
-                            chat_id=chat_id)
+                            chat_id=chat_id, job_kwargs=LATE_START)
     return True
 
 
