@@ -2,6 +2,10 @@ import os
 
 # before any QuantBIST import configures logging
 os.environ["QUANTBIST_LOG_FILE"] = ""
+# B-004 (audit 28.11.2026): in the install folder the real .env must not reach the tests. settings.py's load_dotenv
+# never overwrites a set variable and "" reads as unset, so every run is the CI one (tests/test_b004_env_yalitim.py)
+os.environ.update(dict.fromkeys(("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL", "BACKUP_DIR",
+                                 "DAILY_REPORT_AT", "QUANTBIST_PRICE_SOURCE_KEY"), ""))
 
 import pytest  # noqa: E402
 
