@@ -323,3 +323,22 @@ B-003 ve B-004 için tam paket 2097 geçti, 2 atlandı; ruff temiz. Strateji kla
 - B-001 ve B-002 (bot gönderimi).
 - Bugünkü araç düzeltmelerinin (S50, S51, S52, S54) 4. tur ikinci gözü.
 - K-129 uygulaması, 29.11.
+
+**21:43 güncellemesi.** Sahibin K-132 talimatı yürürlükte. P1 dalda tamamlandı:
+
+| Bulgu | Commit | Ne değişti |
+|---|---|---|
+| B-001 | 3ea3708 | 3 deneme; RetryAfter'a uyulur; zaman aşımları 20/20/20/5 |
+| B-002 | 14db67b | Önce gönderilir, sonra işaretlenir; S4/S5 bekleyen listesi |
+| B-060 | 0909b63 | İş hatası her seferinde iş adıyla loglanır; sistem kontrolüne "kaybolan mesaj" satırı eklendi |
+| B-036 | 65fcdc6 | Uyanıştan sonra 20:00 denetimi bir kez ertelenir; 02:30 işine LATE_START verildi |
+
+- Her düzeltme önce kırmızı testle geldi.
+- Tam paket 2116 geçti, 2 atlandı; ruff temiz.
+- Strateji ve sürüm dosyaları değişmedi.
+
+**Bağımsız 4. tur sonuçları:**
+- Dal arşivleme (S51): çürütülemedi, kapandı.
+- Kanca (S50): gerçek komut geçmişinde 9 yanlış pozitif ve 4 gerileme bulundu; düzeltme sürüyor.
+- Saat taraması (S54): büyük-küçük harf açığı kapandı.
+- Sistem kontrolü: iki yanlış yeşil bulundu (S63).

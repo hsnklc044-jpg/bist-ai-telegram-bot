@@ -4,6 +4,62 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 28.11.2026
 
+**K-132. Denetim sonrası çalışma düzeni (28.11.2026 21:05 kayıt; sahibin kendi yazısı, koordinatör oturumu; K-130'u daraltır, K-131'i sınırlar).**
+Amaç yeni özellik eklemek değil; sistemi güvenilir kılmak ve 18.12 ölçümünün gerçek sonuç vermesini sağlamak.
+
+(1) **Öncelik sırası.**
+- **P1, kaybolan mesajlar (en geç 29.11):** B-001, B-002, B-060, B-036. P1 açıkken başka iş yapılmaz.
+- **P2:** K-129. Önce kırmızı sentetik test yazılır; kurulum 18.12'den önce.
+- **P3, dalda:** B-009, B-007, B-008, B-034. Bu dört düzeltmenin testleri geçmeden 18.12 ölçümü yapılmaz.
+- **P4:** B-005, B-016.
+
+(2) **Olumlu etkili düzeltmeler.**
+- Denetim raporunun §7.2 dilimleri bitirilir. Geciken dilim için yeni tarih ve neden yazılır.
+- Ş-1…Ş-9 önce kanıtlanır. Kanıtlanan düzeltilir, kanıtlanamayan gerekçesiyle kapanır.
+- K-T2…K-T7 dalda, testleriyle tamamlanır.
+- Bir düzeltmenin "olumlu etkili" sayılması için dördü birlikte gerekir:
+  - sorunu gösteren test ya da kanıt;
+  - düzeltmenin sorunu giderdiğini gösteren test;
+  - tam paket ve ruff yeşil;
+  - Grup A'da strateji, sinyal ve backtest dosyalarına dokunulmadığını gösteren fark listesi.
+- Kurulum her düzeltme için ayrı yapılır, kapıdan ve seans dışında geçer.
+- Ertesi gün sağlık satırına bakılır. Satır kırmızıysa düzeltme `git revert` ile geri alınır.
+
+(3) **Ölçüm.** 18.12'den önce ön kayda başarı ve durma ölçütleri yazılır:
+- Strateji, örneklem dışı dönemde XU100 getiri endeksini maliyet düşüldükten sonra geçmeli.
+- Düzeltilmiş DSR eşiğini aşmalı.
+- Geçemezse "canlıya alınmaz" kararı kendiliğinden geçerli olur.
+- Eşik, sonuç görüldükten sonra değişmez. Sonuç iyi ya da kötü, aynen raporlanır.
+
+(4) **Onay sınırları.** K-130 yalnız dalda hazırlık ve Grup A kurulumları için geçerlidir. Aşağıdakilerin her biri için sahibin ayrı ve açık "evet"i gerekir:
+- Grup B kodunun canlıya alınması. K-129 için bu evet verilmiştir.
+- `scripts/guncelle.py` ve `scripts/setup.ps1` değişiklikleri.
+- Kapı eşikleri ve ön kayıtlar. B-040 bu kapsama girer; K-130 (d) geri alındı.
+- Token, hesap ve para ile ilgili her şey.
+- Geri alınamayan silmeler.
+
+48 saat içinde cevap gelmezse iş yapılmaz.
+
+(5) **Sadelik.**
+- Yeni süreç kuralı, K-kararı ya da belge ancak eskisini kaldırıyor ya da yerine geçiyorsa eklenir.
+- Aynı iş için v2 ya da v3 dalı açılmaz; aynı dal güncellenir. Kurulan ya da yerine yenisi gelen dal `dal_arsivle.py` ile arşivlenir.
+- Her düzeltme tek bulgu ve tek commit olur. Önce kırmızı test, sonra geri alma notu.
+
+(6) **Sağlık satırı.** Her akşam 21:00 özetine şu satır eklenir: kaybolan mesaj sayısı, son başarılı rapor saati, veri tazeliği, açık P1 sayısı, o gün kurulan düzeltme. Satır kırmızıysa o günün robot turunda yeni iş yapılmaz; önce onarılır.
+
+(7) **Pazar özeti.** Sahibe en fazla 7 satır, şu sırayla:
+- kapanan bulgular;
+- kurulan düzeltmeler;
+- bekleyenler ve tarihleri;
+- en büyük risk;
+- sahipten istenen kararlar (evet/hayır sorusu olarak);
+- gelecek haftanın tek hedefi;
+- 18.12'ye kalan hazırlık.
+
+(8) **Sahip adımları listesi** (bir kez hazırlanır): pil ve uyku ayarı; deponun herkese açık olması (görünürlük değiştirilmez, yalnız karar için bilgi hazırlanır); Python yama yükseltmesi.
+
+Kayıt: KARARLAR 15. Robotlar için kısa hali `otonom_kurallar` dosyasında.
+
 **K-131. Süreç kurallarının koordinatöre devri (28.11.2026 20:17 kayıt; sahibin kendi yazısı, koordinatör oturumu).**
 - Sahibin sözü: "Kural kısımlarında benim kurallarım değil sana bırakıyorum değişiklik yapıyoruz".
 - **Kapsam:** Koordinatör süreç kurallarını değiştirebilir. Bunlar `otonom_kurallar.md` ve K-kararlarının işleyişe dair maddeleridir.
