@@ -8,11 +8,13 @@ text too, so a failed send still leaves it in the task log.
 """
 
 import sys
+import traceback
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]  # Ö71: the folder this script is in, as in guncelle.py
 sys.path.insert(0, str(PROJECT))
 
+from core.infrastructure.outbox import scrub  # noqa: E402
 from core.infrastructure.settings import require_bot_settings  # noqa: E402
 from core.reports.daily import send_telegram  # noqa: E402
 
@@ -27,7 +29,11 @@ def main(argv: list[str]) -> int:
         return 2
     print(text)
     settings = require_bot_settings()
-    send_telegram("🤖 Otomasyon\n" + text, settings.bot_token, settings.chat_id)
+    try:
+        send_telegram("🤖 Otomasyon\n" + text, settings.bot_token, settings.chat_id)
+    except Exception:  # noqa: BLE001 - B-003: the updater logs this output, so it never carries the token
+        sys.stderr.write(scrub(traceback.format_exc()))
+        return 1
     return 0
 
 
