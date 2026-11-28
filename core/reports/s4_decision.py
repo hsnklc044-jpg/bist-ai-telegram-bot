@@ -12,6 +12,9 @@ S4 live first decision and the S5 notice (DECISIONS K-93, pre-registered 18.11.2
         and opens nothing: no setting, book or level changes.
 
 No new threshold for (1): MIN_DAYS, MIN_PERIODS and the 95% interval are the forward module's own.
+
+B-002 (audit 28.11.2026): the decision and the notice files are still written once; their messages wait in
+logs/s4_bekleyen_bildirim.json until the bot sent them (`pending`, `mark_sent`), apart from the records.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ T99 = (63.657, 9.925, 5.841, 4.604, 4.032, 3.707, 3.499, 3.355, 3.250, 3.169, 3.
 DECISION_FILE = LOG_DIR / "s4_ilk_karar.json"
 DRAFT_DIR = LOG_DIR / "research_log_taslak"
 NOTICE_FILE = LOG_DIR / "s5_bildirim.json"
+PENDING_FILE = LOG_DIR / "s4_bekleyen_bildirim.json"  # B-002: the messages Telegram has not taken yet
 RULE = "K-93 (1)"
 TRIALS = 14  # 9 earlier rules (RESEARCH_LOG) + 5 live views (K-93 (4))
 
@@ -180,16 +184,46 @@ def check(day: date, scored: pd.DataFrame, reference: dict, decision: Path = DEC
     return messages
 
 
+def _waiting(path: Path) -> list[str]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    except (OSError, ValueError):
+        return []
+
+
+def pending(messages: list[str], path: Path | None = None) -> list[str]:
+    """B-002: tonight's new messages added to the ones Telegram has not taken yet; all of them, oldest first.
+    A message leaves the list only through mark_sent, so one that could not be sent goes the next evening."""
+
+    path = path or PENDING_FILE
+    waiting = _waiting(path)
+    new = [m for m in messages if m not in waiting]
+    if new:
+        _write(path, waiting + new)
+    return waiting + new
+
+
+def mark_sent(message: str, path: Path | None = None) -> None:
+    """B-002: the bot calls this after Telegram took the message."""
+
+    path = path or PENDING_FILE
+    waiting = _waiting(path)
+    if message in waiting:
+        waiting.remove(message)
+        _write(path, waiting)
+
+
 def run(day: date) -> list[str]:
-    """Live wiring: the signal log scored as /performans scores it, with the backtest reference."""
+    """Live wiring: the signal log scored as /performans scores it, with the backtest reference.
+    B-002: every message still waiting for Telegram, not only tonight's (`pending`)."""
 
     from core.backtest.expectations import load as load_expectations
     from core.reports.forward import _drift_reasons, adjusted_bars, score_log
 
     scored = score_log(horizons=(PRIMARY_HORIZON,))
-    return check(day, scored, load_expectations(),
-                 reasons=lambda rows, ref: _drift_reasons(rows, ref, adjusted_bars))
+    return pending(check(day, scored, load_expectations(),
+                         reasons=lambda rows, ref: _drift_reasons(rows, ref, adjusted_bars)))
 
 
-__all__ = ["DECISION_FILE", "DRAFT_DIR", "NOTICE_FILE", "PRIMARY_HORIZON", "ROUND_TRIP_COST", "T99", "TEMPLATE",
-           "check", "first_decision", "research_log_draft", "run", "s5_passing"]
+__all__ = ["DECISION_FILE", "DRAFT_DIR", "NOTICE_FILE", "PENDING_FILE", "PRIMARY_HORIZON", "ROUND_TRIP_COST", "T99",
+           "TEMPLATE", "check", "first_decision", "mark_sent", "pending", "research_log_draft", "run", "s5_passing"]

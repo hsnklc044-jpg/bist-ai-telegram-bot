@@ -159,19 +159,34 @@ def _alert_text(check, now) -> str:
     )
 
 
-def due_alerts(checks, now, state_path) -> list:
-    """Problems to send now: new ones, or ones last sent REPEAT_AFTER_DAYS or more ago."""
-
+def _sent_alerts(path) -> dict:
     import json
+
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_sent_alerts(path, sent: dict) -> None:
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sent, indent=1), encoding="utf-8")
+
+
+def due_alerts(checks, now, state_path, mark: bool = True) -> list:
+    """Problems to send now: new ones, or ones last sent REPEAT_AFTER_DAYS or more ago.
+    B-002 (audit 28.11.2026): the 20:00 job passes mark=False and marks each alert with mark_sent only after
+    Telegram took it. The state file is written only when it changed."""
+
     from pathlib import Path
 
     from core.reports.health import CRIT, UNKNOWN, WARN
 
     path = Path(state_path)
-    try:
-        sent = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    except (OSError, ValueError):
-        sent = {}
+    sent = _sent_alerts(path)
+    before = dict(sent)
     due = []
     for check in checks:
         if check.state not in (CRIT, WARN) and not (check.state == UNKNOWN and check.name in ALERT_ON_UNKNOWN):
@@ -180,29 +195,50 @@ def due_alerts(checks, now, state_path) -> list:
         last = sent.get(key)
         if last is None or (now.date() - __import__("datetime").date.fromisoformat(last)).days >= REPEAT_AFTER_DAYS:
             due.append(check)
-            sent[key] = now.date().isoformat()
-    # a solved problem may alert again as soon as it comes back
+            if mark:
+                sent[key] = now.date().isoformat()
+    # a solved problem may alert again as soon as it comes back (written at once: it never holds an alert back)
     current = {f"{c.name}|{c.state}" for c in checks}
     sent = {k: v for k, v in sent.items() if k in current}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(sent, indent=1), encoding="utf-8")
+    if sent != before:
+        _write_sent_alerts(path, sent)
     return due
 
 
+def mark_sent(check, now, state_path) -> None:
+    """B-002: an alert counts as sent only once Telegram took it."""
+
+    from pathlib import Path
+
+    path = Path(state_path)
+    sent = _sent_alerts(path)
+    sent[f"{check.name}|{check.state}"] = now.date().isoformat()
+    _write_sent_alerts(path, sent)
+
+
 async def report_watch_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Weekday 20:00: all health checks; each problem is sent once, repeated only after 3 days."""
+    """Weekday 20:00: all health checks; each problem is sent once, repeated only after 3 days.
+    B-002: an alert is marked only after it went out, and one that fails never stops the next one."""
 
     from core.config.paths import LOG_DIR
+    from core.infrastructure import outbox
     from core.reports.health import health_checks
 
     now = now_istanbul()
     checks = await asyncio.to_thread(health_checks, now)
-    for check in due_alerts(checks, now, LOG_DIR / ALERT_STATE):
+    state = LOG_DIR / ALERT_STATE
+    failed = None
+    for check in due_alerts(checks, now, state, mark=False):
         logger.warning("Health watch: %s | %s", check.name, check.text)
-        from core.infrastructure import outbox
-
-        with outbox.source("sağlık uyarısı"):
-            await context.bot.send_message(context.job.chat_id, _alert_text(check, now))
+        try:
+            with outbox.source("sağlık uyarısı"):
+                await context.bot.send_message(context.job.chat_id, _alert_text(check, now))
+        except Exception as exc:  # noqa: BLE001 - not marked, so due again at the next run; raised below
+            failed = failed or exc
+            continue
+        mark_sent(check, now, state)
+    if failed:
+        raise failed  # to the error handler as before (bot/handlers.on_error: a network failure is a WARNING)
 
 
 SIGNAL_TRACK_JOB = "signal_track"
@@ -443,11 +479,22 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     if chat:
         from core.infrastructure import outbox
 
-        with outbox.source("robot özeti"):
-            await context.bot.send_message(chat, text)
+        failed = None
+        try:  # B-002: a summary that is not sent never holds back the S4 messages
+            with outbox.source("robot özeti"):
+                await context.bot.send_message(chat, text)
+        except Exception as exc:  # noqa: BLE001 - raised below
+            failed = exc
         with outbox.source("S4 kararı"):
             for message in extra:
-                await context.bot.send_message(chat, message)
+                try:
+                    await context.bot.send_message(chat, message)
+                except Exception as exc:  # noqa: BLE001 - it stays waiting: the next evening sends it again
+                    failed = failed or exc
+                    continue
+                s4_decision.mark_sent(message)
+        if failed:
+            raise failed  # to the error handler as before (bot/handlers.on_error: a network failure is a WARNING)
 
 
 def _weekly_series_lines(now) -> list[str]:
@@ -640,7 +687,8 @@ _power_watch = None
 
 
 async def power_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Repair queue 1 (25.11.2026): tell the owner once when the PC is on a low battery (core.infrastructure.power)."""
+    """Repair queue 1 (25.11.2026): tell the owner once when the PC is on a low battery (core.infrastructure.power).
+    B-002: the warning is used up only after it went out; one that failed goes at the next look."""
 
     from core.infrastructure import power
 
@@ -648,13 +696,14 @@ async def power_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     if _power_watch is None:
         _power_watch = power.PowerWatch()
     ac_line, percent = await asyncio.to_thread(power.read_status)
-    text = _power_watch.check(ac_line, percent, now_istanbul())
+    text = _power_watch.due(ac_line, percent, now_istanbul())
     if text is None:
         return
     logger.warning("Power watch: %s", text)
     chat = getattr(getattr(context, "job", None), "chat_id", None)
     if chat:
         await context.bot.send_message(chat, text)
+    _power_watch.mark_sent(percent)
 
 
 def schedule_power_watch(app: Application, chat_id: int | None = None) -> bool:
