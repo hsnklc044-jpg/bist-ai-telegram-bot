@@ -93,7 +93,7 @@ WEEKLY_SLO_DIR = LOG_DIR / "haftalik_slo"  # same folder as core.otonom.WEEKLY_D
 WEEKLY_PREFIX = "haftalik_slo/"  # their name inside the zip; restored to WEEKLY_SLO_DIR, not to data/
 MANIFEST = "manifest.json"
 PREFIX = "quantbist_"
-DEFAULT_KEEP = 30
+DEFAULT_KEEP = 42  # 28.11.2026: her gün yedek; 42 gün ≈ eski 30 seans gününün kapsadığı 6 hafta
 MARKET_DB_PREFIX = f"{PREFIX}marketdb_"
 MARKET_DB_KEEP = 4
 UPDATE_KEEP = 5  # backups taken before an update (guncelle.py)
@@ -237,13 +237,10 @@ def create_backup(
 
 
 def catch_up(today: date, target: Path | None = None, create=None):
-    """The bot's evening step (v0.99.33): on a session day without today's backup, take it.
-    The 18:30 report normally has; 02.11.2026 had none because the report did not run."""
+    """The bot's evening step (v0.99.33): on any day without today's backup, take it.
+    The 18:30 report normally has on a session day; 02.11.2026 had none because the report did not run.
+    v0.99.172 (K-127, 28.11.2026): weekends and holidays too, so the newest backup is never older than 24 hours."""
 
-    from core.market.calendar import is_session_day
-
-    if not is_session_day(today):
-        return None
     target = Path(target or backup_dir())
     if (target / f"{PREFIX}{today:%Y-%m-%d}.zip").exists():
         return None

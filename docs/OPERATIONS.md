@@ -15,7 +15,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Sabah taramaları | hafta içi 09:30 | `bot/scheduler.py` `MORNING_AT` |
 | Günlük rapor | hafta içi `DAILY_REPORT_AT` (18:30) | `.env`; `bot/scheduler.py` `report_time` |
 | Rapor gözcüsü | hafta içi 20:00 | `bot/scheduler.py` `WATCH_AT` |
-| Yedek telafisi, otonom özet | 21:00 (yedek hafta içi, özet her gün) | `bot/scheduler.py` `BACKUP_AT`, `OTONOM_AT` |
+| Yedek telafisi, otonom özet | 21:00 (ikisi de her gün; yedek v0.99.172'den beri hafta sonu da) | `bot/scheduler.py` `BACKUP_AT`, `OTONOM_AT` |
 | Resmî fiyat içe aktarma | 02:30 | `core/official/prices.py` `IMPORT_AT` |
 | Portföy sağlığı | cumartesi 10:00 | `bot/scheduler.py` `HEALTH_AT` |
 | Haftalık özet | pazar 18:00 | `bot/scheduler.py` `WEEKLY_AT` |

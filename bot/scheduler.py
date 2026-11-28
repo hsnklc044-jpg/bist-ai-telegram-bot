@@ -256,6 +256,7 @@ def schedule_signal_tracking(app: Application, chat_id: int) -> bool:
 
 BACKUP_JOB = "backup_catch_up"
 BACKUP_AT = time(21, 0, tzinfo=ISTANBUL)  # after the 18:30 report and the 20:00 watch
+BACKUP_DAYS = (0, 1, 2, 3, 4, 5, 6)  # v0.99.172: every day (K-127 son yedek ≤24 saat)
 
 
 async def backup_catch_up_job(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -276,6 +277,10 @@ async def backup_catch_up_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         if not made:
             return  # the report already took it, or no session today
         logger.info("Backup caught up by the bot | %s", made.path.name)
+        from core.market.calendar import is_session_day
+
+        if not is_session_day(now_istanbul().date()):
+            return  # no 18:30 report on a weekend or holiday: the bot's backup is the plan, not a gap
         text = (f"💾 Günün yedeğini 18:30 raporu almamıştı; bot 21:00'de aldı: {made.path.name} "
                 f"({len(made.files)} dosya, doğrulandı). Raporun neden çalışmadığına logs/runs.csv'den bakın.")
     chat = getattr(getattr(context, "job", None), "chat_id", None)
@@ -286,7 +291,7 @@ async def backup_catch_up_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 def schedule_backup_catch_up(app: Application, chat_id: int | None = None) -> bool:
     if app.job_queue is None:
         return False
-    app.job_queue.run_daily(backup_catch_up_job, time=BACKUP_AT, days=WEEKDAYS, name=BACKUP_JOB,
+    app.job_queue.run_daily(backup_catch_up_job, time=BACKUP_AT, days=BACKUP_DAYS, name=BACKUP_JOB,
                             job_kwargs=LATE_START, chat_id=chat_id)
     return True
 

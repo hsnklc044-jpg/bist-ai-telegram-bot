@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.172 – 28.11.2026 (yedek her gün: hafta sonu ve tatilde de)
+- Bot 21:00'de günün yedeği yoksa artık her gün alır; eskiden yalnız seans günü alıyordu ve cumartesi, pazar, pazartesi akşamı son yedek 24 saatten eski kalıyordu (K-127 sistem kontrolü eşiği: son yedek ≤24 saat; 28.11 18:43 kontrolü SARI, DUZELTME S49). Hafta sonu ve tatilde alınan yedek Telegram'a mesaj yazmaz (rapor o gün zaten çalışmaz); yedek alınamazsa her gün yazar.
+- Saklanan günlük yedek 30'dan 42'ye: her gün yedekle eski 30 seans gününün kapsadığı yaklaşık 6 hafta korunur. `.env` içinde BACKUP_KEEP varsa o geçerlidir.
+- Testler: hafta sonu ve bayram yedeği alınır, görev her gün kurulur, hafta sonu yedeği sessizdir, saklama ≥42; önce kırmızı (4), sonra yeşil. Yedek dosyasına dokunduğu için TEK BAŞINA kurulur (hafta sonu, aynı SHA'da dr-drill başarılı), .171'den sonra.
+
 ## v0.99.171 – 27.11.2026 (yedek listeleme: manifestsiz zip komutu durdurmaz)
 - `python -m core.backup --list`, manifesti olmayan zip'i (depo dışı kopya quantbist_depo_disi_*.zip) 'doğrulanamadı' diye yazar ve listelemeye devam eder; 23.11'den beri hatayla duruyordu (ders defteri 23.11, kuyruk 9, KUSURLAR S33).
 - Yedek dosyasına dokunduğu için TEK BAŞINA kurulur: hafta sonu, aynı SHA'da dr-drill başarılı, son komut sahipte (KARARLAR 2). Önceki dallar fed5723 ve 6f17f79 bunun yerine geçti, kullanılmaz.

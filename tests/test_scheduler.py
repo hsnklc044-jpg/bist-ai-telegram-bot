@@ -230,10 +230,18 @@ class BackupCatchUpTest(unittest.TestCase):
 
         self.assertEqual(self._run(date(2026, 11, 3), have_today=True), (None, []))
 
-    def test_no_session_no_backup(self):
+    def test_weekend_and_holiday_backup_is_taken(self):
+        """K-127 (28.11.2026): son yedek en fazla 24 saat; hafta sonu ve tatilde de alınır (eskiden yalnız seans günü)."""
         from datetime import date
 
-        self.assertEqual(self._run(date(2026, 10, 29), have_today=False), (None, []))  # Cumhuriyet Bayramı
+        for day in (date(2026, 11, 28), date(2026, 11, 29), date(2026, 10, 29)):  # cumartesi, pazar, bayram
+            result, made = self._run(day, have_today=False)
+            self.assertEqual((result, len(made)), ("yeni", 1), day)
+
+    def test_keep_covers_six_weeks_of_daily_backups(self):
+        from core import backup
+
+        self.assertGreaterEqual(backup.DEFAULT_KEEP, 42)
 
     def _job(self, **patch):
         sent = []
@@ -267,10 +275,28 @@ class BackupCatchUpTest(unittest.TestCase):
         from pathlib import Path
 
         made = SimpleNamespace(path=Path("quantbist_2026-11-04.zip"), files=["a", "b"])
-        sent = self._job(return_value=made)
+        with mock.patch("core.market.calendar.is_session_day", return_value=True):  # seans günü: rapor kaçmış demektir
+            sent = self._job(return_value=made)
         self.assertEqual(len(sent), 1)
         self.assertIn("raporu almamıştı", sent[0][1])
         self.assertIn("quantbist_2026-11-04.zip", sent[0][1])
 
     def test_nothing_to_do_is_silent(self):
         self.assertEqual(self._job(return_value=None), [])
+
+    def test_job_runs_every_day(self):
+        app = _app()
+        scheduler.schedule_backup_catch_up(app, 777)
+        self.assertEqual(len(app.job_queue.get_jobs_by_name(scheduler.BACKUP_JOB)), 1)
+        self.assertEqual(scheduler.BACKUP_DAYS, (0, 1, 2, 3, 4, 5, 6))
+        fake = SimpleNamespace(job_queue=mock.Mock())
+        scheduler.schedule_backup_catch_up(fake, 777)
+        self.assertEqual(fake.job_queue.run_daily.call_args.kwargs["days"], (0, 1, 2, 3, 4, 5, 6))
+
+    def test_non_session_day_backup_is_silent(self):
+        """Hafta sonu 18:30 raporu zaten çalışmaz: alınan yedek mesaj üretmez, yalnız loglanır."""
+        from pathlib import Path
+
+        made = SimpleNamespace(path=Path("quantbist_2026-11-28.zip"), files=["a"])
+        with mock.patch("core.market.calendar.is_session_day", return_value=False):
+            self.assertEqual(self._job(return_value=made), [])
