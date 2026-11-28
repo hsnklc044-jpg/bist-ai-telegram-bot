@@ -292,3 +292,34 @@ Ortak not:
 - Her Grup A düzeltmesi bu dalda ayrı commit'tir. Kurulumdan sonra geri almak için ilgili commit `git revert <sha>` ile bot dalına geri alınır (ileri sarma; geçmiş yeniden yazılmaz). Commit'lerin listesi son raporda.
 - Araç değişikliklerinin (kanca, `dal_arsivle`, `sistem_kontrol`, `saat_tara`) önceki sürümleri `C:\Projeler\QuantBIST-araclar\cikti\koordinator\yedek\` altında (`*_2811*.py`). Geri almak için dosya geri kopyalanır.
 - Kayıt değişikliklerinin önceki halleri aynı klasörde: `KUSURLAR_2811*.csv`, `KARARLAR_2811*.md`, `otonom_kurallar_2811*.md`.
+
+## 11. Durum güncellemesi, 28.11.2026 akşam
+
+Bu bölüm yalnız eklenir.
+
+**Sahip kararları:**
+
+| Karar | İçerik | Kayıt |
+|---|---|---|
+| K-129 | K-T1 (B-006) onaylandı | KARARLAR 12, 20:12 |
+| K-130 | Genel onay; kapsamı K-130'da yazılı | KARARLAR 13, 20:15 |
+| K-131 | Süreç kuralları koordinatöre devredildi | KARARLAR 14, 20:17 |
+| K-128 | TEK BAŞINA paketlerini koordinatör kurar; guncelle.py ve setup.ps1 hariç | 11:24 ve 19:49 |
+
+**Yapılanlar:**
+
+| Bulgu | Ne yapıldı | Kanıt | Durum |
+|---|---|---|---|
+| B-003 | Token sızıntısı | 7c0ddb2; 6 test önce kırmızı, sonra yeşil | Dalda |
+| B-004 | Testte .env yalıtımı | 5b154e6; 2 test önce kırmızı, sonra yeşil | Dalda |
+| B-042 | Sistem kontrolünün yanlış yeşili | Araç; 3 test önce kırmızı, sonra yeşil | Yapıldı |
+| B-063 | Ölü Windows görevi | 20:15:50'de devre dışı (silinmedi) | Yapıldı |
+| B-037 | Seans günü 22:15 turunda birleştirme yok | Kural `otonom_kurallar` dosyasına eklendi | Yapıldı |
+| SINIF2 1. ve 2. madde | Evet | Uygulama onarım haftasında, kurulum en erken 08.12 | Bekliyor |
+
+B-003 ve B-004 için tam paket 2097 geçti, 2 atlandı; ruff temiz. Strateji klasörleri ve sürüm dosyaları değişmedi.
+
+**Sırada:**
+- B-001 ve B-002 (bot gönderimi).
+- Bugünkü araç düzeltmelerinin (S50, S51, S52, S54) 4. tur ikinci gözü.
+- K-129 uygulaması, 29.11.
