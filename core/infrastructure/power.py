@@ -49,6 +49,15 @@ class PowerWatch:
     def check(self, ac_line: int | None, percent: int | None, now: datetime) -> str | None:
         """The line to send now, or None. Flags are consumed only when a message is returned."""
 
+        text = self.due(ac_line, percent, now)
+        if text is not None:
+            self.mark_sent(percent)
+        return text
+
+    def due(self, ac_line: int | None, percent: int | None, now: datetime) -> str | None:
+        """B-002 (audit 28.11.2026): the line to send now, or None, without using a flag up; the bot job calls
+        mark_sent once Telegram took it, so a warning that could not be sent goes at the next look."""
+
         if ac_line == 1:
             self.low_sent = self.critical_sent = False
             return None
@@ -57,9 +66,13 @@ class PowerWatch:
         if now.hour >= QUIET_FROM or now.hour < QUIET_TO:
             return None
         if percent < CRITICAL and not self.critical_sent:
-            self.low_sent = self.critical_sent = True
             return message(percent)
         if percent < LOW and not self.low_sent:
-            self.low_sent = True
             return message(percent)
         return None
+
+    def mark_sent(self, percent: int) -> None:
+        """The warning for `percent` went out: below CRITICAL both flags are used up, below LOW the first."""
+
+        self.low_sent = True
+        self.critical_sent = self.critical_sent or percent < CRITICAL
