@@ -2,6 +2,84 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 29.11.2026
+
+**K-139. Hesaplanamayan hisse sayısı sonuca yazılır (denetim B-013, B-043; K-T7; ön kayıt, 29.11.2026; ortak kurallar K-133). YÜRÜRLÜĞE GİRMEZ: eşik sahibin kararıdır ve henüz yazılmadı.**
+- **Soru / hipotez:** Hisse başına hata yalnız WARNING yazılıp atlanıyor; "aday yok" ile "hesaplanamadı" ayrılamıyor. Hata oranı sonuca yazılınca bugünkü sonuçlar etkilenmez.
+- **Veri:** Mevcut günlükler, tarama, model ve sanal emir akışları.
+- **Ölçüt:** Hesaplanamayan hisse sayısı ve oranı ilk kez ölçülür. Oranın hangi eşikte sonucu "DOĞRULANAMADI" yapacağı sahibin kararıdır: **[SAHİP: eşik]**. Eşik yazılmadan bu kayıt yürürlüğe girmez ve ölçüm çalıştırılmaz.
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (yazarın tahmini, kaynaksız):** Oran sıfıra yakın; yfinance hatası olan günlerde yükselir.
+- **Reddedilen:** eşiği sonuca bakarak seçmek.
+
+**K-138. Dolum ve etiket kurallarının birliği (denetim B-031, B-032, B-027, Ş-4, Ş-6, Ş-7; K-T6; ön kayıt, 29.11.2026; ortak kurallar K-133).**
+- **Soru / hipotez:** Tabanda kilitli günde çıkış dolmaz kuralı (K-75 Karar 2) üç yerde uygulanmıyor (`card.py`, `forward.py`, `expectations.py`); ML etiketi sabit %2 stop, defter ve kart izleyen stop kullanıyor. Ortak dolum yardımcısı ile getiri aşağı gider ya da aynı kalır.
+- **Veri:** `snap_daily` (K-133 madde 2) ve kayıtlı olay kümeleri, araştırma dönemi.
+- **Ölçüt:** Geçti: düzeltilmiş getiri eskisinden büyük değil ve kilitli çıkış sayısı üç yerde aynı. Geçmedi: bir yerde artış. Ölçülemedi: kilitli gün tespiti (`core/market/limits.py`) görüntüde tutarsız.
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (tahmin):** Kilitli çıkış günleri az; fark küçük.
+- **Reddedilen:** kilitli gün kuralını sonuca göre gevşetmek.
+- **Not:** Ş-4, Ş-6, Ş-7 (TCMB 404 önbelleği, fiyat düzeltme kontrolü yalnız kapanışa bakıyor, 18:15–18:25 mumu) şüphedir; doğrulama yolları denetim raporu §5'te. Ş-6'ya Kasım resmî dosyası (K-84) gelince bakılır.
+
+**K-137. İstatistik: tarih bloklu bootstrap ve DSR deneme sayısı (denetim B-030, B-034; K-T5; ön kayıt, 29.11.2026; ortak kurallar K-133).**
+- **Soru / hipotez:** Örtüşen etiketlerde günleri bağımsız sayan bootstrap (`dip_study.py`, `signal_filter.py`, `k64_forward.py`) aralığı dar verir. Tarih bloklu bootstrap (blok en az 2 × ufuk) ve DSR'de N = kayıtlı toplam deneme + ızgara ile hiçbir "GEÇTİ" kararı eskisinden daha iyi çıkmaz.
+- **Veri:** Aynı kayıtlı olay kümeleri ve çıktılar; yeni veri yok. K-80'in dondurduğu kod değişmez; düzeltilmiş hesap ek bilgi satırıdır.
+- **Ölçüt:** Geçti: hiçbir karar iyileşmiyor. Geçmedi: bir "GEÇMEDİ" kararı "GEÇTİ"ye dönüyor (bildirilir, karar otomatik değişmez). Ölçülemedi: olay kümesi dondurulmuş özetle tutmuyor. Sonuç, karar değişimi sayısı olarak yazılır.
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (tahmin):** Aralıklar genişler; karar değişmez.
+- **Reddedilen:** blok uzunluğunu ya da N'yi sonuca göre ayarlamak.
+
+**K-136. Evren, veri penceresi ve sızıntı (denetim B-009, B-028, B-029, B-058, B-026, B-053; K-T4; ön kayıt, 29.11.2026; ortak kurallar K-133).**
+- **Soru / hipotez:** Araştırma evreni (`core/backtest/research.py`, `tradable_symbols(ever_members())`, `before` verilmeden) holdout mumlarına bağlıdır. `before=HOLDOUT_START` verilince evren kümesi değişir.
+- **Veri:** `snap_daily` (K-133 madde 2) ve aynı görüntüden `before=HOLDOUT_START` ile kurulan kalite raporu. Bu ölçüm getiri hesaplamaz; yalnız sembol kümeleri karşılaştırılır. Sahip onayıyla (29.11.2026) ihtiyatlı yorum: 18.12'den sonra çalıştırılır.
+- **Ölçüt:**
+  - Geçti (evren holdout'tan bağımsız): iki küme aynı.
+  - Geçmedi: küme farkı var. Fark hisse hisse, nedeniyle (300 mum şartı, ±%20 sıçrama) listelenir. Denetimin öngördüğü örnek: PAHOL 29.01.2027 civarında evrene girer.
+  - Ölçülemedi: görüntü özeti beklenenle tutmuyor.
+  - Ek satırlar (sayım ölçümleri): haftalık araştırmanın veri başlangıcı kayması (B-028); canlı kayıt evreni ile referans evren farkı (B-029); bugünkü BIST 30 listesinin geçmişe uygulandığı yardımcı ölçümler (B-058); kalite raporunun gizlediği piyasa geneli boşluklar, 09.04.2024'te 72 ve 27.06.2022'de 91 sahte mum, `official.db` ile karşılaştırılır (B-026); halka arz ilk işlem tarihleri (B-053).
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (tahmin):** Küme farkı üç hisseyi geçmez; sahte mum sayıları denetimdeki 72 ve 91 ile aynı çıkar.
+- **Reddedilen:** farkı küçük bulunca düzeltmeyi bırakmak; evreni getiriye bakarak seçmek.
+
+**K-135. Motor muhasebesi (denetim B-008, B-056, B-057, B-035; K-T3; ön kayıt, 29.11.2026; ortak kurallar K-133).**
+- **Soru / hipotez:** "Her ay eşit ağırlık" kuralları (H1, H4, H5) motorda uygulanmıyor (tutulan pozisyon yeniden boyutlandırılmıyor, `core/backtest/engine.py`). Aylık yeniden dengeleme ve tasfiye maliyetinin eğriye yansıması, yıllık getiriyi en fazla 0,15 × piyasada kalma oranı kadar değiştirir.
+- **Veri:** K-134 ile aynı dönem ve evren (`snap_daily`); yalnız H1, H4, H5 ve motoru kullanan bot kuralları.
+- **Ölçüt:**
+  - Önce muhasebe değişmezleri (sentetik veride, ölçümden bağımsız): özsermaye = nakit + pozisyon; toplam K/Z = özsermaye değişimi; gidiş-dönüşte iki maliyet; nakit ≥ 0. Biri tutmazsa ölçüm yapılmaz: ölçülemedi.
+  - Geçti: her kuralın yıllık getiri farkı |fark| ≤ 0,15 × piyasada kalma oranı + 0,05 puan ve eğri sonu tasfiye farkı birkaç yüz TL (denetimde gözlenen 109 TL mertebesi).
+  - Geçmedi: sınır aşılıyor; neden (ağırlık kayması, tam lot, eşit rank seçimi) ayrı satırda yazılır.
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (tahmin):** Fark küçük; küçük paylarda tam lot yüzünden sıfır adet birkaç kayıtta görünür.
+- **Reddedilen:** yeniden dengelemeyi getiriyi artırdığı için seçmek; lot kuralını sonuca göre değiştirmek.
+
+**K-134. Karşılaştırma ölçütü ve risk düzeltmesi (denetim B-007, B-033, B-059; K-T2; ön kayıt, 29.11.2026; ortak kurallar K-133).**
+- **Soru / hipotez:** Hisse getirisi temettü dahil (`auto_adjust=True`, `core/market/provider.py:96`), karşılaştırma ölçütü `XU100.IS` (`core/market/universe.py:19`) iken fazla getiri yukarı kayar. Ölçüt XU100 getiri endeksiyle (`official.indices`, K-86) değiştirilince her kuralın yıllık fazla getirisi düşer ya da aynı kalır.
+- **Veri:** 01.08.2023 – 30.10.2026 (araştırma dönemi, holdout dışı), `snap_daily` (K-133 madde 2). Geçmiş BIST 100 üyeliği (`ever_members`, `membership_panel`). Kural kümesi 14.11.2026 çalışmasındaki yedi satırla aynı: bot sinyali, bot sinyali + rejim, trend, momentum 6 ay, momentum + rejim, momentum walk-forward, XU100 al-tut. Ölçüt: XU100 getiri endeksi ve politika faizli nakit (`core/backtest/cash.py`).
+- **Ölçüt:**
+  - Geçti: yedi kuralın yedisinde düzeltilmiş yıllık fazla getiri eskisinden fazla değil (artış en çok 0,05 puan sayısal tolerans).
+  - Geçmedi: en az bir kuralda artış 0,05 puanı aşıyor. Hipotezin yönü yanlıştır; neden araştırılır, sonuç bildirilir.
+  - Ölçülemedi: getiri endeksi serisi dönemi tam kapsamıyor ya da fiyat endeksiyle günlük getirisi tutarsız.
+  - Her durumda: eski ve yeni yıllık fazla getiri, blok bootstrap aralığı ve "anlamlı" durumu yan yana tablo olur. Anlamlılık kapısı (Bonferroni) değişmez. Sharpe, DSR ve walk-forward seçimi için nakde göre fazla getiri ek satırdır; resmî değer değişmez (K-133 madde 4).
+- **Deneme sayısı:** K-133 madde 5.
+- **Beklenti (tahmin, kaynaksız):** Düşüş 0–4 puan/yıl (temettü verimi × piyasada kalma oranı). "Anlamlı" sayısı 0/13 olarak kalır.
+- **Reddedilen:** ölçütü sonuca göre seçmek; endeksi hisse evreniyle hizalamak için dönemi değiştirmek; bugünkü listeyle test.
+- **Doğrulanmadı:** `official.indices` serisinin tam dönemi kapsayıp kapsamadığı ve XU100.IS'in fiyat endeksi olduğu ayrıca teyit edilmedi (kod okundu, veri görülmedi).
+
+**K-133. Grup B ön kayıtları: sahip onayı ve ortak kurallar (29.11.2026; sahibin onayı: "Taslakları onaylıyorum, DECISIONS'a taşı"; kaynak `docs/ON_KAYIT_TASLAK_GRUP_B_2026-11-29.md`, denetim `docs/denetim/denetim_raporu_2026-11-28.md` §7.3).**
+- **Kapsam:** K-134 (K-T2), K-135 (K-T3), K-136 (K-T4), K-137 (K-T5), K-138 (K-T6), K-139 (K-T7). K-T1 ayrı ve onaylı: K-129. Yalnız belge; kod, veri ve canlı kurulum değişmedi, hiçbir ölçüm çalıştırılmadı.
+- **Ortak kurallar:**
+  1. **Tek deneme.** Her ölçüm bir kez, 18.12.2026 ya da sonrasında çalışır (K-106, K-116). Başarısız ya da beğenilmeyen ölçüm başka ayarla yeniden çalıştırılmaz.
+  2. **Holdout'a dokunulmaz.** Veri tabanı `HOLDOUT_START` (02.11.2026) öncesidir. Sabit veri: `quantbist-veri` deposundaki `snap_daily` (208 hisse, 01.11.2021 – 30.10.2026, veri özeti sha256 `56016f5992f458527a3100321379a11a5a6753730e0e1fbc848ce30505508a18`, kaynak `ICERIK.md`). Okuma `python -m core.analytics.provenance show` ile doğrulanır; özet tutmazsa ölçülemedi.
+  3. **Düzeltme, performans seçimi değildir.** Düzeltilmiş yöntem sonucu daha iyi göründüğü için değil, yanlış olduğu kanıtlandığı için kullanılır. Eski ve yeni sonuç yan yana raporlanır; hangisinin resmî olacağı ölçüt sonucuna göre değiştirilmez.
+  4. **Mevcut ön kayıtlar değişmez** (K-119: a3, a4 ve K-93 kendi ölçütleriyle sonuçlanır). Düzeltilmiş ölçüt onlara ek bilgi satırıdır; yalnız yeni ön kayıtlarda kullanılır.
+  5. **Deneme sayısı.** Bu ölçümler yeni strateji hipotezi değildir, kayıtlı kuralları yeniden ölçer. DSR için N (K-93 (4): 14) bunlarla artmaz. Her ölçüm RESEARCH_LOG'a "yeniden ölçüm" olarak yazılır (emsal: 04.11.2026 Faz B yeniden ölçümleri; kaynak DURUM_NOTU).
+  6. **Kod değişikliği ayrı onay ister.** Davranış değiştiren kod dalda hazırlanır, kapıdan geçer ve 18.12'den önce canlıya girmez.
+  7. **Ölçülemedi** açık bir sonuçtur; ölçülemeyen madde "geçti" sayılmaz.
+  8. Sonuç, ilgili kaydın altına "Sonuç" olarak eklenir; ölçüt değiştirilmez.
+- **Onaylanan seçenekler (taslaktaki sahip kararları):** (2) ölçümler `snap_daily` üzerinde; (3) K-T4 ihtiyatla 18.12'den sonra; K-T7 eşiği verilmedi, K-139 yürürlüğe girmedi.
+- **Sıra:** ön kayıt commit'i ölçüm commit'inden önce olmalıdır (`on-kayit` skill'i). Bu kayıtlar ölçüm yapılmadan yazıldı.
+- **Doğrulanamayanlar:** `official.indices` kapsamı (K-134), denetim raporundaki satır numaralarının tamamı. Taslaktaki beklenti sayıları yazarın tahminidir.
+
 ## 28.11.2026
 
 **K-132. Denetim sonrası çalışma düzeni (28.11.2026 21:05 kayıt; sahibin kendi yazısı, koordinatör oturumu; K-130'u daraltır, K-131'i sınırlar).**
