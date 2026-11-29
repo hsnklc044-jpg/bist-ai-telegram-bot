@@ -1,6 +1,6 @@
 # Grup B ön kayıt taslakları (29.11.2026)
 
-**Durum (29.11.2026): sahip onayladı, DECISIONS'a taşındı.** Bağlayıcı metin `docs/DECISIONS.md` K-133 (ortak kurallar ve onay) ile K-134 … K-139'dadır: K-T2 → K-134, K-T3 → K-135, K-T4 → K-136, K-T5 → K-137, K-T6 → K-138, K-T7 → K-139. Bu belge tasarım kaynağı olarak durur; ikisi çelişirse DECISIONS geçerlidir. **K-139 (K-T7) yürürlüğe girmedi:** eşik sahibin kararıdır ve henüz verilmedi. Yalnız belge; kod, veri ve canlı kurulum değişmedi, hiçbir ölçüm çalıştırılmadı.
+**Durum (29.11.2026): sahip onayladı, DECISIONS'a taşındı.** Bağlayıcı metin `docs/DECISIONS.md` K-133 (ortak kurallar ve onay) ile K-134 … K-139'dadır: K-T2 → K-134, K-T3 → K-135, K-T4 → K-136, K-T5 → K-137, K-T6 → K-138, K-T7 → K-139. Bu belge tasarım kaynağı olarak durur; ikisi çelişirse DECISIONS geçerlidir. **K-139 (K-T7):** eşiği sahip K-140'ta verdi (%5), kayıt yürürlüğe girdi. Yalnız belge; kod, veri ve canlı kurulum değişmedi, hiçbir ölçüm çalıştırılmadı.
 
 (Aşağıdaki metin, onaydan önceki taslak halidir ve aynen korunur. "Taslak", "onay gelince" gibi ifadeler o günkü durumu anlatır.)
 
