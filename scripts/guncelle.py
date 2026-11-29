@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -149,14 +150,53 @@ class NoNetwork(RuntimeError):
     pass
 
 
+class GitHubRefused(RuntimeError):
+    """B-039: GitHub answered 403 or 429, so the network works and this is not NoNetwork. Over a rate limit
+    GitHub's docs say: x-ratelimit-remaining is 0, do not ask again before x-ratelimit-reset (UTC epoch
+    seconds) or retry-after seconds; asking while limited may get the client banned. Asked once per run."""
+
+    def __init__(self, code: int, remaining: str | None, reset: datetime | None, retry_after: int | None):
+        super().__init__(f"HTTP {code}")
+        self.code, self.remaining, self.reset, self.retry_after = code, remaining, reset, retry_after
+
+    @property
+    def quota(self) -> bool:
+        return self.code == 429 or self.remaining == "0" or self.retry_after is not None
+
+
+def refused(exc: urllib.error.HTTPError) -> GitHubRefused:
+    headers = exc.headers or {}
+    reset, after = headers.get("x-ratelimit-reset") or "", headers.get("retry-after") or ""
+    return GitHubRefused(exc.code, headers.get("x-ratelimit-remaining"),
+                         datetime.fromtimestamp(int(reset)) if reset.isdigit() else None,
+                         int(after) if after.isdigit() else None)
+
+
+def refused_summary(exc: GitHubRefused, installed: str) -> str:
+    """Not a quiet outcome: the owner hears that the install waits for GitHub's quota (B-039)."""
+
+    if not exc.quota:
+        return f"REDDEDİLDİ: GitHub API HTTP {exc.code} (kota başlığı yok); v{installed} çalışmaya devam ediyor."
+    wait = (f"sıfırlanma {exc.reset:%H:%M}" if exc.reset else
+            f"{exc.retry_after} sn beklenmeli" if exc.retry_after is not None else "en az bir dakika beklenmeli")
+    return (f"KOTA DOLU: GitHub API HTTP {exc.code} (kalan {exc.remaining or '?'}, {wait}); bu çalışmada yeniden "
+            f"sorulmadı, kurulum sonraki saatlik çalışmaya kalır. v{installed} çalışmaya devam ediyor.")
+
+
 def with_network(fn, sleep=None):
-    """Run `fn` (a GitHub request); on a network error wait and try again, then give up clearly."""
+    """Run `fn` (a GitHub request); on a network error wait and try again, then give up clearly. A 403 or 429
+    answer is GitHubRefused at once, never retried (B-039)."""
 
     sleep = sleep or time.sleep
     for i, pause in enumerate((*NETWORK_WAITS, None)):
         try:
             return fn()
         except OSError as exc:  # URLError is an OSError: DNS, refused, timeout
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429):
+                error = refused(exc)
+                log(f"GitHub HTTP {exc.code}: {'kota dolu' if error.quota else 'reddedildi'} (kalan "
+                    f"{error.remaining or '?'}); ağ var, yeniden sorulmaz")
+                raise error from exc
             if pause is None:
                 raise NoNetwork(str(exc)) from exc
             log(f"ağ yok ({exc}); {pause} sn sonra yeniden denenecek ({i + 1}/{len(NETWORK_WAITS)})")
@@ -311,6 +351,9 @@ def _main(argv: list[str]) -> int:
             sha = with_network(latest_green)
         except NoNetwork as exc:
             summary = f"BAĞLANTI YOK: GitHub'a 3,5 dakika boyunca ulaşılamadı ({exc}); v{installed} çalışıyor."
+            return code
+        except GitHubRefused as exc:
+            summary = refused_summary(exc, installed)
             return code
         if sha is None:
             summary = f"DURDU: GitHub'da CI'ı yeşil bir sürüm bulunamadı; v{installed} çalışmaya devam ediyor."
