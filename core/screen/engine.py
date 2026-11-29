@@ -24,6 +24,7 @@ from core.screen.language import Query
 LOOKBACK = 62  # son(60, ...) plus the cross's previous session
 DISPLAY = ("kapanis", "atr", "islem_tl", "gg_20", "hacim_oran", "rsi")
 ORDER_KEYS = {"goreli_guc": ("gg_20", True), "hacim": ("hacim_oran", True), "rsi": ("rsi", False)}
+BENCH_FILL_SHARE = 0.98  # K-129: this share of the stocks has the expected session's candle and XU100 has not
 
 
 LABELS = {"rsi": "RSI", "ema20": "EMA20", "ema50": "EMA50", "ema200": "EMA200", "macd": "MACD",
@@ -108,6 +109,7 @@ class Result:
     regime: str = ""  # today's market regime label, when the query has rejim= (K-51)
     regime_blocked: bool = False  # rejim= names another regime than today's: nothing is listed
     ml_note: str = ""  # ml=evet: why the filter is off, or how many it kept (K-59)
+    bench_note: str = ""  # the XU100 candle of `day` is missing and was filled (K-129)
 
     @property
     def illiquid(self) -> list[str]:
@@ -118,12 +120,40 @@ def columns(query: Query) -> list[str]:
     return list(dict.fromkeys([*sorted(query.fields), *DISPLAY]))
 
 
+def fill_benchmark(bench: pd.DataFrame, frames: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, str]:
+    """
+    (bench, note). K-129: Yahoo gave no XU100 candle on 25 December while the stocks traded. When at
+    least 98% of the stocks have the expected session's candle and XU100 has not, XU100 gets that
+    session with its previous close (volume 0) and the note says so. Otherwise unchanged, no note.
+    """
+
+    from core.market.calendar import last_final_session_date
+
+    day = pd.Timestamp(last_final_session_date())
+    if bench.empty or bench.index[-1] >= day or not frames:
+        return bench, ""
+    have = sum(df is not None and not df.empty and day in df.index for df in frames.values())
+    if have < BENCH_FILL_SHARE * len(frames):
+        return bench, ""
+    row = bench.iloc[[-1]].copy()
+    row.index = pd.DatetimeIndex([day], name=bench.index.name)
+    for column in ("open", "high", "low"):
+        if column in row:
+            row[column] = row["close"]
+    if "volume" in row:
+        row["volume"] = 0
+    note = (f"XU100 eksik: {day:%d.%m.%Y} mumu gelmedi; önceki kapanış ({bench.index[-1]:%d.%m.%Y}) "
+            "kullanıldı, XU100 değişimi ve göreli güç buna göre.")
+    return pd.concat([bench, row]), note
+
+
 def run(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         suspects: set[str] | None = None, actions=None) -> Result:
     from core.screen import elimination as E
 
+    bench, bench_note = fill_benchmark(bench, frames)
     latest = bench.index[-1]
-    result = Result(query, latest.date())
+    result = Result(query, latest.date(), bench_note=bench_note)
     suspects = suspects or set()
     actions = E.corporate_actions() if actions is None else actions
     tables: dict[str, pd.DataFrame] = {}

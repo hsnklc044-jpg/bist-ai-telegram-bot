@@ -371,7 +371,10 @@ def build_daily(
 
     frames = {s: adjusted_bars(s) for s in universe}
     frames = {s: df for s, df in frames.items() if not df.empty}
-    bench = adjusted_bars(BENCHMARK)
+    from core.screen.engine import fill_benchmark
+
+    # K-129: 98% of the whole universe; a stock without any price counts as not having the day
+    bench, bench_note = fill_benchmark(adjusted_bars(BENCHMARK), {s: frames.get(s) for s in universe})
     day = (bench.index[-1].date() if not bench.empty else None) or today or last_final_session_date()
     ranks = liquidity_ranks(frames)
     action_problems: list[str] = []
@@ -385,6 +388,8 @@ def build_daily(
 
     lines = [f"🗓 QuantBIST günlük rapor – {day:%d.%m.%Y} kapanışı", ""]
     lines += market_section(frames, bench)
+    if bench_note:
+        lines.append(f"⚠️ {bench_note}")
     alerts = []
     for account in ACCOUNTS:
         positions = open_positions(entries, account)
