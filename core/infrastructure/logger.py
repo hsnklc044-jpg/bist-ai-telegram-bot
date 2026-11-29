@@ -10,6 +10,7 @@ import os
 from logging.handlers import RotatingFileHandler
 
 from core.config.paths import LOG_DIR
+from core.infrastructure.outbox import scrub_secrets
 
 LOG_FILE = LOG_DIR / "quantbist.log"
 # Empty turns the log file off (the tests set it, so their deliberate
@@ -18,6 +19,14 @@ LOG_FILE_ENV = "QUANTBIST_LOG_FILE"
 LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 
 _configured = False
+
+
+class _SecretFreeFormatter(logging.Formatter):
+    """S67: a library's own log line or traceback can hold the bot token (python-telegram-bot's InvalidToken text
+    does), so the finished text of every record is scrubbed, whoever logged it."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub_secrets(super().format(record))
 
 
 def _configure() -> None:
@@ -31,7 +40,7 @@ def _configure() -> None:
     root = logging.getLogger()
     root.setLevel(level)
 
-    formatter = logging.Formatter(LOG_FORMAT)
+    formatter = _SecretFreeFormatter(LOG_FORMAT)
 
     console = logging.StreamHandler()
     console.setFormatter(formatter)
