@@ -19,6 +19,8 @@ gate (a failure stops before the live folder changes):
 7. Restart the Telegram bot through its task and check it stays up; if it does not, put the
    snapshot back and start the old version again.
 8. Every outcome except "nothing new" goes to Telegram (bildir.py).
+A commit whose trial copy (step 5) failed is remembered and not tested again (audit B-061, 21.11: the same
+failure was tested and sent 11 times); the next runs end quietly with "ATLANDI" until a newer green commit.
 
 Personal files (.env, watchlist.json, logs, backups) are never copied over.
 The last line printed is a one-line summary; the full log goes to
@@ -55,7 +57,7 @@ EXCLUDE_FILES = [".env", "watchlist.json"]
 EXCLUDE_DIRS = [".venv", "logs", "backups", ".git"]
 # left out of the code snapshot (personal or bulky, and never overwritten anyway)
 SNAPSHOT_EXCLUDE_DIRS = [".venv", "logs", "data", ".git", "__pycache__", ".pytest_cache", ".ruff_cache"]
-QUIET = ("GÜNCEL", "MEŞGUL", "BEKLİYOR", "BAĞLANTI YOK")  # no network: Telegram cannot be reached either  # outcomes that are not worth a message
+QUIET = ("GÜNCEL", "MEŞGUL", "BEKLİYOR", "BAĞLANTI YOK", "ATLANDI")  # no network: Telegram cannot be reached either  # outcomes that are not worth a message
 
 ENV = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 LOG: list[str] = []
@@ -117,6 +119,29 @@ def zip_url(sha: str) -> str:
 
 def should_notify(summary: str) -> bool:
     return not summary.startswith(QUIET)
+
+
+FAILED_NAME = "basarisiz_surum.json"  # B-061: the green commit whose trial copy failed
+
+
+def failed_path() -> Path:
+    """Next to the lock and logs, outside the project (read at call time: AUTO may differ in tests)."""
+
+    return AUTO / FAILED_NAME
+
+
+def failed_before(sha: str) -> bool:
+    """B-061: this exact commit already failed its trial copy and the owner was told; a broken file means "test it"."""
+
+    try:
+        return json.loads(failed_path().read_text(encoding="utf-8")).get("sha") == sha
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def remember_failed(sha: str, version: str) -> None:
+    record = {"sha": sha, "surum": version, "zaman": f"{datetime.now():%Y-%m-%d %H:%M}"}
+    failed_path().write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
 
 def notify(summary: str) -> None:
@@ -364,6 +389,11 @@ def _main(argv: list[str]) -> int:
             summary = f"GÜNCEL: v{installed} kurulu, yeni sürüm yok."
             code = 0
             return code
+        if failed_before(sha):
+            summary = (f"ATLANDI: v{latest} ({sha[:7]}) deneme kopyasında daha önce başarısız oldu ve bildirildi; "
+                       f"yeni bir yeşil commit bekleniyor. v{installed} çalışıyor.")
+            code = 0
+            return code
 
         if run([str(PYTHON), "-m", "core.backup", "--guncelleme-oncesi"], cwd=PROJECT).returncode != 0:
             summary = f"DURDU: yedek alınamadı, v{latest} kurulmadı."
@@ -409,6 +439,7 @@ def _main(argv: list[str]) -> int:
                 names = failed_names(tests.stdout)
                 summary = (f"KURULMADI: v{latest} deneme kopyasında başarısız (ruff {ruff.returncode}; {result})"
                            + (f"; başarısız: {names}" if names else "") + f". v{installed} çalışmaya devam ediyor.")
+                remember_failed(sha, latest)  # B-061: told once; the same commit is not tested again
                 return code
             log(f"deneme kopyası: {result}")
         finally:
