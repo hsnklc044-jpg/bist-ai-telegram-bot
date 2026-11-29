@@ -4,6 +4,13 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 29.11.2026
 
+**K-140. K-139 eşiği: hesaplanamayan hisse oranı %5 (29.11.2026; sahibin kararı: "eşik değeri %5 olsun"; K-139'daki [SAHİP: eşik] yerini doldurur).**
+- **Karar:** Bir akışta (tarama, model eğitimi, sanal emir) bir çalışmada hesaplanamayan hisse oranı, o çalışmanın evrenine göre **%5'ten büyükse** o çalışmanın sonucu "DOĞRULANAMADI" yazılır. Oran %5 ya da altındaysa sonuç geçerlidir; sayı ve oran yine yazılır.
+- **Yorum (kayıtta açık):** Oran = hesaplanamayan hisse sayısı ÷ o çalışmanın hisse evreni. Sınır dahil değildir (tam %5 geçerli). Eşik tek bir sayıdır, akış başına ayrı eşik yoktur.
+- **Etki:** K-139 bu kayıtla yürürlüğe girer. Ölçüm ve uygulama K-133'ün ortak kuralları gereği 18.12.2026'dan sonra; davranış değiştiren kod ayrı dalda hazırlanır, kapıdan geçer (K-133 madde 6).
+- **Beklenti (K-139'daki gibi, yazarın tahmini):** Oran sıfıra yakın; yfinance hatalı günlerde %5'i aşabilir.
+- **Reddedilen:** eşiği sonuca bakarak değiştirmek. Değişecekse yeni bir kayıtla ve ölçümden önce yazılır.
+
 **K-139. Hesaplanamayan hisse sayısı sonuca yazılır (denetim B-013, B-043; K-T7; ön kayıt, 29.11.2026; ortak kurallar K-133). YÜRÜRLÜĞE GİRMEZ: eşik sahibin kararıdır ve henüz yazılmadı.**
 - **Soru / hipotez:** Hisse başına hata yalnız WARNING yazılıp atlanıyor; "aday yok" ile "hesaplanamadı" ayrılamıyor. Hata oranı sonuca yazılınca bugünkü sonuçlar etkilenmez.
 - **Veri:** Mevcut günlükler, tarama, model ve sanal emir akışları.
