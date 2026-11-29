@@ -112,6 +112,7 @@ Kayıt: KARARLAR 15. Robotlar için kısa hali `otonom_kurallar` dosyasında.
 - **Doğrulama:** Önce kırmızı sentetik test kurulur: hisselerde 2026-12-25 var, XU100'de yok. Beklenen `build_daily().day == 25.12`, durum "sent" ve taranan hisse sayısı tam.
 - Kurulum 24.12.2026'dan önce, kapıdan ve seans dışında.
 - Kayıt: KARARLAR 12; denetim raporu `docs/denetim/denetim_raporu_2026-11-28.md` §7.3.
+- **Uygulama (29.11.2026, dalda; canlıda değil):** `core.screen.engine.fill_benchmark`; %98 paydası raporda evren, taramada taranan liste. Not günlük raporda ve /tara cevabında yazılır; abonelik ve sabah tablosu mesajlarına eklenmedi. Test: `tests/test_b006_xu100_eksik.py`.
 
 **K-128. Eski dal temizliği ve TEK BAŞINA paketlerinin kurulumu koordinatörde (28.11.2026 11:24 ve 19:49 kayıt; sahibin kendi yazıları).**
 - Sahibin sözleri: "Benim komutuma kalmasın otomatik veya senin kontrolünde olsun" ve "TEK BAŞINA paketlerin hepsini kendine bağlayan genişletmeye izin veriyorum".
