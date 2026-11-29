@@ -51,10 +51,17 @@ def current_source() -> str:
     return _source.get()
 
 
-def scrub(text: str) -> str:
+def scrub_secrets(text: str) -> str:
+    """Bot token, Bot API and monitoring addresses by their shape. Every log line passes through this (S67)."""
+
     out = str(text)
     for pattern in _PATTERNS:
         out = pattern.sub("[gizli]", out)
+    return out
+
+
+def scrub(text: str) -> str:
+    out = scrub_secrets(text)
     for key in ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL"):
         value = (os.environ.get(key) or "").strip()
         if len(value) >= 5:

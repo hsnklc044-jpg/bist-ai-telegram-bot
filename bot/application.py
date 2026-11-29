@@ -157,6 +157,8 @@ def build_app() -> Application:
 
 
 def main() -> None:
+    from telegram.error import InvalidToken
+
     config = require_bot_settings()
 
     app = build_app()
@@ -168,4 +170,8 @@ def main() -> None:
         config.chat_id,
     )
 
-    app.run_polling(bootstrap_retries=BOOTSTRAP_RETRIES)
+    try:
+        app.run_polling(bootstrap_retries=BOOTSTRAP_RETRIES)
+    except InvalidToken:  # S67: its text holds the token; the traceback must not reach stderr
+        logger.error("Telegram token reddedildi; bot başlamadı. .env içindeki BOT_TOKEN değerini denetleyin.")
+        raise SystemExit(1) from None
