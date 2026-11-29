@@ -32,7 +32,7 @@ _archived_on: date | None = None
 _PATTERNS = (
     re.compile(r"https?://api\.telegram\.org/bot[^\s/]+[^\s]*"),
     re.compile(r"https?://hc-ping\.com/\S+"),
-    re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b"),  # any bot token
+    re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}\b"),  # any bot token, also glued as "bot<token>" (S69)
 )
 
 
