@@ -224,8 +224,9 @@ async def on_error(
             )
         return
 
+    job = getattr(context, "job", None)
     logger.error(
-        "Telegram handler failed.",
+        "Telegram handler failed (iş: %s)." % job.name if job is not None else "Telegram handler failed.",  # S68
         exc_info=context.error,
     )
 
