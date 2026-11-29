@@ -152,7 +152,7 @@ koşulların hepsini ✅ bulursa bot dalı ileri sarılır, güncelleyici sonrak
 |---|---|
 | 0 | Durdurma bayrağı yok (`data/otonom_dur.flag` ya da araçlar `cikti/otonom_dur.flag`); canlı klasörde yerel değişiklik yok |
 | 1 | Birleştirilecek SHA'da tam test ve ruff yerelde geçti; aynı SHA'nın CI'ı yeşil |
-| 2 | Canlı sürüm sağlıklı: SHA ve sürüm, "Telegram bot started", sonrasında ≥3 ERROR'suz yaşam sinyali |
+| 2 | Canlı sürüm sağlıklı: SHA ve sürüm, "Telegram bot started", sonrasında ≥3 yaşam sinyali ve botun kendi ERROR'u yok (B-040: yfinance günlükleyicisinin ERROR satırları "dış kaynak ERROR n" olarak sayılır, satırı kapatmaz; veri sorunu satır 3'teki veri tazeliğiyle tutulur) |
 | 3 | Önceki kurulumdan beri hiçbir SLO kötüleşmedi |
 | 4 | Kurulum seans günü 09:40–18:15 ve 18:00–20:00 dışında; hafta sonu ve tatil açık (güncelleyici 07:40–23:40 arası saatte bir) |
 | 5 | Aynı anda tek paket (bot dalı = canlı SHA ya da bot dalı canlıyla aynı sürümde, yani güncelleyicinin kuracağı bekleyen paket yok; K-95), günde en fazla 4 kurulum |

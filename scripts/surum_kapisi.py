@@ -11,7 +11,8 @@ is only read (git, logs). Run from a worktree, never from the live folder.
 Conditions (all required):
 1. tests and ruff passed locally on SHA (declared with --testler-gecti) and the CI run of SHA is green;
 2. the live version is healthy: its SHA and version, a "Telegram bot started" line and >= 3 heartbeats without
-   an ERROR since that start;
+   an ERROR of the bot since that start (B-040: an ERROR of the yfinance logger is counted, it does not close
+   the row; a data problem is caught by row 3's data freshness SLO);
 3. no SLO is worse than at the previous install (cikti/slo_son.json);
 4. the install (the updater's next :40 run after CI) is outside 09:40-18:15 and 18:00-20:00 on a session day
    (weekends and holidays are open all day; the updater runs 07:40-23:40);
@@ -47,6 +48,7 @@ UPDATER_FIRST, UPDATER_LAST = 7, 23  # "QuantBIST Guncelle": 07:40 then hourly f
 ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup.py", "core/infrastructure/csvfiles.py",
          "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
 RANK = {"✅": 0, "❔": 1, "⚠️": 2, "🛑": 3}
+EXTERNAL_LOGGERS = ("yfinance",)  # B-040: their ERROR lines are counted in row 2, they do not close it
 
 
 # --- pure rules (tested) --------------------------------------------------------------------------
@@ -116,16 +118,30 @@ def slo_worse(previous: dict, current: dict, tolerance: float = 0.005) -> list[s
     return worse
 
 
+def external_error(line: str) -> bool:
+    """Audit B-040 (KARARLAR 16 (1)): the logger name field of the line (core/infrastructure/logger.py LOG_FORMAT
+    "asctime | levelname | name | message") is an external library's: yfinance or a child of it. The message
+    text never decides, so the bot's own logger writing about yfinance still counts as the bot's ERROR."""
+
+    parts = line.split(" | ", 3)
+    name = parts[2].strip() if len(parts) == 4 else ""
+    return any(name == lib or name.startswith(lib + ".") for lib in EXTERNAL_LOGGERS)
+
+
 def live_health(log_lines: list[str], beats: list[datetime], version: str) -> tuple[bool, str]:
     starts = [ln for ln in log_lines if f"QuantBIST v{version} Telegram bot started" in ln]
     if not starts:
         return False, f"v{version} için 'Telegram bot started' satırı yok"
     started = datetime.fromisoformat(starts[-1][:19])
-    errors = [ln for ln in log_lines if ln[:19] >= started.isoformat(sep=" ") and "| ERROR |" in ln]
+    since = [ln for ln in log_lines if ln[:19] >= started.isoformat(sep=" ") and "| ERROR |" in ln]
+    external = [ln for ln in since if external_error(ln)]
+    errors = [ln for ln in since if not external_error(ln)]
     after = [b for b in beats if b.replace(tzinfo=None) >= started]
     ok = len(after) >= 3 and not errors
     return ok, (f"v{version} başlangıç {started:%d.%m %H:%M}; sonrasında {len(after)} yaşam sinyali, {len(errors)} ERROR"
-                + (f" (ilk: {errors[0][:100]})" if errors else ""))
+                + (f" (ilk: {errors[0][:100]})" if errors else "")
+                + (f"; dış kaynak ERROR {len(external)} (yfinance, satır 2'yi kapatmaz; veri tazeliği satır 3'te)"
+                   if external else ""))
 
 
 def nothing_pending(tip: str, head: str, tip_version: str | None, live_version: str) -> bool:
