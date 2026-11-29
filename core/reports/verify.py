@@ -25,7 +25,7 @@ from core.config.paths import LOG_DIR
 REPORT_FILE = LOG_DIR / "verify_report.txt"
 RUN_ROWS = 7
 LOG_LINES = 30
-TOKEN_PATTERN = re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b")
+TOKEN_PATTERN = re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}\b")  # also glued as "bot<token>" (S69)
 
 
 def redact(text: str, secrets: dict[str, str] | None = None) -> str:
