@@ -39,6 +39,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 - **Haftalık karne:** "Devam et / Bırak / Başla" bölümü; hata bütçesinin durumu; eğilimler: yakalanan hata sayısı, ortalama kapanma süresi, tekrar eden hata oranı, kaçan hata oranı (canlıda yakalanan / kapıda yakalanan).
 - **Aylık A–Z denetimi:** bağımsız doğrulayıcıdır. Her bulgusuna 7 gün içinde "kabul / ret + gerekçe" yanıtı verilir ve DERS_DEFTERI'ne yazılır.
 - **Onarım haftası 23–29.11.2026 (hata bütçesi, `docs/DERS_DEFTERI.md` satır 9 tekrar eden hata):** bu hafta yalnız onarım yapılır. İş sırası: DERS_DEFTERI açık orta bulguları (7 canlı yol kancası, 15 robot turu izi, 8, 9, 11, 12, 13, 14). Ardından birleşmiş ve temiz worktree'lerin temizliği (liste `cikti/WORKTREE_LISTESI_2111.txt`; birleşmemiş iş silinmez). Onaylı kurulum zinciri ve sayaçlar sürer (OTONOM_KURALLAR §Öğrenci döngüsü 9). Haftalık karne 22.11 ve 29.11'de bütçenin durumunu yazar.
+- **Onarım haftası 30.11–06.12.2026 (hata bütçesi, `docs/DERS_DEFTERI.md` satır 88 ve 89: 29.11'de iki hata tekrar etti; kural `docs/OTONOM_KURALLAR.md` 'Öğrenci döngüsü' madde 7):** bu hafta da yalnız onarım yapılır; yeni özellik ya da aşama açılmaz. Onaylı kurulum zinciri ve sayaçlar sürer. İş sırası: DERS_DEFTERI açık orta bulguları, önce satır 88 (gönderim tekrarı, B-001 dalda) ve 89 (canlı yol kancası kaçakları).
 
 ## 1. Envanter
 
