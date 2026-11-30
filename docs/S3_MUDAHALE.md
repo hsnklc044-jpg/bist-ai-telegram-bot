@@ -8,6 +8,7 @@ Bu belge yeni bir ölçüt ya da eşik koymaz. Tanım K-93 (6)'dır; oturum açm
 - **Windows yeniden başlatmasından sonra oturum açmak müdahaledir (K-96).**
 - **Sayaç:** 13.11'de başladı, en erken **12.12.2026**'da dolar. K-93 (6)'daki 03.12 geçersizdir. Ölçüm 12.12 olgunluk ölçümünde, aşağıdaki §Ölçüm'e göre yapılır.
 - **Müdahale 18.11.2026 22:19 (K-105):** Office kurulumu için yeniden başlatma ve hemen oturum açma. Sayaç 19.11'de yeniden başladı, **en erken 18.12.2026**'da dolar; ölçüm 18.12'de. Yukarıdaki 12.12 tarihi bu kayıtla geçersizdir.
+- **Düzeltme 29.11.2026 (belgeye 30.11.2026'da işlendi):** 19.11.2026 21:51–21:56 arası botun elle yeniden başlatılması müdahaledir (heartbeats.csv pid 17388 → 25524; o saatte güncelleyici kurulumu yok; denetim B-040). Sayaç 20.11.2026'da yeniden başladı, **en erken 19.12.2026**'da dolar; ölçüm 19.12'de. 24.11.2026 13:47–19:57 şarj kesintisi müdahale sayılmaz (sahibin 29.11 kararı; koordinatör kaydı KARARLAR satır 18); kesinti SLO'ya yazıldı. Yukarıdaki 18.12 tarihi bu kayıtla geçersizdir.
 
 ## Riskler
 
