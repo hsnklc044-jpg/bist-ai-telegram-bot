@@ -21,6 +21,8 @@ gate (a failure stops before the live folder changes):
 8. Every outcome except "nothing new" goes to Telegram (bildir.py).
 A commit whose trial copy (step 5) failed is remembered and not tested again (audit B-061, 21.11: the same
 failure was tested and sent 11 times); the next runs end quietly with "ATLANDI" until a newer green commit.
+The same GitHub refusal ("KOTA DOLU" or "REDDEDİLDİ", B-039) is told once while it lasts; once GitHub answers
+again, the next refusal is told again (KUSURLAR S75, 30.11.2026).
 
 Personal files (.env, watchlist.json, logs, backups) are never copied over.
 The last line printed is a one-line summary; the full log goes to
@@ -144,15 +146,49 @@ def remember_failed(sha: str, version: str) -> None:
     failed_path().write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
 
-def notify(summary: str) -> None:
-    """The result to Telegram; a failed message is logged, never fatal."""
+REFUSED_NAME = "github_reddi.json"  # S75: the GitHub refusal the owner was told, while it lasts
+REFUSAL_KINDS = ("KOTA DOLU", "REDDEDİLDİ")
+
+
+def refusal_kind(summary: str) -> str | None:
+    return next((kind for kind in REFUSAL_KINDS if summary.startswith(kind)), None)
+
+
+def told_refusal() -> str | None:
+    """S75: the kind of GitHub refusal the owner already heard about; a broken file means "tell again"."""
+
+    try:
+        return json.loads((AUTO / REFUSED_NAME).read_text(encoding="utf-8")).get("tur")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def remember_refusal(kind: str) -> None:
+    record = {"tur": kind, "zaman": f"{datetime.now():%Y-%m-%d %H:%M}"}
+    (AUTO / REFUSED_NAME).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+
+
+def forget_refusal() -> None:
+    """GitHub answered: a later refusal is news again. Never fatal."""
+
+    try:
+        (AUTO / REFUSED_NAME).unlink(missing_ok=True)
+    except OSError as exc:
+        log(f"GitHub reddi kaydı silinemedi: {exc}")
+
+
+def notify(summary: str) -> bool:
+    """The result to Telegram; a failed message is logged, never fatal. True when bildir.py sent it (S75)."""
 
     try:
         proc = run([str(PYTHON), str(Path(__file__).with_name("bildir.py")), summary], cwd=PROJECT, timeout=120)
         if proc.returncode != 0:
             log("Telegram'a bildirilemedi")
+            return False
+        return True
     except Exception as exc:  # noqa: BLE001
         log(f"Telegram'a bildirilemedi: {exc}")
+        return False
 
 
 def run(cmd: list, cwd: Path, timeout: int = 900) -> subprocess.CompletedProcess:
@@ -380,6 +416,7 @@ def _main(argv: list[str]) -> int:
         except GitHubRefused as exc:
             summary = refused_summary(exc, installed)
             return code
+        forget_refusal()  # S75: GitHub answered, so a later refusal is news again
         if sha is None:
             summary = f"DURDU: GitHub'da CI'ı yeşil bir sürüm bulunamadı; v{installed} çalışmaya devam ediyor."
             return code
@@ -495,10 +532,17 @@ def _main(argv: list[str]) -> int:
         return 1
     finally:
         log(summary)
+        kind = refusal_kind(summary)
+        repeat = kind is not None and told_refusal() == kind  # S75: the same refusal is told once while it lasts
+        if repeat:
+            log(f"{kind} sürüyor ve sahibe daha önce bildirildi; Telegram'a yeniden gönderilmedi (S75)")
         (AUTO / "logs" / f"guncelle_{stamp}.log").write_text("\n".join(LOG) + "\n", encoding="utf-8")
         print("ÖZET: " + summary)
-        if should_notify(summary):
-            notify(summary)
+        if should_notify(summary) and not repeat and notify(summary) and kind:
+            try:
+                remember_refusal(kind)
+            except OSError as exc:
+                print(f"GitHub reddi kaydı yazılamadı ({exc}); bir sonraki çalışma yeniden bildirir.")
 
 
 if __name__ == "__main__":
