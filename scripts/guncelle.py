@@ -23,6 +23,8 @@ A commit whose trial copy (step 5) failed is remembered and not tested again (au
 failure was tested and sent 11 times); the next runs end quietly with "ATLANDI" until a newer green commit.
 The same GitHub refusal ("KOTA DOLU" or "REDDEDİLDİ", B-039) is told once while it lasts; once GitHub answers
 again, the next refusal is told again (KUSURLAR S75, 30.11.2026).
+Each run (never a manual --no-restart one) first checks that the bot runs (audit B-041): no bot process and no
+heartbeat for 10 minutes means it died; it is started again through its task and the owner is told.
 
 Personal files (.env, watchlist.json, logs, backups) are never copied over.
 The last line printed is a one-line summary; the full log goes to
@@ -42,7 +44,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]  # the folder this script is in (04.11: QuantBIST-yeni, a git clone)
@@ -372,6 +374,39 @@ def start_bot() -> bool:
     return alive
 
 
+HEARTBEAT_STALE = timedelta(minutes=10)  # the bot writes logs/heartbeats.csv every 5 minutes
+
+
+def last_heartbeat(project: Path) -> datetime | None:
+    """The bot's newest heartbeat (logs/heartbeats.csv, "time,pid" lines); None when there is none."""
+
+    try:
+        lines = (project / "logs" / "heartbeats.csv").read_text(encoding="utf-8").strip().splitlines()
+        beat = datetime.fromisoformat(lines[-1].split(",")[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    return beat if beat.tzinfo else beat.astimezone()
+
+
+def watch_bot() -> str | None:
+    """B-041 (audit 28.11.2026): the hourly updater is also the bot's watchdog. The bot counts as dead only when no
+    bot process runs AND its newest heartbeat is older than HEARTBEAT_STALE or missing, so a process query that
+    failed once never starts a second bot and a PC waking from sleep keeps its running bot. A dead bot is started
+    again (start_bot: through its task, never a second copy). Returns the line for the owner, None when it runs."""
+
+    if bot_processes():
+        return None
+    beat = last_heartbeat(PROJECT)
+    if beat is not None and datetime.now().astimezone() - beat < HEARTBEAT_STALE:
+        log(f"bot süreci görünmedi ama son nabız {beat:%H:%M}; bekçi dokunmadı")
+        return None
+    seen = f"son nabız {beat:%d.%m %H:%M}" if beat else "nabız kaydı yok"
+    log(f"bot çalışmıyor ({seen}); bekçi yeniden başlatıyor (B-041)")
+    if start_bot():
+        return f"BEKÇİ: bot çalışmıyordu ({seen}); görevle yeniden başlatıldı ve çalışıyor."
+    return f"BEKÇİ: bot çalışmıyordu ({seen}) ve yeniden başlatılamadı; elle bakılmalı."
+
+
 def main(argv: list[str]) -> int:
     # one updater at a time (scheduled task and a manual run may overlap); a lock older than
     # 1 h is stale; the lock holds the owner's PID: a lock left by an interrupted run is taken over
@@ -403,6 +438,14 @@ def _main(argv: list[str]) -> int:
     summary = "bilinmiyor"
     code = 1
     try:
+        if restart:  # B-041: the watchdog; a manual --no-restart run (and the tests) never starts the bot
+            try:
+                note = watch_bot()
+            except Exception as exc:  # noqa: BLE001 - the watchdog never stops the update
+                note = None
+                log(f"bekçi çalışamadı: {exc}")
+            if note:
+                notify(note)
         if report_window(datetime.now()):
             summary = "BEKLİYOR: rapor saati (18:00–20:00); bir sonraki çalışmada denenecek."
             code = 0
