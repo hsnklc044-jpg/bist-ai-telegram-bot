@@ -260,11 +260,10 @@ def run_backtest(
 
         # 1b. Monthly rebalance at today's open (audit B-008): equal slots, only the difference traded.
         if config.rebalance_monthly and i > 0 and day.to_period("M") != calendar[i - 1].to_period("M"):
+            value = {s: t.shares * (bars[s][0] if s in bars else last_close.get(s, t.entry_price))
+                     for s, t in open_trades.items()}  # at today's open; without a candle, the last close
+            target = (cash + sum(value.values())) / config.max_positions
             held = {s: t for s, t in open_trades.items() if s in bars and s not in pending_exits}
-            value = {s: t.shares * bars[s][0] for s, t in held.items()}
-            target = (cash + sum(value.values()) + sum(
-                t.shares * last_close.get(s, t.entry_price) for s, t in open_trades.items() if s not in held
-            )) / config.max_positions
             for symbol, trade in held.items():
                 if value[symbol] <= target or (day, symbol) in locked_down:
                     continue
