@@ -63,8 +63,9 @@ Bu liste kapanmadan yeni özellik, yeni dalga ya da yeni madde açılmaz. Kapat�
 **11. Kaydet.** Defter ve kontrol listesi değişiklikleri ayrı dalda yapılır, CI'dan ve `surum-kapisi` kılavuzundan geçer. Kapıdan önce KAPI_KONTROL_LISTESI okunur ve işaretlenir. Kapıya tam SHA verilir.
 
 **12. Bildir.**
+- Önce AAR kapısı (K-141): sinyalden önce araçlar klasöründe `scripts\sistem_kontrol.py --aar` komutu o günün tarihiyle çalıştırılır. O günün akşam tekrarı bölümü ya da AAR'ın dört sorusu eksikse sinyal yazılmaz; önce bölüm yazılır. Sinyal `rapor_ekle` ile yazılır; araç, o günün bölümü yoksa sinyal satırını reddeder.
 - Gün sonu sinyalini ("GÜN SONU HAZIR") OPERATIONS §0 "Gün sonu sinyali (K-122)" satırındaki saatten önce yaz ve merkez oturuma bildir. Sinyal, bekleyen sağlık doğrulaması ya da yaşam sinyali yüzünden ertelenmez: bekleyen doğrulama varsa sinyale o satırdaki not eklenir ve doğrulama sabahki önce onarım listesine girer. Sinyalin saati `Get-Date` ile okunur.
-- `cikti\OTONOM_RAPOR.md` dosyasına tek satır yaz (saat `Get-Date` ile): "aksam-tekrari kılavuzuyla" atfı ve deneme günü (ör. "deneme 3/7", K-122), kaç iş gözden geçirildi, kaç yeni bulgu çıktı (kritik/orta/düşük), kaç bulgu kapandı, önce onarım listesinin ilk üç maddesi, sinyal geç kaldıysa nedeni.
+- `cikti\OTONOM_RAPOR.md` dosyasına tek satır yaz (saat `Get-Date` ile): "aksam-tekrari kılavuzuyla" atfı ve deneme günü (ör. "deneme 3/7", K-122; K-141 denemesinde her gün "akşam tekrarı deneme n/7" ifadesi, n K-141'in kurulduğu günden sayılır), kaç iş gözden geçirildi, kaç yeni bulgu çıktı (kritik/orta/düşük), kaç bulgu kapandı, önce onarım listesinin ilk üç maddesi, sinyal geç kaldıysa nedeni.
 
 ## Yapma
 - Geçmiş defter ya da kontrol listesi satırını değiştirme veya silme.
