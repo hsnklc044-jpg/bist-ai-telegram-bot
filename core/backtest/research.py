@@ -15,8 +15,10 @@ Compares, on the same stocks, costs and period:
 
 The default universe is point-in-time BIST 100 membership: on each day
 only that day's members can be bought. Each strategy's daily excess
-return over XU100 gets a block-bootstrap confidence interval, widened
-for the number of strategies tested (core/backtest/stats.py).
+return over the XU100 getiri endeksi (return index, official files;
+audit B-007) gets a block-bootstrap confidence interval, widened for
+the number of strategies tested (core/backtest/stats.py). The old
+figure against the price index XU100.IS stands beside it.
 
 Robustness, below the table: each fixed-rule strategy per calendar year
 against XU100, and the same strategy rerun without the TOP_EXCLUDED
@@ -36,7 +38,13 @@ from core.backtest.cash import parse_cash_option
 from core.backtest.engine import BacktestConfig, buy_and_hold, compute_metrics, run_backtest
 from core.backtest.reliability import contribution, yearly_returns
 from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
-from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
+from core.backtest.stats import (
+    bonferroni_level,
+    bootstrap_excess,
+    excess_returns,
+    return_index,
+    uncovered_days,
+)
 from core.backtest.walkforward import walk_forward
 from core.market import trust
 from core.market.calendar import now_istanbul
@@ -55,6 +63,7 @@ DEFAULT_START = "2023-08-01"
 # above this share of former members without prices the point-in-time result is flagged
 MAX_MISSING_SHARE = 0.10
 TOP_EXCLUDED = 5  # robustness: rerun without the stocks that made the most money
+UNMEASURED = "ölçülemedi"  # no XU100 getiri endeksi for the whole period (K-133 (7), K-134)
 
 GRID = [
     dict(lookback=lb, top_n=top, regime=rg)
@@ -214,21 +223,31 @@ def research_report(
         elif eligible is not None:
             lines.append("  (işlemden kalkmış eski üyelerin verisi yoksa sonuçlar hâlâ biraz iyimserdir)")
 
+    # B-007 (K-86, K-134): stocks are dividend-adjusted, so the excess is measured against the XU100 getiri
+    # endeksi; the price-index figure stays beside it as the old one (K-133 (3)).
+    total_index = return_index()
+    old_lines: list[str] = []
+    uncovered = 0
     lines += [
         "",
         f"{'Strateji':<42} {'Toplam':>9} {'Yıllık':>8} {'MaxDD':>8} {'Sharpe':>6} {'İşlem':>6}  "
-        f"XU100'e göre fazla getiri (yıllık, %{level * 100:.1f} GA)",
+        f"XU100 getiri endeksine göre fazla getiri (yıllık, %{level * 100:.1f} GA)",
     ]
     for i, (name, equity, m) in enumerate(rows):
-        stats = (
-            bootstrap_excess(excess_returns(equity, bench["close"]), level=level, seed=seed)
-            if i < tested
-            else None
-        )
+        stats = old = None
+        measured = True
+        if i < tested:
+            old = bootstrap_excess(excess_returns(equity, bench["close"]), level=level, seed=seed)
+            missing = uncovered_days(total_index, equity.index)
+            uncovered, measured = max(uncovered, missing), not missing
+            if measured:
+                stats = bootstrap_excess(excess_returns(equity, total_index), level=level, seed=seed)
+            old_lines.append(f"  {name:<40} " + (
+                f"{_pct(old.mean)} [{_pct(old.low)}, {_pct(old.high)}] {old.verdict}" if old else "-"))
         test = (
             f"{_pct(stats.mean)} [{_pct(stats.low)}, {_pct(stats.high)}] {stats.verdict}"
             if stats
-            else ""
+            else "" if measured else UNMEASURED
         )
         lines.append(
             f"{name:<42} {_pct(m.get('total_return')):>9} {_pct(m.get('cagr')):>8} "
@@ -248,15 +267,30 @@ def research_report(
                 "excess_low": stats.low if stats else None,
                 "excess_high": stats.high if stats else None,
                 "level": level if stats else None,
-                "verdict": stats.verdict if stats else "",
+                "verdict": stats.verdict if stats else "" if measured else UNMEASURED,
+                # the old measure, price index (not in history.csv, whose columns are fixed)
+                "excess_price": old.mean if old else None,
+                "excess_price_low": old.low if old else None,
+                "excess_price_high": old.high if old else None,
+                "verdict_price": old.verdict if old else "",
             })
+    if uncovered:
+        where = (f"dönemin {uncovered} seansında yok" if len(total_index)
+                 else "yok (resmî gün sonu veri tabanı bulunamadı)")
+        lines.append(f"Fazla getiri {UNMEASURED} (K-133 (7)): XU100 getiri endeksi (resmî, K-86) {where}.")
+    lines += [
+        "",
+        "Eski ölçüt, yan yana (K-133 (3)): XU100 fiyat endeksine göre fazla getiri. Hisseler temettü dahil, "
+        "XU100.IS temettüsüz; temettü verimi fazla getiri görünür (B-007).",
+        *old_lines,
+    ]
 
     lines += _basis_lines(rows, xu, window)
     lines += [
         "",
         f"GA: blok bootstrap güven aralığı (21 seanslık bloklar). {tested} strateji test edildiği için "
         f"Bonferroni düzeltmeli (%{level * 100:.1f}). Aralık tamamen sıfırın üstünde değilse "
-        "strateji XU100'ü geçmiş sayılmaz.",
+        "strateji XU100 getiri endeksini geçmiş sayılmaz.",
         overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
