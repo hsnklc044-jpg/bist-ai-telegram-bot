@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.177 – 02.12.2026 (zincir birim 10: Grup B ön kayıtları K-133..K-140, yalnız belge)
+- Zincir birim 10; kapsam Grup B belgeleri; Z22. İçerik `cherry-pick -x 08725d0..9d9442d` ile .171 üstüne alındı; 4 commit, yalnız belge.
+- Grup B ön kayıt taslakları K-T2..K-T7; sahip onayıyla DECISIONS'a K-133..K-139 ve K-140 (K-139 eşiği yüzde 5, K-139 yürürlükte); KARAR_DEFTERI'ne yalnız ekleme satırları; koordinatör notu. Ölçüm çalıştırılmadı.
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (9d9442d) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.176 – 02.12.2026 (zincir birim 9: yfinance kütüphanesinin ERROR satırı kapı satır 2'yi kapatmaz)
 - Zincir birim 9; kapsam B-040; Z16. İçerik `cherry-pick -x 110387b..08725d0` ile .171 üstüne alındı; 1 commit.
 - B-040: kapı satır 2, logger adı yfinance ya da onun altı olan ERROR satırını "dış kaynak ERROR n" diye sayar ve kapanmaz; botun kendi ERROR satırı yine kapatır, mesaj metni karar vermez (KARARLAR 16). Değişen: `scripts/surum_kapisi.py`, surum-kapisi kılavuzu, OPERATIONS ve yeni test.
