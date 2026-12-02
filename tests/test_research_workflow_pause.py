@@ -4,6 +4,7 @@ K-116: the weekly research workflow's rule-test steps (research, research on tod
 price fixes, phase3, a4, candidates --pit) stay off until the 18.12.2026 package; the data steps
 (prices, USD/TRY) keep running. Each paused step carries `if: false` with a K-116 note so that the
 18.12 package re-enables it by removing that one line (and updating this test).
+K-116 EK (02.12.2026): the /tara template cards step is paused the same way (merkez audit 01.12, finding 1).
 """
 
 from __future__ import annotations
@@ -49,5 +50,17 @@ def test_pause_is_explained_in_reports():
 
 def test_no_other_step_is_paused():
     for s in _steps():
-        if not RULE_TEST.search(s):
+        if not RULE_TEST.search(s) and TEMPLATES not in s:  # K-116 EK 02.12.2026
             assert not PAUSED.search(s), s.splitlines()[0]
+
+TEMPLATES = "python -m core.screen.templates"
+
+
+def test_template_cards_step_is_paused():
+    """K-116 EK (02.12.2026; merkez denetimi 01.12 bulgu 1): /tara şablon karneleri 18.12.2026'dan önce yayımlanmaz."""
+    found = [s for s in _steps() if TEMPLATES in s]
+    assert len(found) == 1, [s.splitlines()[0] for s in found]
+    assert PAUSED.search(found[0]), "K-116: /tara şablon karneleri 18.12.2026'dan önce hâlâ yayımlanıyor"
+    note = [s for s in _steps() if s.startswith("name: K-116 pause note")]
+    assert len(note) == 1
+    assert re.search(r"for f in [^\n]*\btemplates\b", note[0]), "templates.txt'e gerekçe satırı yazılmıyor"

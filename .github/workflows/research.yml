@@ -72,9 +72,11 @@ jobs:
       # K-116 (DECISIONS, 19.11.2026): the rule-test steps below that carry "if: false  # K-116" are
       # paused until the 18.12.2026 package; delete that one line in each to run them again. The data
       # steps above keep running. This step leaves the reason in their report files and the summary.
+      # K-116 EK (DECISIONS, 02.12.2026; merkez audit 01.12 finding 1): the /tara template cards step is
+      # paused the same way, so no template scorecard reaches research-results before 18.12.2026.
       - name: K-116 pause note (rule tests off until 18.12.2026)
         run: |
-          for f in research research_today research_fixed phase3 a4 candidates; do
+          for f in research research_today research_fixed phase3 a4 candidates templates; do
             echo "K-116: kural testi adımı 18.12.2026 paketine kadar durduruldu (veri adımları çalışıyor)." > "$f.txt"
           done
       - name: Strategy research
@@ -127,7 +129,7 @@ jobs:
         if: always()
         run: python -m core.market.triage --days 14 2>&1 | tee triage.txt || true
       - name: /tara template cards (exploration, not a research candidate)
-        if: always()
+        if: false  # K-116 EK 02.12.2026: no template cards before the 18.12 package
         run: python -m core.screen.templates 2>&1 | tee templates.txt || true
       - name: Second source check (İş Yatırım closes, last 30 days)
         timeout-minutes: 20  # a slow source must not use up the job's time before the results are saved
