@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.174 – 02.12.2026 (zincir birim 7: gönderilemeyen iş mesajı iş adıyla yazılır, uyanıştan sonra 20:00 kontrolü bekler)
+- Zincir birim 7; kapsam B-060, B-036; S64. İçerik `cherry-pick -x 14db67b..65fcdc6` ile .171 üstüne alındı; 2 commit: B-060, B-036.
+- B-060: bir işin gönderilemeyen mesajı her seferinde işin adıyla bir WARNING satırı yazar; 10 dakikalık sınır iş hatalarını artık gizlemez. B-036: uyanıştan hemen sonra 20:00 kontrolü bir kez 15 dakika bekler; 02:30 resmî fiyat içe aktarımı uyanınca geç başlayabilir (LATE_START).
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (65fcdc6) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.173 – 02.12.2026 (zincir birim 6: bot mesajı ağ hatasında yeniden dener, gönderildi işareti Telegram aldıktan sonra)
 - Zincir birim 6; kapsam B-001, B-002; S55. İçerik `cherry-pick -x 5b154e6..14db67b` ile .171 üstüne alındı; 3 commit: DECISIONS K-128..K-131 ve rapor durumu (yalnız belge), B-001, B-002.
 - B-001: botun kendi mesajları ağ hatası ya da zaman aşımında yeniden denenir (toplam 3 deneme). B-002: uyarı, S4/S5 bildirimi ve pil uyarısı ancak Telegram aldıktan sonra gönderildi sayılır; her mesaj ayrı gönderilir.
