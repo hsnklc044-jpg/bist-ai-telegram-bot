@@ -187,6 +187,18 @@ def test_new_append_only_records_are_backed_up():
         assert path in backup.PERSONAL_FILES, path
 
 
+def test_s2_evidence_and_model_training_logs_are_backed_up():
+    """Merkez denetimi 01.12 bulgu 6: freshness.csv, restore_tests.csv (S2 kanıtı) ve model_egitim.csv yedekte yoktu."""
+
+    from core.config.paths import LOG_DIR
+    from core.ml import training_log
+    from core.reports import slo
+
+    expected = [LOG_DIR / slo.FRESHNESS_FILE.name, LOG_DIR / slo.RESTORE_FILE.name, LOG_DIR / training_log.LOG_FILE.name]
+    for path in expected:
+        assert path in backup.PERSONAL_FILES, path
+
+
 class LogRecordsBackupTest(unittest.TestCase):
     """logs/heartbeats.csv and logs/runs.csv go back to logs/, not to data/."""
 

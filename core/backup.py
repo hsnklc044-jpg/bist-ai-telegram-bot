@@ -87,6 +87,10 @@ PERSONAL_FILES = (
     DATA_DIR / "filtre_sonuclari.csv",  # core.screen.filtre_kayitlari.RESULTS (K-113)
     LOG_DIR / "heartbeats.csv",  # core.reports.slo.HEARTBEATS_FILE: S2/S3 counter evidence
     LOG_DIR / "runs.csv",  # core.reports.runs.RUNS_FILE
+    # Merkez denetimi 01.12 bulgu 6: S2 evidence and the model training record were in no copy
+    LOG_DIR / "freshness.csv",  # core.reports.slo.FRESHNESS_FILE
+    LOG_DIR / "restore_tests.csv",  # core.reports.slo.RESTORE_FILE: S2 evidence
+    LOG_DIR / "model_egitim.csv",  # core.ml.training_log.LOG_FILE (append-only)
 )
 LOG_PREFIX = "logs/"  # name inside the zip of a file in LOG_DIR; restored to LOG_DIR, not to data/
 WEEKLY_SLO_DIR = LOG_DIR / "haftalik_slo"  # same folder as core.otonom.WEEKLY_DIR: dated Saturday SLO tables (2b)
