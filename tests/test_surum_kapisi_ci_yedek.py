@@ -28,8 +28,8 @@ def _fake(monkeypatch, by_sha, by_branch, branches=("claude/x",)):
             return {"workflow_runs": by_sha}
         return {"workflow_runs": by_branch}
 
-    monkeypatch.setattr(kapi, "_get_json", fake_get, raising=False)
-    monkeypatch.setattr(kapi, "_branches_of", lambda sha: list(branches), raising=False)
+    monkeypatch.setattr(kapi, "_get_json", fake_get)
+    monkeypatch.setattr(kapi, "_branches_of", lambda sha: list(branches))
     return calls
 
 

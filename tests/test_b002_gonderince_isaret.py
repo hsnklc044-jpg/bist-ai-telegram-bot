@@ -108,7 +108,7 @@ def s4_files(tmp_path, monkeypatch):
     check = s4_decision.check
     monkeypatch.setattr(s4_decision, "check", lambda day, scored, reference, reasons=None:
                         check(day, scored, reference, reasons=reasons, **files))
-    monkeypatch.setattr(s4_decision, "PENDING_FILE", tmp_path / "s4_bekleyen_bildirim.json", raising=False)
+    monkeypatch.setattr(s4_decision, "PENDING_FILE", tmp_path / "s4_bekleyen_bildirim.json")
     monkeypatch.setattr(forward, "score_log", lambda **kwargs: mature_log())
     monkeypatch.setattr(otonom, "build_summary", lambda now: "ROBOT")
     return files
