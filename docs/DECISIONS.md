@@ -2,6 +2,14 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 02.12.2026
+
+**K-141. Z25: akşam tekrarında AAR kapısı ve deneme günü zorunlu (02.12.2026; koordinatör, K-118 süreç işi; merkez kararı DÜZELT, karne 29.11 §3g; tekrar eden hata 25.11, 27.11 ve 01.12, KUSURLAR S45 ve S85).**
+- **Karar:** (1) Gün sonu sinyalinden önce araçlar klasöründe `scripts/sistem_kontrol.py --aar GG.AA.YYYY` o günün tarihiyle çalışır. O günün akşam tekrarı bölümü ya da AAR'ın dört sorusu yoksa sinyal yazılmaz. (2) Kapı mekaniktir: araçlardaki `scripts/rapor_ekle.py`, o günün bölümü yoksa "GÜN SONU HAZIR" satırını reddeder (S85, 02.12.2026; karar `sistem_kontrol.aar_eksik` ile aynı). (3) Bu kayıt kurulduğu günden başlayarak 7 günlük yeni deneme açar. Her akşam OTONOM_RAPOR'a "akşam tekrarı deneme n/7" satırı yazılır. (4) Deneme sonunda karar haftalık karnede verilir: devam, değiştir ya da bırak.
+- **Kanıt:** 01.12 akşam tekrarında bölüm yazılmadan sinyal verildi; sistem_kontrol 02.12.2026 08:10'da "❌ akşam tekrarı AAR (01.12): bölüm yok" dedi (KUSURLAR S85). Bölüm geç yazıldı.
+- **Reddedilen:** yalnız metin kuralı. Üç kez atlandı.
+- **Etki:** kılavuz `.claude/skills/aksam-tekrari/SKILL.md` adım 12; test `tests/test_z25_aksam_aar_kapisi.py`. Bot davranışı değişmez.
+
 ## 29.11.2026
 
 **K-140. K-139 eşiği: hesaplanamayan hisse oranı %5 (29.11.2026; sahibin kararı: "eşik değeri %5 olsun"; K-139'daki [SAHİP: eşik] yerini doldurur).**
