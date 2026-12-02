@@ -130,9 +130,12 @@ def research_report(
     seed: int = 0,
     records: list[dict] | None = None,
     suspects: set[str] | None = None,
+    registered_trials: int | None = None,
 ) -> str:
     """The report text; with `records`, one dict per table row is appended (for history.csv).
-    With `suspects`, those stocks (second source differs) are left out and named in the report."""
+    With `suspects`, those stocks (second source differs) are left out and named in the report.
+    `registered_trials`: the registered number of real trials (the owner's pre-registration); the corrected
+    DSR line uses N = registered_trials + len(GRID) (audit B-034, K-137). None: that line is not computed."""
 
     frames, skipped, eligible = _universe(universe)
     excluded: list[str] = []
@@ -292,6 +295,7 @@ def research_report(
         f"Bonferroni düzeltmeli (%{level * 100:.1f}). Aralık tamamen sıfırın üstünde değilse "
         "strateji XU100 getiri endeksini geçmiş sayılmaz.",
         overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
+        overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]}, registered_trials, len(GRID)),
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
     ]
@@ -388,6 +392,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="leave out the stocks in this second-source summary (crosscheck --summary)")
     parser.add_argument("--price-fixes", default=None,
                         help="apply one-day close fixes from this CSV (core.market.crosscheck --export)")
+    parser.add_argument("--registered-trials", type=int, default=None,
+                        help="registered number of real trials, from the owner's pre-registration; the corrected "
+                             "DSR uses N = this + the walk-forward grid (audit B-034, K-137)")
     args = parser.parse_args(argv)
 
     if args.price_fixes:
@@ -410,6 +417,7 @@ def main(argv: list[str] | None = None) -> None:
             universe=args.universe,
             records=records,
             suspects=load_suspects(args.exclude_suspects) if args.exclude_suspects else None,
+            registered_trials=args.registered_trials,
         )
     )
     if args.records:

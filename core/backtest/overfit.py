@@ -11,6 +11,10 @@ Overfitting measures for the research report (DECISIONS K-81): information only,
 
 The research report's decision (block bootstrap with Bonferroni) does not change; these two numbers stand
 next to it.
+
+N (audit B-034, K-137): the K-81 line counts the strategies in the table. The trials actually made are more: the
+registered number of real trials plus the parameter grid (trial_count). corrected_line() gives the DSR with that N
+as an extra line; the registered number is the owner's pre-registration decision and only comes in as a parameter.
 """
 
 from __future__ import annotations
@@ -41,13 +45,30 @@ def _sharpe(r: np.ndarray) -> float:
     return float(np.mean(r)) / sd if sd > 0 and math.isfinite(sd) else 0.0
 
 
-def deflated_sharpe(returns: dict[str, pd.Series] | pd.DataFrame) -> tuple[str, float, int] | None:
-    """(best strategy, DSR in [0, 1], number of strategies), or None when it cannot be computed."""
+def trial_count(registered: int, grid: int) -> int:
+    """DSR's N (audit B-034, K-137): the registered number of real trials plus the parameter grid. The registered
+    number is the owner's pre-registration decision; nothing here assumes one."""
+
+    for name, value, low in (("kayıtlı deneme", registered, 1), ("ızgara", grid, 0)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < low:
+            raise ValueError(f"{name} sayısı en az {low} olan bir tam sayı olmalı: {value!r}")
+    return registered + grid
+
+
+def deflated_sharpe(returns: dict[str, pd.Series] | pd.DataFrame,
+                    trials: int | None = None) -> tuple[str, float, int] | None:
+    """(best strategy, DSR in [0, 1], N), or None when it cannot be computed. N is the number of strategies in
+    `returns` unless `trials` gives the number of trials made (trial_count); V[SR] comes from the strategies at
+    hand either way."""
 
     m = returns if isinstance(returns, pd.DataFrame) else pd.concat(returns, axis=1, join="inner").dropna()
     n, t = m.shape[1], len(m)
     if n < 2 or t < 3:
         return None
+    if trials is not None:
+        if trials < n:
+            raise ValueError(f"deneme sayısı ({trials}) tablodaki strateji sayısından ({n}) az olamaz")
+        n = trials
     sharpes = {c: _sharpe(m[c].to_numpy()) for c in m.columns}
     best = max(sharpes, key=lambda c: (sharpes[c], -list(m.columns).index(c)))
     variance = float(np.var(list(sharpes.values()), ddof=1))
@@ -119,4 +140,22 @@ def report_line(equities: dict[str, pd.Series]) -> str:
     return head + " · ".join(parts)
 
 
-__all__ = ["BLOCKS", "SPLITS", "deflated_sharpe", "pbo", "report_line", "returns_matrix"]
+def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid: int) -> str:
+    """The extra line under report_line (audit B-034, K-137): the DSR with N = registered trials + grid."""
+
+    head = "Düzeltilmiş DSR (bilgi, B-034; N = kayıtlı deneme + ızgara): "
+    if registered is None:
+        return head + "hesaplanmadı, kayıtlı deneme sayısı verilmedi (--registered-trials)"
+    n = trial_count(registered, grid)
+    m = returns_matrix(equities)
+    if m.shape[1] > n:
+        return head + f"hesaplanmadı, N = {registered} + {grid} = {n} tablodaki {m.shape[1]} stratejiden az"
+    dsr = deflated_sharpe(m, trials=n) if len(m) else None
+    if dsr is None:
+        return head + f"N = {registered} + {grid} = {n} · DSR hesaplanmadı"
+    name, value, _ = dsr
+    return head + f"N = {registered} + {grid} = {n} · en yüksek Sharpe {name} · DSR %{value * 100:.0f}"
+
+
+__all__ = ["BLOCKS", "SPLITS", "corrected_line", "deflated_sharpe", "pbo", "report_line", "returns_matrix",
+           "trial_count"]
