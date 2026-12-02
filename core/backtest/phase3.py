@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
 from core.backtest.reliability import contribution, yearly_returns
-from core.backtest.research import _universe
+from core.backtest.research import _universe, prices_digest
 from core.backtest.run import load_frames
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.market.universe import BENCHMARK
@@ -244,7 +244,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.records:
         from core.backtest.history import append_records
 
-        append_records(rows, args.records, run_date=args.run_date)
+        # VD #10: the prices H1-H3 were measured on (stocks and XU100), on every row
+        append_records(rows, args.records, run_date=args.run_date, data_digest=prices_digest(frames, bench))
 
 
 if __name__ == "__main__":

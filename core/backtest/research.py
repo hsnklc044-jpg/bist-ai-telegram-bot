@@ -33,6 +33,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
+from core.analytics.provenance import digest
 from core.backtest import overfit
 from core.backtest.cash import parse_cash_option
 from core.backtest.engine import BacktestConfig, buy_and_hold, compute_metrics, run_backtest
@@ -64,6 +65,7 @@ DEFAULT_START = "2023-08-01"
 MAX_MISSING_SHARE = 0.10
 TOP_EXCLUDED = 5  # robustness: rerun without the stocks that made the most money
 UNMEASURED = "ölçülemedi"  # no XU100 getiri endeksi for the whole period (K-133 (7), K-134)
+RETURN_INDEX_KEY = "XU100 getiri endeksi"  # its name in the data digest (no ticker has a space)
 
 GRID = [
     dict(lookback=lb, top_n=top, regime=rg)
@@ -79,6 +81,16 @@ def _pct(x) -> str:
 
 def _num(x) -> str:
     return "-" if x is None or pd.isna(x) else f"{x:.2f}"
+
+
+def prices_digest(frames: dict, bench: pd.DataFrame, total_index: pd.Series | None = None) -> str:
+    """VD #10: SHA-256 of the prices a run measured (provenance.digest), for every history.csv row: the stocks,
+    XU100 and, when there is one, the XU100 getiri endeksi the excess return is measured against."""
+
+    data = {**frames, BENCHMARK: bench}
+    if total_index is not None and len(total_index):
+        data[RETURN_INDEX_KEY] = pd.DataFrame({"close": total_index})
+    return digest(data)
 
 
 def _universe(universe: str):
@@ -231,6 +243,7 @@ def research_report(
     # B-007 (K-86, K-134): stocks are dividend-adjusted, so the excess is measured against the XU100 getiri
     # endeksi; the price-index figure stays beside it as the old one (K-133 (3)).
     total_index = return_index()
+    prices_sha = prices_digest(frames, bench, total_index) if records is not None else ""  # VD #10
     old_lines: list[str] = []
     uncovered = 0
     lines += [
@@ -273,6 +286,7 @@ def research_report(
                 "excess_high": stats.high if stats else None,
                 "level": level if stats else None,
                 "verdict": stats.verdict if stats else "" if measured else UNMEASURED,
+                "data_digest": prices_sha,  # VD #10: the prices this table was measured on
                 # the old measure, price index (not in history.csv, whose columns are fixed)
                 "excess_price": old.mean if old else None,
                 "excess_price_low": old.low if old else None,
@@ -425,7 +439,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.records:
         from core.backtest.history import append_records
 
-        append_records(records, args.records, run_date=args.run_date)
+        # VD #10: every row carries the digest of the prices this run measured (the same on each record)
+        append_records(records, args.records, run_date=args.run_date,
+                       data_digest=records[0]["data_digest"] if records else "")
 
 
 if __name__ == "__main__":

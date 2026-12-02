@@ -26,7 +26,7 @@ from datetime import date
 
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
 from core.backtest.reliability import contribution
-from core.backtest.research import _universe
+from core.backtest.research import _universe, prices_digest
 from core.backtest.run import load_frames
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.market.universe import BENCHMARK
@@ -152,13 +152,14 @@ def run(today: date, rows: list | None = None) -> str:
                 "docs/RESEARCH_PROGRAM.md). Ön kayıt: docs/RESEARCH_LOG.md \"a4 ön kaydı\".")
     frames, _, eligible = _universe("pit")
     bench = load_frames([BENCHMARK])[BENCHMARK]
+    prices_sha = prices_digest(frames, bench)  # VD #10: the prices H4 and H5 are measured on, for history.csv
     lines = ["a4 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md \"a4 ön kaydı\").",
              "Evren: geçmiş BIST 100 üyeliği | komisyon %0,10 + kayma %0,05 her yön | Bonferroni 2 hipotez"]
     for rule in (H4, H5):
         result = evaluate(rule, frames, bench, eligible)
         lines.append(report(result))
         if rows is not None:
-            rows += records(result)
+            rows += [{**row, "data_digest": prices_sha} for row in records(result)]
     return "\n".join(lines)
 
 
@@ -176,7 +177,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.records and rows:
         from core.backtest.history import append_records
 
-        append_records(rows, args.records, run_date=args.run_date)
+        append_records(rows, args.records, run_date=args.run_date, data_digest=rows[0]["data_digest"])  # VD #10
 
 
 if __name__ == "__main__":

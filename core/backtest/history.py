@@ -8,6 +8,13 @@ Research history: every weekly research table, kept and compared.
 The GitHub workflow keeps history.csv and the full text reports on the
 `research-results` branch, so results outlive the 90-day Actions logs.
 
+Every row also says which code and which data it was measured with
+(VERI_DENETIMI_1911 #10): `code_version` is core.__version__ plus the
+commit GitHub Actions ran (GITHUB_SHA, 12 characters); `data_digest` is
+the SHA-256 of the prices the run measured (core.analytics.provenance.
+digest), given by the caller. A file written before these two columns
+gets only its header line widened; its rows stay byte for byte.
+
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
 comparison therefore also shows in how many runs each strategy was
@@ -18,17 +25,22 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import math
+import os
 from pathlib import Path
 
 import pandas as pd
 
 from core.market.calendar import now_istanbul
 
-FIELDS = (
+# the columns until VD #10 (02.12.2026): a file with exactly this header is widened in place
+FIELDS_V1 = (
     "run_date", "universe", "period_start", "period_end", "strategy", "cagr", "max_drawdown",
     "sharpe", "trades", "excess", "excess_low", "excess_high", "level", "verdict",
 )
+# VD #10: which code and which data each row was measured with; new columns only ever go at the end
+FIELDS = (*FIELDS_V1, "code_version", "data_digest")
 SIGNIFICANT = "XU100'den anlamlı yüksek"
 UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı"}
 
@@ -41,18 +53,61 @@ def _cell(value) -> str:
     return str(value)
 
 
-def append_records(records: list[dict], path: Path | str, run_date: str | None = None) -> int:
+def current_code_version() -> str:
+    """core.__version__, plus the commit when GitHub Actions runs it (GITHUB_SHA, first 12): 0.99.178+abc123def456."""
+
+    import core
+
+    sha = os.environ.get("GITHUB_SHA", "").strip()[:12]
+    return f"{core.__version__}+{sha}" if sha else core.__version__
+
+
+def _header_line(fields) -> bytes:
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerow(fields)  # byte for byte what DictWriter.writeheader writes
+    return out.getvalue().encode("utf-8")
+
+
+def _has_header(path: Path) -> bool:
+    """True when the file starts with the FIELDS header; False for a missing or empty file (header still to write).
+    A FIELDS_V1 header is widened in place first: only that line is rewritten, the old rows stay byte for byte
+    (pandas reads their two new cells as NaN, csv.DictReader as None). Any other header: ValueError, file untouched."""
+
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with open(path, "rb") as fh:
+        first = fh.readline()
+    header = tuple(next(csv.reader([first.decode("utf-8", errors="replace").rstrip("\r\n")]), ()))
+    if header == FIELDS:
+        return True
+    if header != FIELDS_V1:
+        raise ValueError(f"{path}: ilk satır araştırma geçmişinin ne eski ne yeni başlığı; dosyaya dokunulmadı "
+                         f"({','.join(header)[:200]!r})")
+    rest = path.read_bytes()[len(first):]
+    widened = path.with_name(path.name + ".tmp")
+    widened.write_bytes(_header_line(FIELDS) + rest)
+    os.replace(widened, path)  # the whole new file or the old one, never half of it
+    return True
+
+
+def append_records(records: list[dict], path: Path | str, run_date: str | None = None, *,
+                   code_version: str | None = None, data_digest: str = "") -> int:
+    """One row per record. `code_version` (default current_code_version()) and `data_digest` (the caller's
+    provenance.digest of the prices it measured; empty when it cannot give one) are written to every row."""
+
     path = Path(path)
     run_date = run_date or now_istanbul().strftime("%Y-%m-%d %H:%M")
+    code_version = current_code_version() if code_version is None else code_version
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = not path.exists()
+    ready = _has_header(path)  # before anything is written: an unknown header stops here
 
     with open(path, "a", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, FIELDS, lineterminator="\n")
-        if new:
+        if not ready:
             writer.writeheader()
         for record in records:
-            writer.writerow({k: _cell({**record, "run_date": run_date}.get(k)) for k in FIELDS})
+            row = {**record, "run_date": run_date, "code_version": code_version, "data_digest": data_digest}
+            writer.writerow({k: _cell(row.get(k)) for k in FIELDS})
 
     return len(records)
 
@@ -110,4 +165,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["append_records", "compare"]
+__all__ = ["append_records", "compare", "current_code_version"]
