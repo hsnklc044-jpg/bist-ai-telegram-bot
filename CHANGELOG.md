@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.175 – 02.12.2026 (zincir birim 8: XU100 mumu olmayan seans yine rapor ve tarama günü, token log'a girmez)
+- Zincir birim 8; kapsam K-129, B-006; S59, S67–S69. İçerik `cherry-pick -x 65fcdc6..110387b` ile .171 üstüne alındı; 5 commit: DECISIONS K-132 ve P1 durumu (yalnız belge), S68, S67, S69, B-006.
+- S68: bir işin reddedilen gönderimi işin adıyla ERROR satırı yazar. S67: bot açılışında reddedilen token log'a ve stderr'e ulaşmaz. S69: "bot" sözcüğüne bitişik yazılan token log satırında ve doğrulama raporunda kalmaz.
+- B-006 / K-129: hisselerin en az %98'inde beklenen seans varken XU100 mumu yoksa (25 Aralık) gün yine rapor ve tarama günüdür; rapor ve /tara "XU100 eksik" der. Özgün commit notu: Grup B, kapıdan önce canlıya girmez (K-129, KARARLAR 12).
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (110387b) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.174 – 02.12.2026 (zincir birim 7: gönderilemeyen iş mesajı iş adıyla yazılır, uyanıştan sonra 20:00 kontrolü bekler)
 - Zincir birim 7; kapsam B-060, B-036; S64. İçerik `cherry-pick -x 14db67b..65fcdc6` ile .171 üstüne alındı; 2 commit: B-060, B-036.
 - B-060: bir işin gönderilemeyen mesajı her seferinde işin adıyla bir WARNING satırı yazar; 10 dakikalık sınır iş hatalarını artık gizlemez. B-036: uyanıştan hemen sonra 20:00 kontrolü bir kez 15 dakika bekler; 02:30 resmî fiyat içe aktarımı uyanınca geç başlayabilir (LATE_START).
