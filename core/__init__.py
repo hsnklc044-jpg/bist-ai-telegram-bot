@@ -2,4 +2,4 @@
 QuantBIST core package.
 """
 
-__version__ = "0.99.172"
+__version__ = "0.99.173"
