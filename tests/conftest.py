@@ -23,6 +23,7 @@ from core.reports import daily, forward, health, runs, slo  # noqa: E402
 from core.screen import command as screen  # noqa: E402
 from core.screen import subscriptions, virtual  # noqa: E402
 from core.signals import panic  # noqa: E402
+from tests.network_guard import no_network  # noqa: E402, F401  (B-014: autouse, no test leaves the machine)
 
 
 def pytest_collection_modifyitems(config, items):
