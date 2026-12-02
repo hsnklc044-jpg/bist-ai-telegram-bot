@@ -20,6 +20,11 @@ Rules that keep the test honest:
   high == low) cannot be traded: a stock locked at the lower limit
   cannot be sold, one locked at the upper limit cannot be bought.
   Exits wait for the first tradable day.
+- With `rebalance_monthly` (audit B-008, K-135; off by default), on the
+  first session of each month every held position that can trade is
+  resized to one slot of the equity at that open. Only the difference
+  is traded, and commission and slippage apply to that amount; sales
+  come first and the purchases are cut to the cash there is.
 """
 
 from __future__ import annotations
@@ -51,6 +56,8 @@ class BacktestConfig:
     # daily turnover (close x volume, 20 sessions up to YESTERDAY). None = no cap.
     max_volume_share: float | None = None
     volume_window: int = 20
+    # "Equal weight every month" (A3-H1, A4-H4, A4-H5): resize held positions on each month's first session.
+    rebalance_monthly: bool = False
 
 
 @dataclass
@@ -250,6 +257,45 @@ def run_backtest(
             cash -= budget
             open_trades[symbol] = trade
         pending_entries = []
+
+        # 1b. Monthly rebalance at today's open (audit B-008): equal slots, only the difference traded.
+        if config.rebalance_monthly and i > 0 and day.to_period("M") != calendar[i - 1].to_period("M"):
+            held = {s: t for s, t in open_trades.items() if s in bars and s not in pending_exits}
+            value = {s: t.shares * bars[s][0] for s, t in held.items()}
+            target = (cash + sum(value.values()) + sum(
+                t.shares * last_close.get(s, t.entry_price) for s, t in open_trades.items() if s not in held
+            )) / config.max_positions
+            for symbol, trade in held.items():
+                if value[symbol] <= target or (day, symbol) in locked_down:
+                    continue
+                sold = (value[symbol] - target) / bars[symbol][0]
+                price = bars[symbol][0] * (1 - cost)
+                cash += sold * price
+                settle_later(i, sold * price)
+                closed.append(Trade(symbol=symbol, entry_date=trade.entry_date, entry_price=trade.entry_price,
+                                    exit_date=day, exit_price=price, exit_reason="rebalance", shares=sold,
+                                    stop=trade.stop))
+                trade.shares -= sold
+            wanted = {}
+            for symbol in held:
+                if value[symbol] >= target or (day, symbol) in locked_up:
+                    continue
+                amount = target - value[symbol]
+                if config.max_volume_share is not None:
+                    turnover = turnover_prev.get(symbol, {}).get(day)
+                    if turnover is None or np.isnan(turnover):
+                        continue
+                    amount = min(amount, config.max_volume_share * turnover)
+                wanted[symbol] = amount
+            needed = sum(wanted.values()) * (1 + cost)
+            scale = min(1.0, max(cash, 0.0) / needed) if needed > 0 else 0.0
+            for symbol, amount in wanted.items():
+                trade = held[symbol]
+                bought = amount * scale / bars[symbol][0]
+                price = bars[symbol][0] * (1 + cost)
+                trade.entry_price = (trade.shares * trade.entry_price + bought * price) / (trade.shares + bought)
+                trade.shares += bought
+                cash -= bought * price
 
         # 2. Intraday stops.
         for symbol, trade in list(open_trades.items()):
