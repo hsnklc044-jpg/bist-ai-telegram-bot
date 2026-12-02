@@ -82,6 +82,27 @@ class D3MonthlyRebalanceTest(unittest.TestCase):
         self.assertAlmostEqual(weights["A"], 0.5, delta=0.001)  # the buy is cut to the cash the sale left
         self.assertLessEqual(float(moved.exposure.max()), 1.0 + 1e-12)  # cash never below zero
 
+    def test_a_position_that_cannot_be_sold_counts_at_the_open(self):
+        """C is to be sold at the second month's open but is locked at the lower limit (-10%, high == low): it
+        stays until the next session and counts at that open (90), so the slots of A and B are a third of the
+        equity at the open: (66 666.67 + 33 333.33 + 30 000) / 3."""
+
+        c = np.full(len(DAYS), 100.0)
+        c[len(JANUARY):] = 90.0
+        frames = {**FRAMES, "C": _frame(c)}
+        frames["C"].loc[SECOND_MONTH, ["high", "low"]] = 90.0  # no trading range: locked at the lower limit
+        leave = pd.Series(DAYS >= JANUARY[-1], index=DAYS)  # sell C, decided at January's last close
+        signals = {s: _hold(df) for s, df in frames.items()}
+        signals["C"] = pd.DataFrame({"enter": ~leave, "exit": leave, "rank": 1.0}, index=DAYS)
+        config = BacktestConfig(max_positions=3, commission=0, slippage=0, rebalance_monthly=True)
+        result = run_backtest(frames, signals, config)
+
+        end = {t.symbol: t for t in result.trades if t.exit_reason == "end"}
+        self.assertAlmostEqual(end["A"].shares * 200.0, 130_000 / 3, places=6)
+        self.assertAlmostEqual(end["B"].shares * 100.0, 130_000 / 3, places=6)
+        sold_c = [t for t in result.trades if t.symbol == "C"]
+        self.assertEqual([(t.exit_reason, t.exit_date) for t in sold_c], [("signal", FEBRUARY[1])])
+
     def test_profit_of_all_trades_equals_the_equity_change(self):
         config = BacktestConfig(max_positions=2, commission=0, slippage=0, rebalance_monthly=True)
         result = run_backtest(FRAMES, _hold, config)
