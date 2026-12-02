@@ -2,7 +2,10 @@
 QuantBIST
 Is a backtest result distinguishable from luck?
 
-- excess_returns(): daily strategy return minus XU100's, same days.
+- excess_returns(): daily strategy return minus the benchmark's, same days.
+- return_index(): the XU100 getiri endeksi (gross return index, official end-of-day files, K-86). Stocks come
+  dividend-adjusted, so their excess return is measured against it; against the price index XU100.IS the
+  dividend yield would count as excess (audit B-007).
 - bootstrap_excess(): moving-block bootstrap of the mean daily excess,
   annualised. Blocks (default 21 sessions, about a month) keep the
   autocorrelation and volatility clusters that an ordinary bootstrap
@@ -19,6 +22,7 @@ estimate.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -27,6 +31,7 @@ TRADING_DAYS = 252
 BLOCK = 21
 SAMPLES = 2000
 ALPHA = 0.05
+RETURN_INDEX_CODE = "XU100"  # core.official.indices: its return_close column is the XU100 getiri endeksi
 
 
 @dataclass
@@ -54,6 +59,25 @@ def excess_returns(equity: pd.Series, benchmark_close: pd.Series) -> pd.Series:
     joined = pd.concat({"s": equity, "b": benchmark_close}, axis=1, sort=True).dropna()
     daily = joined.pct_change().dropna()
     return daily["s"] - daily["b"]
+
+
+def return_index(db: Path | str | None = None) -> pd.Series:
+    """The XU100 getiri endeksi (dividends reinvested) from Borsa İstanbul's official end-of-day files
+    (core.official.indices, K-86). Empty when the official database is not there: it is read, never created."""
+
+    from core.official import indices, prices
+
+    path = Path(db) if db is not None else prices.OFFICIAL_DB
+    if not path.exists():
+        return pd.Series(dtype=float, name=RETURN_INDEX_CODE)
+    series = indices.series(RETURN_INDEX_CODE, column="return_close", db=path).dropna()
+    return series[series > 0]
+
+
+def uncovered_days(benchmark: pd.Series, days) -> int:
+    """How many of `days` the benchmark has no value for; 0 means it covers the whole period."""
+
+    return int(len(pd.DatetimeIndex(days).difference(benchmark.dropna().index)))
 
 
 def bonferroni_level(tests: int, alpha: float = ALPHA) -> float:
@@ -91,4 +115,4 @@ def bootstrap_excess(
     )
 
 
-__all__ = ["ExcessStats", "bonferroni_level", "bootstrap_excess", "excess_returns"]
+__all__ = ["ExcessStats", "bonferroni_level", "bootstrap_excess", "excess_returns", "return_index", "uncovered_days"]
