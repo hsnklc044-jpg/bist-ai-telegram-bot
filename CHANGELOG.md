@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.176 – 02.12.2026 (zincir birim 9: yfinance kütüphanesinin ERROR satırı kapı satır 2'yi kapatmaz)
+- Zincir birim 9; kapsam B-040; Z16. İçerik `cherry-pick -x 110387b..08725d0` ile .171 üstüne alındı; 1 commit.
+- B-040: kapı satır 2, logger adı yfinance ya da onun altı olan ERROR satırını "dış kaynak ERROR n" diye sayar ve kapanmaz; botun kendi ERROR satırı yine kapatır, mesaj metni karar vermez (KARARLAR 16). Değişen: `scripts/surum_kapisi.py`, surum-kapisi kılavuzu, OPERATIONS ve yeni test.
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (08725d0) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.175 – 02.12.2026 (zincir birim 8: XU100 mumu olmayan seans yine rapor ve tarama günü, token log'a girmez)
 - Zincir birim 8; kapsam K-129, B-006; S59, S67–S69. İçerik `cherry-pick -x 65fcdc6..110387b` ile .171 üstüne alındı; 5 commit: DECISIONS K-132 ve P1 durumu (yalnız belge), S68, S67, S69, B-006.
 - S68: bir işin reddedilen gönderimi işin adıyla ERROR satırı yazar. S67: bot açılışında reddedilen token log'a ve stderr'e ulaşmaz. S69: "bot" sözcüğüne bitişik yazılan token log satırında ve doğrulama raporunda kalmaz.
