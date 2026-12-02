@@ -1,0 +1,239 @@
+"""VD #10 (docs/VERI_DENETIMI_1911.md #10, D-4 veri soy ağacı; 18.12 G0 kapısı): every row of the research history
+(history.csv) says which code and which data it was measured with.
+
+- `code_version`: core.__version__, plus the first 12 characters of GITHUB_SHA when GitHub Actions runs it
+  ("0.99.178+abc123def456");
+- `data_digest`: provenance.digest of the prices the run measured, given by the caller (research always gives it).
+
+The two columns go at the end of FIELDS. An existing file with the old 14-column header gets only its header line
+widened; its rows stay byte for byte (pandas reads their two new cells as NaN, csv.DictReader as None) and
+compare() keeps working. Any other header is refused with ValueError and the file is not touched.
+Synthetic data only: no network, no real prices, no measurement.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import os
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+
+import core
+from core.analytics import provenance
+from core.backtest import a4, history, phase3, research
+from core.market.universe import BENCHMARK
+
+OLD_FIELDS = ("run_date", "universe", "period_start", "period_end", "strategy", "cagr", "max_drawdown",
+              "sharpe", "trades", "excess", "excess_low", "excess_high", "level", "verdict")
+NEW_FIELDS = (*OLD_FIELDS, "code_version", "data_digest")  # the two go at the end; the old order stays
+# an old file exactly as the 14-column writer left it: "\n", 6 decimals, empty cells, a quoted comma, Turkish letters
+OLD_FILE = (
+    ",".join(OLD_FIELDS) + "\n"
+    "2026-10-24 07:20,pit,2023-08-01,2026-10-23,Trend kuralı,0.300000,-0.300000,0.500000,10,0.010000,-0.100000,"
+    "0.200000,0.990000,anlamlı değil\n"
+    '2026-10-24 07:20,pit,2023-08-01,2026-10-23,"Momentum 6 ay, en iyi 10",0.250000,-0.350000,0.450000,42,'
+    "0.020000,-0.050000,0.090000,0.990000,anlamlı değil\n"
+    "2026-10-24 07:20,pit,2023-08-01,2026-10-23,XU100 al-tut,0.140000,-0.250000,0.400000,0,,,,,\n"
+).encode("utf-8")
+SHA = "abc123def4567890abc123def4567890abc12345"
+DIGEST = "d" * 64
+RUN = "2026-12-02 15:00"
+
+
+def _record(strategy: str = "Trend kuralı", cagr: float = 0.35, verdict: str = history.SIGNIFICANT) -> dict:
+    return {"universe": "pit", "period_start": "2023-08-01", "period_end": "2026-11-27", "strategy": strategy,
+            "cagr": cagr, "max_drawdown": -0.3, "sharpe": 0.6, "trades": 12, "excess": 0.05, "excess_low": 0.01,
+            "excess_high": 0.09, "level": 0.99, "verdict": verdict}
+
+
+def _rows(path: Path) -> list[dict]:
+    with open(path, encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _header(path: Path) -> str:
+    return path.read_bytes().split(b"\n", 1)[0].decode("utf-8")
+
+
+def _market():
+    index = pd.bdate_range("2026-01-02", periods=30)
+    frames = {f"S{i}.IS": pd.DataFrame({c: np.linspace(10.0, 20.0, 30) + i for c in provenance.COLUMNS}, index=index)
+              for i in range(3)}
+    bench = pd.DataFrame({c: np.linspace(100.0, 90.0, 30) for c in provenance.COLUMNS}, index=index)
+    return frames, bench, pd.DataFrame(True, index=index, columns=list(frames))
+
+
+class _TempFile(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "history.csv"
+
+
+class NewFileTest(_TempFile):  # (a)
+    def test_new_file_has_the_new_header_and_both_fields_on_every_row(self):
+        with mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}):
+            history.append_records([_record(), _record("XU100 al-tut", 0.14, "")], self.path, run_date=RUN,
+                                   data_digest=DIGEST)
+        self.assertEqual(history.FIELDS, NEW_FIELDS)
+        self.assertEqual(_header(self.path), ",".join(NEW_FIELDS))
+        rows = _rows(self.path)
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(row["code_version"], f"{core.__version__}+{SHA[:12]}")
+            self.assertEqual(row["data_digest"], DIGEST)
+        self.assertNotIn(b"\r", self.path.read_bytes())  # lineterminator "\n" stays
+
+    def test_without_github_sha_the_code_version_is_the_package_version(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_SHA", None)
+            history.append_records([_record()], self.path, run_date=RUN, data_digest=DIGEST)
+        (row,) = _rows(self.path)
+        self.assertEqual(row["code_version"], core.__version__)
+
+
+class OldFileTest(_TempFile):  # (b) and (c)
+    def test_old_header_is_widened_in_place_and_the_old_rows_stay_byte_for_byte(self):
+        self.path.write_bytes(OLD_FILE)
+        old_rows = OLD_FILE.split(b"\n", 1)[1]
+        with mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}):
+            history.append_records([_record()], self.path, run_date=RUN)
+
+        header, rest = self.path.read_bytes().split(b"\n", 1)
+        self.assertEqual(header.decode("utf-8"), ",".join(NEW_FIELDS), "başlık genişletilmedi")
+        self.assertEqual(rest[:len(old_rows)], old_rows, "eski satırların baytları değişti")
+        added = rest[len(old_rows):]
+        self.assertEqual(added.count(b"\n"), 1)
+        self.assertTrue(added.endswith(b"\n"))
+        self.assertNotIn(b"\r", added)
+
+        rows = _rows(self.path)
+        self.assertEqual(len(rows), 4)
+        for old in rows[:3]:  # csv.DictReader: the old rows have no cell for the new columns
+            self.assertIsNone(old["code_version"])
+            self.assertIsNone(old["data_digest"])
+        self.assertEqual(rows[3]["strategy"], "Trend kuralı")
+        self.assertEqual(rows[3]["code_version"], f"{core.__version__}+{SHA[:12]}")
+
+        df = pd.read_csv(self.path)  # pandas: NaN
+        self.assertEqual(list(df.columns), list(NEW_FIELDS))
+        self.assertTrue(df["code_version"].iloc[:3].isna().all())
+        self.assertTrue(df["data_digest"].iloc[:3].isna().all())
+
+        text = history.compare(self.path)
+        self.assertIn(f"2 çalışma, son {RUN}, önceki 2026-10-24 07:20", text)
+        self.assertIn("Trend kuralı: yıllık +35.0% (önceki +30.0%) ⚠️ karar değişti", text)
+        self.assertIn("anlamlı yüksek 1/2 çalışmada", text)
+
+        widened = self.path.read_bytes()  # from now on a plain append: the header is not touched again
+        history.append_records([_record(cagr=0.4)], self.path, run_date="2026-12-09 07:17", data_digest=DIGEST)
+        self.assertTrue(self.path.read_bytes().startswith(widened))
+        self.assertEqual(len(_rows(self.path)), 5)
+
+    def test_an_unknown_header_is_refused_and_the_file_is_not_touched(self):
+        bad = {
+            "başka bir tablo": b"tarih,strateji,getiri\n2026-10-24,Trend,0.3\n",
+            "eski başlıkta bir sütun eksik": (",".join(OLD_FIELDS[:-1]) + "\n").encode(),
+            "eski başlık, sıra farklı": (",".join((OLD_FIELDS[1], OLD_FIELDS[0], *OLD_FIELDS[2:])) + "\n").encode(),
+            "yarım genişletilmiş başlık": (",".join((*OLD_FIELDS, "code_version")) + "\n").encode()
+                                          + OLD_FILE.split(b"\n", 1)[1],
+        }
+        for name, content in bad.items():
+            with self.subTest(name):
+                self.path.write_bytes(content)
+                with self.assertRaises(ValueError):
+                    history.append_records([_record()], self.path, run_date=RUN)
+                self.assertEqual(self.path.read_bytes(), content)
+
+
+class ResearchRecordsTest(unittest.TestCase):  # (d)
+    def test_the_research_records_carry_the_digest_of_the_prices_it_measured(self):
+        from core.market import store
+        from tests.helpers import offline_market
+
+        symbols = [f"R{i}.IS" for i in range(8)]
+        grid = [dict(lookback=63, top_n=3, regime=False), dict(lookback=126, top_n=3, regime=False)]
+        with tempfile.TemporaryDirectory() as tmp, offline_market(), \
+                mock.patch("core.backtest.run.load_universe", return_value=symbols), \
+                mock.patch("core.market.membership.ever_members", return_value=symbols), \
+                mock.patch("core.market.membership.membership_panel",
+                           side_effect=lambda index, names, **_: pd.DataFrame(True, index=index, columns=names)), \
+                mock.patch.object(research, "GRID", grid), \
+                mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            store.update([BENCHMARK, *symbols])
+            path = Path(tmp) / "history.csv"
+            research.main(["--start", "2025-06-01", "--positions", "3", "--records", str(path), "--run-date", RUN])
+            rows = _rows(path)
+            header = _header(path)
+            measured = {**research._universe("pit")[0], BENCHMARK: research.load_frames([BENCHMARK])[BENCHMARK]}
+
+        self.assertEqual(header, ",".join(NEW_FIELDS))
+        self.assertGreater(len(rows), 1)
+        expected = provenance.digest(measured)  # no official database here: stocks and XU100
+        for row in rows:
+            self.assertEqual(row.get("data_digest"), expected, row["strategy"])
+            self.assertEqual(row.get("code_version"), f"{core.__version__}+{SHA[:12]}")
+
+    def test_the_digest_also_covers_the_return_index_the_excess_is_measured_against(self):
+        frames, bench, _ = _market()
+        total = pd.Series(np.linspace(1000.0, 1100.0, 30), index=bench.index)
+        plain = research.prices_digest(frames, bench)
+        self.assertEqual(plain, provenance.digest({**frames, BENCHMARK: bench}))
+        self.assertEqual(research.prices_digest(frames, bench, pd.Series(dtype=float)), plain)  # none: nothing added
+        with_total = research.prices_digest(frames, bench, total)
+        self.assertNotEqual(with_total, plain)
+        changed = total.copy()
+        changed.iloc[-1] += 1.0
+        self.assertNotEqual(research.prices_digest(frames, bench, changed), with_total)
+
+
+class OtherCallersTest(unittest.TestCase):
+    """phase3 and a4 append to the same history.csv: they give the digest of the prices they measured too."""
+
+    def test_phase3(self):
+        frames, bench, eligible = _market()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(phase3, "_universe", return_value=(frames, [], eligible)), \
+                mock.patch.object(phase3, "load_frames", return_value={BENCHMARK: bench}), \
+                mock.patch.object(phase3, "evaluate", return_value={}), \
+                mock.patch.object(phase3, "report", return_value=""), \
+                mock.patch.object(phase3, "records", side_effect=lambda result: [_record("A3-H1")]), \
+                mock.patch("core.backtest.cash.load_rate_series", return_value=None), \
+                mock.patch.object(phase3, "evaluate_index", return_value={}), \
+                mock.patch.object(phase3, "report_index", return_value=""), \
+                mock.patch.object(phase3, "index_records", side_effect=lambda result: [_record("A3-H2")]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            path = Path(tmp) / "history.csv"
+            phase3.main(["--records", str(path), "--run-date", RUN])
+            rows = _rows(path)
+        expected = provenance.digest({**frames, BENCHMARK: bench})
+        self.assertEqual([r.get("data_digest") for r in rows], [expected] * 3)
+
+    def test_a4(self):
+        frames, bench, eligible = _market()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("core.market.calendar.now_istanbul", return_value=datetime(2027, 4, 27, 7, 17)), \
+                mock.patch.object(a4, "_universe", return_value=(frames, [], eligible)), \
+                mock.patch.object(a4, "load_frames", return_value={BENCHMARK: bench}), \
+                mock.patch.object(a4, "evaluate", return_value={}), \
+                mock.patch.object(a4, "report", return_value=""), \
+                mock.patch.object(a4, "records", side_effect=lambda result: [_record("A4")]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            path = Path(tmp) / "history.csv"
+            a4.main(["--records", str(path), "--run-date", "2027-04-27 07:17"])
+            rows = _rows(path)
+        expected = provenance.digest({**frames, BENCHMARK: bench})
+        self.assertEqual([r.get("data_digest") for r in rows], [expected] * 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
