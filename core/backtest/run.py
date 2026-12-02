@@ -82,7 +82,7 @@ def run_report(
     commission: float = 0.001,
     slippage: float = 0.0005,
 ) -> str:
-    symbols, skipped = tradable_symbols()
+    symbols, skipped = tradable_symbols(before=HOLDOUT_START)  # K-22, audit B-009
     frames = load_frames(symbols)
     bench = load_frames([BENCHMARK])[BENCHMARK]
 

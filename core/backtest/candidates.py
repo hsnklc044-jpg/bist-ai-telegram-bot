@@ -92,7 +92,7 @@ def format_results(results: list[dict]) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    from core.backtest.run import load_frames, tradable_symbols
+    from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
     from core.market.universe import BENCHMARK
 
     parser = argparse.ArgumentParser(description="QuantBIST candidate rules, three gates")
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
         from core.market.membership import ever_members
 
         universe = ever_members()
-    symbols, _ = tradable_symbols(universe)
+    symbols, _ = tradable_symbols(universe, before=HOLDOUT_START)  # K-22, audit B-009
     frames = {s: df for s, df in load_frames(symbols).items() if not df.empty}
     bench = load_frames([BENCHMARK])[BENCHMARK]
     if args.pit:
