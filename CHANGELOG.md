@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.178 – 02.12.2026 (zincir birim 11: S3 sayacı ve olgunluk başlığı, onarım haftası, ders defteri aktarımı, haftalık özet testi)
+- Zincir birim 11; kapsam Z23, Z24, S76. İçerik `cherry-pick -x 9d9442d..531ed2d` ile .171 üstüne alındı; 4 commit: ders defteri satır 45–77 ve kapı kontrol maddeleri (S22, yalnız belge), MATURITY S2 satırları (yalnız belge), S3 sayacı 20.11'den ve olgunluk başlığı (Z23) ile OPERATIONS 0a onarım haftası 30.11–06.12 (Z24), B-001'in Pazar haftalık özetini de yeniden denediğini gösteren test.
+- Ürün kodu değişmez: yalnız belgeler ve bir test dosyası (`tests/test_b001_haftalik_ozet_tekrari.py`).
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (531ed2d) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff bu uçta koşulur.
+
 ## v0.99.177 – 02.12.2026 (zincir birim 10: Grup B ön kayıtları K-133..K-140, yalnız belge)
 - Zincir birim 10; kapsam Grup B belgeleri; Z22. İçerik `cherry-pick -x 08725d0..9d9442d` ile .171 üstüne alındı; 4 commit, yalnız belge.
 - Grup B ön kayıt taslakları K-T2..K-T7; sahip onayıyla DECISIONS'a K-133..K-139 ve K-140 (K-139 eşiği yüzde 5, K-139 yürürlükte); KARAR_DEFTERI'ne yalnız ekleme satırları; koordinatör notu. Ölçüm çalıştırılmadı.
