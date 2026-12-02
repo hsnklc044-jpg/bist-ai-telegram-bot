@@ -8,14 +8,14 @@ from unittest import mock
 from core.reports import verify
 
 TOKEN = "1234567890:AAH" + "x" * 32
-SECRETS = {"BOT_TOKEN": TOKEN, "CHAT_ID": "1790584407"}
+SECRETS = {"BOT_TOKEN": TOKEN, "CHAT_ID": "5550001234"}
 
 
 class RedactTest(unittest.TestCase):
     def test_token_and_chat_id_are_replaced(self):
-        text = verify.redact(f"token={TOKEN} chat 1790584407 son", SECRETS)
+        text = verify.redact(f"token={TOKEN} chat 5550001234 son", SECRETS)
         self.assertNotIn(TOKEN, text)
-        self.assertNotIn("1790584407", text)
+        self.assertNotIn("5550001234", text)
         self.assertIn("[BOT_TOKEN]", text)
         self.assertIn("[CHAT_ID]", text)
 
