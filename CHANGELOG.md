@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.173 – 02.12.2026 (zincir birim 6: bot mesajı ağ hatasında yeniden dener, gönderildi işareti Telegram aldıktan sonra)
+- Zincir birim 6; kapsam B-001, B-002; S55. İçerik `cherry-pick -x 5b154e6..14db67b` ile .171 üstüne alındı; 3 commit: DECISIONS K-128..K-131 ve rapor durumu (yalnız belge), B-001, B-002.
+- B-001: botun kendi mesajları ağ hatası ya da zaman aşımında yeniden denenir (toplam 3 deneme). B-002: uyarı, S4/S5 bildirimi ve pil uyarısı ancak Telegram aldıktan sonra gönderildi sayılır; her mesaj ayrı gönderilir.
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (14db67b) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.172 – 02.12.2026 (zincir birim 5: Telegram hatasında token sızmaz, testler gerçek .env'i almaz)
 - Zincir birim 5; kapsam B-003, B-004; S56, S57. İçerik `cherry-pick -x 171fa9e..5b154e6` ile .171 üstüne alındı (taban 06f2d56); 3 commit: 28.11 denetim raporu (yalnız belge), B-003, B-004.
 - B-003: Telegram'ın 4xx yanıtı bot token'ını artık log'a, `logs/runs.csv`'ye ve sohbete taşımaz. B-004: test takımı kurulum klasöründeki gerçek `.env`'i almaz.
