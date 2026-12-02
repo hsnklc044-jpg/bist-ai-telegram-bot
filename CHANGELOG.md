@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.172 – 02.12.2026 (zincir birim 5: Telegram hatasında token sızmaz, testler gerçek .env'i almaz)
+- Zincir birim 5; kapsam B-003, B-004; S56, S57. İçerik `cherry-pick -x 171fa9e..5b154e6` ile .171 üstüne alındı (taban 06f2d56); 3 commit: 28.11 denetim raporu (yalnız belge), B-003, B-004.
+- B-003: Telegram'ın 4xx yanıtı bot token'ını artık log'a, `logs/runs.csv`'ye ve sohbete taşımaz. B-004: test takımı kurulum klasöründeki gerçek `.env`'i almaz.
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (5b154e6) göre fark yalnız .171'in dosyaları (`core/backup.py`, `tests/test_backup_restore.py`) ve sürüm dosyaları; tam test ve ruff zincir ucunda (birim 11) koşulur.
+
 ## v0.99.171 – 27.11.2026 (yedek listeleme: manifestsiz zip komutu durdurmaz)
 - `python -m core.backup --list`, manifesti olmayan zip'i (depo dışı kopya quantbist_depo_disi_*.zip) 'doğrulanamadı' diye yazar ve listelemeye devam eder; 23.11'den beri hatayla duruyordu (ders defteri 23.11, kuyruk 9, KUSURLAR S33).
 - Yedek dosyasına dokunduğu için TEK BAŞINA kurulur: hafta sonu, aynı SHA'da dr-drill başarılı, son komut sahipte (KARARLAR 2). Önceki dallar fed5723 ve 6f17f79 bunun yerine geçti, kullanılmaz.
