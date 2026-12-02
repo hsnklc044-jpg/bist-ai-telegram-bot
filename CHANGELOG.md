@@ -3,6 +3,7 @@
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
 ## v0.99.178 – 02.12.2026 (zincir birim 11: S3 sayacı ve olgunluk başlığı, onarım haftası, ders defteri aktarımı, haftalık özet testi)
+- K-116 EK (02.12.2026): /tara şablon karneleri sahibin kararıyla K-116'dan muaf; 2023-08 – 30.10.2026 sonuçları görülmüş sayılır (merkez denetimi 01.12 bulgu 1). Yalnız belge; sürüm değişmedi.
 - Zincir birim 11; kapsam Z23, Z24, S76. İçerik `cherry-pick -x 9d9442d..531ed2d` ile .171 üstüne alındı; 4 commit: ders defteri satır 45–77 ve kapı kontrol maddeleri (S22, yalnız belge), MATURITY S2 satırları (yalnız belge), S3 sayacı 20.11'den ve olgunluk başlığı (Z23) ile OPERATIONS 0a onarım haftası 30.11–06.12 (Z24), B-001'in Pazar haftalık özetini de yeniden denediğini gösteren test.
 - Ürün kodu değişmez: yalnız belgeler ve bir test dosyası (`tests/test_b001_haftalik_ozet_tekrari.py`).
 - Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir. Özgün uca (531ed2d) göre fark yalnız .171'in dosyaları ve sürüm dosyaları; tam test ve ruff bu uçta koşulur.
