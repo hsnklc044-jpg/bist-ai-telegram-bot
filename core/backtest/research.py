@@ -35,7 +35,7 @@ from core.backtest import overfit
 from core.backtest.cash import parse_cash_option
 from core.backtest.engine import BacktestConfig, buy_and_hold, compute_metrics, run_backtest
 from core.backtest.reliability import contribution, yearly_returns
-from core.backtest.run import load_frames, tradable_symbols
+from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.backtest.walkforward import walk_forward
 from core.market import trust
@@ -73,15 +73,16 @@ def _num(x) -> str:
 
 
 def _universe(universe: str):
-    """Symbols, skipped symbols, and the eligibility panel (None for today's list)."""
+    """Symbols, skipped symbols, and the eligibility panel (None for today's list). Which stocks qualify is
+    judged on candles before HOLDOUT_START only (K-22; audit B-009)."""
 
     if universe == "today":
-        symbols, skipped = tradable_symbols()
+        symbols, skipped = tradable_symbols(before=HOLDOUT_START)
         return load_frames(symbols), skipped, None
 
     from core.market.membership import ever_members, membership_panel
 
-    symbols, skipped = tradable_symbols(ever_members())
+    symbols, skipped = tradable_symbols(ever_members(), before=HOLDOUT_START)
     frames = {s: df for s, df in load_frames(symbols).items() if not df.empty}
     index = pd.DatetimeIndex(sorted(set().union(*(df.index for df in frames.values()))))
     return frames, skipped, membership_panel(index, list(frames))

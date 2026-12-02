@@ -25,7 +25,7 @@ import pandas as pd
 
 from core.backtest.engine import BacktestConfig, BacktestResult, Trade, run_backtest
 from core.backtest.research import DEFAULT_START
-from core.backtest.run import load_frames, tradable_symbols
+from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
 from core.market.quality import limit_breaches, market_wide_moves
 from core.strategy.rules import momentum_signals
 
@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--lookback", type=int, default=126)
     args = parser.parse_args(argv)
 
-    symbols, _ = tradable_symbols()
+    symbols, _ = tradable_symbols(before=HOLDOUT_START)  # K-22, audit B-009
     frames = load_frames(symbols)
     signals = momentum_signals(frames, args.lookback, top_n=args.positions)
     result = run_backtest(

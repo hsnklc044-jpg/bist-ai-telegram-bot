@@ -256,7 +256,7 @@ def _builder(rule: str, regime: pd.Series):
 
 
 def main(argv: list[str] | None = None) -> None:
-    from core.backtest.run import load_frames, tradable_symbols
+    from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
     from core.market.universe import BENCHMARK
     from core.strategy.rules import regime_filter
 
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> None:
         from core.market.membership import ever_members
 
         universe = ever_members()
-    symbols, skipped = tradable_symbols(universe)
+    symbols, skipped = tradable_symbols(universe, before=HOLDOUT_START)  # K-22, audit B-009
     frames = {s: df for s, df in load_frames(symbols).items() if not df.empty}
     bench = load_frames([BENCHMARK])[BENCHMARK]
     builder = _builder(args.rule, regime_filter(bench))
