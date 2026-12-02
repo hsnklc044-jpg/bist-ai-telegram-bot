@@ -85,6 +85,15 @@ class D4ResearchReportTest(unittest.TestCase):
         self.assertIn("kayıtlı deneme sayısı verilmedi", text)
         self.assertRegex(text, r"DSR %\d+ \(6 strateji\)")
 
+    def test_a_wrong_registered_number_is_refused_before_any_price_is_loaded(self):
+        class Loaded(Exception):
+            pass
+
+        with mock.patch.object(research, "_universe", side_effect=Loaded):
+            for bad in (0, -3):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    research.research_report(registered_trials=bad)
+
     def test_the_number_comes_only_from_the_command_line(self):
         for argv, expected in ((["--registered-trials", "13"], 13), ([], None)):
             with self.subTest(argv=argv), mock.patch.object(research, "research_report", return_value="") as report:

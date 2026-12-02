@@ -137,6 +137,8 @@ def research_report(
     `registered_trials`: the registered number of real trials (the owner's pre-registration); the corrected
     DSR line uses N = registered_trials + len(GRID) (audit B-034, K-137). None: that line is not computed."""
 
+    if registered_trials is not None:
+        overfit.trial_count(registered_trials, len(GRID))  # a wrong number stops here, not after the long run
     frames, skipped, eligible = _universe(universe)
     excluded: list[str] = []
     if suspects:
