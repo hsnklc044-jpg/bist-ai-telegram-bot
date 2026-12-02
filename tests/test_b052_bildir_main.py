@@ -23,7 +23,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "bildir.py"
-SETTINGS = SimpleNamespace(bot_token="123456789:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE12", chat_id=4242)
+# Built at run time, as tests/test_repo_secrets.py asks: no token-shaped string may sit in a tracked file.
+FAKE_TOKEN = "123456789" + ":" + "AA" + "FAKE" * 8
+SETTINGS = SimpleNamespace(bot_token=FAKE_TOKEN, chat_id=4242)
 
 
 def load():
