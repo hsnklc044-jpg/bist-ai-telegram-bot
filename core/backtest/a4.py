@@ -138,11 +138,13 @@ def _body(result: dict) -> list[str]:
     lines = []
     for start in STARTS:
         m, x = runs[start].metrics, xu[start]
-        lines.append(f"  {start}: yıllık {_pct(m['cagr'])} (XU100 {_pct(x['cagr'])}), MaxDD {_pct(m['max_drawdown'])} "
-                     f"(XU100 {_pct(x['max_drawdown'])}), Sharpe {m['sharpe']:.2f}, işlem {m['trades']}")
+        lines.append(f"  {start}: yıllık {_pct(m['cagr'])} (XU100 fiyat endeksi {_pct(x['cagr'])}), "
+                     f"MaxDD {_pct(m['max_drawdown'])} (XU100 fiyat endeksi {_pct(x['max_drawdown'])}), "
+                     f"Sharpe {m['sharpe']:.2f}, işlem {m['trades']}")
     lines += [
-        f"  XU100'e göre fazla getiri (yıllık, {level}): {_pct(stats.mean)} [{_pct(stats.low)}, {_pct(stats.high)}] "
-        f"{stats.verdict}" if stats else f"  XU100'e göre fazla getiri ({level}): veri yetersiz",
+        f"  XU100 fiyat endeksine göre fazla getiri (yıllık, {level}): {_pct(stats.mean)} [{_pct(stats.low)}, "
+        f"{_pct(stats.high)}] {stats.verdict}" if stats
+        else f"  XU100 fiyat endeksine göre fazla getiri ({level}): veri yetersiz",
         f"  En kârlı {TOP_EXCLUDED} hisse ({', '.join(s.removesuffix('.IS') for s in result['best'])}) olmadan "
         f"yıllık {_pct(result['without'].get('cagr'))}",
     ]
@@ -153,9 +155,9 @@ def _body(result: dict) -> list[str]:
     lines += [
         "",
         f"  {mark[gates['primary']]} birincil ölçüt (aralık sıfırın üstünde)",
-        f"  {mark[gates['both_starts']]} kapı 1: iki başlangıçta da XU100'ün üstünde",
-        f"  {mark[gates['without_best']]} kapı 2: en kârlı {TOP_EXCLUDED} hisse olmadan XU100'ün üstünde",
-        f"  {mark[gates['drawdown']]} kapı 3: en büyük düşüş XU100'den kötü değil",
+        f"  {mark[gates['both_starts']]} kapı 1: iki başlangıçta da XU100 fiyat endeksinin üstünde",
+        f"  {mark[gates['without_best']]} kapı 2: en kârlı {TOP_EXCLUDED} hisse olmadan XU100 fiyat endeksinin üstünde",
+        f"  {mark[gates['drawdown']]} kapı 3: en büyük düşüş XU100 fiyat endeksinden kötü değil",
     ]
     if "double_cost" in gates:
         lines.append(f"  {mark[gates['double_cost']]} kapı 4: iki kat maliyetle de birincil ölçüt tutuyor")
