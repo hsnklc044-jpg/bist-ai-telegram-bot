@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
+from core.backtest.history import PRICE_INDEX
 from core.backtest.reliability import contribution
 from core.backtest.research import _universe, store_digest
 from core.backtest.run import load_frames
@@ -141,6 +142,7 @@ def records(result: dict) -> list[dict]:
         "sharpe": m.get("sharpe"), "trades": m.get("trades", 0), "excess": s.mean if s else None,
         "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
         "verdict": s.verdict if s else "veri yetersiz",
+        "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
     }]
 
 

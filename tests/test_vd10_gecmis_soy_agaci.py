@@ -36,7 +36,8 @@ from core.market.universe import BENCHMARK
 
 OLD_FIELDS = ("run_date", "universe", "period_start", "period_end", "strategy", "cagr", "max_drawdown",
               "sharpe", "trades", "excess", "excess_low", "excess_high", "level", "verdict")
-NEW_FIELDS = (*OLD_FIELDS, "code_version", "data_digest")  # the two go at the end; the old order stays
+VD10_FIELDS = (*OLD_FIELDS, "code_version", "data_digest")  # the two go at the end; the old order stays
+NEW_FIELDS = (*VD10_FIELDS, "benchmark")  # S93 (5): the index the excess was measured against, at the end too
 # an old file exactly as the 14-column writer left it: "\n", 6 decimals, empty cells, a quoted comma, Turkish letters
 OLD_FILE = (
     ",".join(OLD_FIELDS) + "\n"
@@ -155,6 +156,7 @@ class OldFileTest(_TempFile):  # (b) and (c)
         for old in rows[:3]:  # csv.DictReader: the old rows have no cell for the new columns
             self.assertIsNone(old["code_version"])
             self.assertIsNone(old["data_digest"])
+            self.assertIsNone(old["benchmark"])
         self.assertEqual(rows[3]["strategy"], "Trend kuralı")
         self.assertEqual(rows[3]["code_version"], f"{core.__version__}+{SHA[:12]}")
 
@@ -162,6 +164,7 @@ class OldFileTest(_TempFile):  # (b) and (c)
         self.assertEqual(list(df.columns), list(NEW_FIELDS))
         self.assertTrue(df["code_version"].iloc[:3].isna().all())
         self.assertTrue(df["data_digest"].iloc[:3].isna().all())
+        self.assertTrue(df["benchmark"].iloc[:3].isna().all())
 
         text = history.compare(self.path)
         self.assertIn(f"2 çalışma, son {RUN}, önceki 2026-10-24 07:20", text)
