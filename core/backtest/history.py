@@ -12,9 +12,10 @@ Every row also says which code and which data it was measured with
 (VERI_DENETIMI_1911 #10): `code_version` is core.__version__ plus the
 commit of the checkout that ran (12 characters, "-kirli" with
 uncommitted changes; current_code_version); `data_digest` is
-the SHA-256 of the prices the run measured (core.analytics.provenance.
-digest), given by the caller. A file written before these two columns
-gets only its header line widened; its rows stay byte for byte.
+K-133 (2)'s data digest, given by the caller: the raw daily price
+store before HOLDOUT_START, as `provenance daily` / `show` print it
+(core.backtest.research.store_digest). A file written before these two
+columns gets only its header line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
@@ -101,7 +102,7 @@ def _has_header(path: Path) -> bool:
 def append_records(records: list[dict], path: Path | str, run_date: str | None = None, *,
                    code_version: str | None = None, data_digest: str = "") -> int:
     """One row per record. `code_version` (default current_code_version()) and `data_digest` (the caller's
-    provenance.digest of the prices it measured; empty when it cannot give one) are written to every row."""
+    research.store_digest(), K-133 (2); empty when it cannot give one) are written to every row."""
 
     path = Path(path)
     run_date = run_date or now_istanbul().strftime("%Y-%m-%d %H:%M")

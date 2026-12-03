@@ -26,7 +26,7 @@ from datetime import date
 
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
 from core.backtest.reliability import contribution
-from core.backtest.research import _universe, prices_digest
+from core.backtest.research import _universe, store_digest
 from core.backtest.run import load_frames
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.market.universe import BENCHMARK
@@ -152,7 +152,7 @@ def run(today: date, rows: list | None = None) -> str:
                 "docs/RESEARCH_PROGRAM.md). Ön kayıt: docs/RESEARCH_LOG.md \"a4 ön kaydı\".")
     frames, _, eligible = _universe("pit")
     bench = load_frames([BENCHMARK])[BENCHMARK]
-    prices_sha = prices_digest(frames, bench)  # VD #10: the prices H4 and H5 are measured on, for history.csv
+    prices_sha = store_digest()  # VD #10, K-133 (2): the raw price store before the holdout, for history.csv
     lines = ["a4 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md \"a4 ön kaydı\").",
              "Evren: geçmiş BIST 100 üyeliği | komisyon %0,10 + kayma %0,05 her yön | Bonferroni 2 hipotez"]
     for rule in (H4, H5):
