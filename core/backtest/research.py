@@ -111,7 +111,7 @@ def _index_digest(series: pd.Series) -> str:
     return digest({RETURN_INDEX_KEY: pd.DataFrame({"close": series})})
 
 
-def _universe(universe: str):
+def _universe(universe: str, holdout_cut: bool = True):
     """Symbols, skipped symbols, and the eligibility panel (None for today's list). Which stocks qualify is
     judged on candles before HOLDOUT_START only (K-22; audit B-009): 300 candles before 02.11.2026, and the ±20% jump
     check on those candles alone.
@@ -120,15 +120,21 @@ def _universe(universe: str):
     expectations.main (data/view_expectations.csv, the /performans reference research.yml rewrites every
     Saturday), scenarios (run_scenarios, the candle check), phase3 (a3) and a4 as well as this report. A stock with
     fewer than 300 candles before the holdout is left out even when holdout candles would make 300; a stock whose
-    only unresolved jump lies in the holdout comes in. Scores, rules and thresholds do not change."""
+    only unresolved jump lies in the holdout comes in. Scores, rules and thresholds do not change.
 
+    holdout_cut=False is the original universe (all stored candles judged, as before D1): the registered a3 and a4
+    results and the official /performans reference keep it, and the D1 universe is an extra row beside them
+    (S104 (a), merkez 03.12.2026; K-133 (4)). Run after 02.11.2026, that universe's choice of stocks reads holdout
+    candles (the B-009 finding itself); it is kept because the registrations were made with it."""
+
+    before = HOLDOUT_START if holdout_cut else None
     if universe == "today":
-        symbols, skipped = tradable_symbols(before=HOLDOUT_START)
+        symbols, skipped = tradable_symbols(before=before)
         return load_frames(symbols), skipped, None
 
     from core.market.membership import ever_members, membership_panel
 
-    symbols, skipped = tradable_symbols(ever_members(), before=HOLDOUT_START)
+    symbols, skipped = tradable_symbols(ever_members(), before=before)
     frames = {s: df for s, df in load_frames(symbols).items() if not df.empty}
     index = pd.DatetimeIndex(sorted(set().union(*(df.index for df in frames.values()))))
     return frames, skipped, membership_panel(index, list(frames))
