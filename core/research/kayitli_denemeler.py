@@ -18,8 +18,9 @@ and renames that into place only when its head equals the stored one; otherwise 
 registered_n() is what the research report's corrected DSR line uses (research.registered_trials): N = KAYITLI_N
 only when the registry contains the stored head (a tail cut from every file at once is caught) and its counted
 trials are exactly the listed ones, one run each (an unlisted trial or an unmarked second run is caught; a
-re-measurement, experiments.register(remeasurement=True), is not a trial). Otherwise (None, why): no N rather than
-a wrong one. Reading never creates the registry.
+re-measurement, experiments.register(remeasurement=<one of experiments.REMEASUREMENTS, K-134 to K-139>), is not a
+trial; any other mark counts as one). Otherwise (None, why): no N rather than a wrong one. Reading never creates the
+registry.
 """
 
 from __future__ import annotations

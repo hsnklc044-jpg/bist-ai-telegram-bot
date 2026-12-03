@@ -132,11 +132,11 @@ class RegisteredTrialsTest(_Root):
     def test_remeasurements_are_marked_and_never_counted(self):
         kd.install()
         experiments.register("k134-olcut-yeniden", {"karar": "K-134", "kural": "K-133 (5)"}, "c", "d", {},
-                             root=self.root, remeasurement=True)
+                             root=self.root, remeasurement="K-134")
         for i in range(3):
             experiments.record_result("k134-olcut-yeniden", {"i": i}, root=self.root)
         record = json.loads((self.root / "k134-olcut-yeniden" / experiments.RECORD).read_text(encoding="utf-8"))
-        self.assertIs(record["yeniden_olcum"], True)
+        self.assertEqual(record["yeniden_olcum"], "K-134")
         self.assertEqual(experiments.trial_count(root=self.root), 14)
         self.assertEqual(experiments.trial_count("k134-olcut-yeniden", root=self.root), 0)
         self.assertEqual(experiments.remeasurement_count(root=self.root), 3)
@@ -181,6 +181,42 @@ class RegisteredTrialsTest(_Root):
         self.assertIn("deney kaydında deneme yok", why)
         self.assertIn("kayitli_denemeler kur", why)
         self.assertFalse(self.root.exists())
+
+
+class RemeasurementAllowlistTest(_Root):
+    """Second eye on b1ee9b5 (merkez, 03.12.2026), A1 residual (item 10): the re-measurement mark was a bare
+    declaration (remeasurement=True), so a new trial marked by mistake did not raise N. The mark now names one of
+    the decisions on experiments.REMEASUREMENTS, K-134 to K-139 (K-133 (5)); any other mark is refused when
+    registering, and a record whose mark is not on the list counts toward N like any trial."""
+
+    def test_the_allowlist_is_k134_to_k139(self):
+        self.assertEqual(experiments.REMEASUREMENTS, ("K-134", "K-135", "K-136", "K-137", "K-138", "K-139"))
+
+    def test_each_listed_decision_marks_a_remeasurement(self):
+        for decision in experiments.REMEASUREMENTS:
+            name = f"{decision.lower()}-yeniden"
+            experiments.register(name, {"karar": decision}, "c", "d", {}, root=self.root, remeasurement=decision)
+            experiments.record_result(name, {"x": 1}, root=self.root)
+        self.assertEqual(experiments.trial_count(root=self.root), 0)
+        self.assertEqual(experiments.remeasurement_count(root=self.root), 6)
+
+    def test_any_other_mark_is_refused_and_nothing_is_written(self):
+        for mark in (True, "K-133", "K-140", "k-134", "K-134 ", "yeniden"):
+            with self.subTest(mark=mark), self.assertRaises(ValueError):
+                experiments.register("yeni-deneme", {"s": 1}, "c", "d", {}, root=self.root, remeasurement=mark)
+        self.assertFalse(self.root.exists())
+
+    def test_a_record_marked_outside_the_list_counts_toward_n(self):
+        kd.install()
+        for name, mark in (("eski-isaret", True), ("k140-yeni", "K-140")):
+            with mock.patch.object(experiments, "REMEASUREMENTS", (mark,)):  # a mark the list does not hold
+                experiments.register(name, {"s": 1}, "c", "d", {}, root=self.root, remeasurement=mark)
+            experiments.record_result(name, {"x": 1}, root=self.root)
+            self.assertEqual(experiments.trial_count(name, root=self.root), 1)
+            self.assertEqual(experiments.remeasurement_count(name, root=self.root), 0)
+        n, why = research.registered_trials()
+        self.assertIsNone(n)
+        self.assertIn("listede yok: eski-isaret, k140-yeni", why)
 
 
 class CommandTest(_Root):

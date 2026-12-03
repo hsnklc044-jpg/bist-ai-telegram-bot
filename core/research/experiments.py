@@ -15,12 +15,14 @@ Plain JSON and CSV only (Md. 14).
 Red team (18.11.2026 night) hardened: the chain and outside head, stray files, per-experiment counter
 check, lowercase names without Windows device names, serialisation before the file is opened.
 
-Re-measurements (K-133 (5); S103, merkez 03.12.2026): an experiment registered with ``remeasurement=True``
-re-measures registered rules and is not a new trial. Its kayit.json says ``"yeniden_olcum": true`` (in the
-chain, so the mark cannot be added or dropped unseen) and its runs are counted by ``remeasurement_count``,
-never by ``trial_count``. ``when`` fixes the timestamps, so the same input writes the same bytes: the
-registered-trials list (core.research.kayitli_denemeler) builds the registry that way and stores its head
-outside this folder, in the repository.
+Re-measurements (K-133 (5); S103, merkez 03.12.2026): an experiment registered with ``remeasurement="K-134"``
+(one of REMEASUREMENTS, the decisions K-134 to K-139) re-measures registered rules and is not a new trial. Its
+kayit.json says ``"yeniden_olcum": "K-134"`` (in the chain, so the mark cannot be added or dropped unseen) and its
+runs are counted by ``remeasurement_count``, never by ``trial_count``. The mark is not a bare declaration (second
+eye on b1ee9b5, A1 residual): registering with any other mark is refused, and a record whose mark is not on the
+list (``true``, another K number) counts as a trial. ``when`` fixes the timestamps, so the same input writes
+the same bytes: the registered-trials list (core.research.kayitli_denemeler) builds the registry that way and
+stores its head outside this folder, in the repository.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ from core.config.paths import DATA_DIR
 from core.market.calendar import ISTANBUL
 
 ROOT = DATA_DIR / "deneyler"
+# K-133 (5): the only decisions whose measurements re-measure registered rules (second eye on b1ee9b5, item 10). A
+# re-measurement mark must name one of them; any other run is a trial and counts toward N.
+REMEASUREMENTS = ("K-134", "K-135", "K-136", "K-137", "K-138", "K-139")
 COUNTER = "deneme_sayaci.csv"
 MANIFEST = "butunluk.csv"
 RECORD = "kayit.json"
@@ -109,16 +114,20 @@ def _write_once(path: Path, data: dict, root: Path, now: datetime | None = None)
 
 
 def register(name: str, preregistration: dict, code_version: str, data_digest: str, params: dict,
-             root: Path = ROOT, *, remeasurement: bool = False, when: datetime | None = None) -> Path:
+             root: Path = ROOT, *, remeasurement: str | None = None, when: datetime | None = None) -> Path:
     """Create the experiment folder with its record. Refuses a second registration of the same name.
-    `remeasurement`: it re-measures registered rules (K-133 (5)); its runs never count as trials.
-    `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
+    `remeasurement`: the decision (one of REMEASUREMENTS, K-134 to K-139) whose measurement re-measures registered
+    rules (K-133 (5)); its runs never count as trials. Any other value is refused (ValueError) before anything is
+    written. `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
 
     folder = root / _check_name(name)
     record = {"deney": name, "on_kayit": preregistration, "kod_surumu": code_version, "veri_ozeti": data_digest,
               "parametreler": params, "kayit_zamani": (when or _now()).isoformat()}
-    if remeasurement:  # only then: a record without the key reads as a trial, as every record before S103 does
-        record["yeniden_olcum"] = True
+    if remeasurement is not None:  # only then: a record without the key reads as a trial, as every record before S103
+        if remeasurement not in REMEASUREMENTS:
+            raise ValueError(f"yeniden ölçüm işareti yalnız {', '.join(REMEASUREMENTS)} olabilir, "
+                             f"{remeasurement!r} değil; öteki çalışmalar deneme sayılır (K-133 (5))")
+        record["yeniden_olcum"] = remeasurement
     json.dumps(record, allow_nan=False)  # refuse unstorable input before anything is created
     root.mkdir(parents=True, exist_ok=True)
     if folder.exists():
@@ -137,14 +146,18 @@ def _rows(root: Path) -> list[dict]:
 
 
 def is_remeasurement(name: str, root: Path = ROOT) -> bool:
-    """True when the experiment's record says it re-measures registered rules (K-133 (5)). A record that cannot be
-    read counts as a trial: its runs then raise the count, never lower it (verify reports the record)."""
+    """True when the experiment's record says it re-measures registered rules for one of REMEASUREMENTS (K-133 (5)).
+    A record that cannot be read, or whose mark is not on the list (``true``, another K number), counts as a trial:
+    its runs then raise the count, never lower it (verify reports an unreadable record)."""
 
     try:
         record = json.loads((root / name / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(record, dict) and record.get("yeniden_olcum") is True
+    if not isinstance(record, dict):
+        return False
+    mark = record.get("yeniden_olcum")
+    return isinstance(mark, str) and mark in REMEASUREMENTS
 
 
 def _runs(root: Path, name: str | None, remeasured: bool) -> int:
