@@ -10,10 +10,12 @@ is off by default, so existing results do not change. Synthetic prices only: no 
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from core.backtest import engine
 from core.backtest.engine import BacktestConfig, run_backtest
 
 JANUARY = pd.bdate_range("2026-01-02", "2026-01-30")
@@ -108,6 +110,25 @@ class D3MonthlyRebalanceTest(unittest.TestCase):
         result = run_backtest(FRAMES, _hold, config)
         profit = sum(t.shares * (t.exit_price - t.entry_price) for t in result.trades)
         self.assertAlmostEqual(profit, result.equity.iloc[-1] - config.initial_capital, places=6)
+
+
+class D3CallersTest(unittest.TestCase):
+    """S93 (6): 44f680e said "the K-135 measurement turns it on", but no caller does. The claim is corrected in the
+    engine's documentation, not wired: H4 and H5 run only in a4, which computes nothing before 27.04.2027 (its
+    budget rule), and a switch in the weekly a3/a4 runs would repeat K-135 every week (K-133 (1): one trial)."""
+
+    def test_it_is_off_by_default_and_no_caller_turns_it_on(self):
+        self.assertFalse(BacktestConfig().rebalance_monthly)
+        root = Path(engine.__file__).resolve().parents[2]
+        users = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py")
+                       if not {"tests", ".venv", ".git"} & set(p.relative_to(root).parts)
+                       and "rebalance_monthly" in p.read_text(encoding="utf-8"))
+        self.assertEqual(users, ["core/backtest/engine.py"])
+
+    def test_the_engine_documents_that_no_caller_turns_it_on(self):
+        doc = " ".join(engine.__doc__.split())
+        self.assertIn("No caller turns it on", doc)
+        self.assertIn("the single K-135 measurement sets it itself", doc)
 
 
 if __name__ == "__main__":

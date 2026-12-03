@@ -24,7 +24,16 @@ Rules that keep the test honest:
   first session of each month every held position that can trade is
   resized to one slot of the equity at that open. Only the difference
   is traded, and commission and slippage apply to that amount; sales
-  come first and the purchases are cut to the cash there is.
+  come first and the purchases are cut to the cash there is. The slot
+  is equity / max_positions (empty slots stay in cash), and it is
+  worked out at the same open it trades at: a little idealised against
+  the next-open rule above.
+  No caller turns it on (S93 (6)): a3, a4, research and every other
+  result are as before (K-133 (4)). 44f680e's "the K-135 measurement
+  turns it on" was a plan, not code: the single K-135 measurement sets
+  it itself (BacktestConfig(rebalance_monthly=True)), once, after
+  18.12.2026 (K-133 (1)). H4 and H5 run only in a4, which computes
+  nothing before 27.04.2027 (its budget rule).
 """
 
 from __future__ import annotations
@@ -57,6 +66,7 @@ class BacktestConfig:
     max_volume_share: float | None = None
     volume_window: int = 20
     # "Equal weight every month" (A3-H1, A4-H4, A4-H5): resize held positions on each month's first session.
+    # No caller sets it (S93 (6)); only the single K-135 measurement will (see the module docstring).
     rebalance_monthly: bool = False
 
 
