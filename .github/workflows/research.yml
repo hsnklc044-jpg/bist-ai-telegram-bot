@@ -80,7 +80,8 @@ jobs:
       # S93 (5): the research excess is measured against the XU100 getiri endeksi from Borsa İstanbul's official
       # files (data/official.db), and DSR's registered trials are counted from the experiment registry
       # (data/deneyler). The official files are not carried to GitHub (ANAYASA Md. 4; DataStore: personal use
-      # only) and the registry is not in the repository, so here the excess is "ölçülemedi" and the corrected DSR
+      # only) and the registry is not in the repository (only its list, docs/KAYITLI_DENEMELER.md: it is built from
+      # that once, on the PC that measures, S103), so here the excess is "ölçülemedi" and the corrected DSR
       # "hesaplanmadı"; history.csv's benchmark column says which index a row was measured against. The K-134 and
       # K-137 measurements run on the owner's PC.
       - name: Strategy research

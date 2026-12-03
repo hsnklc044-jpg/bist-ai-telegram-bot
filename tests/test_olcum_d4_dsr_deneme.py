@@ -6,6 +6,8 @@ DSR(N=31) < DSR(N=6): with N=6 the DSR was too high. The registered number is co
 registry (core.research.experiments.trial_count, data/deneyler: append-only, hash-chained) after its integrity check;
 it is never typed in, so it cannot be chosen after a result is seen (K-137; S93 (1)). The grid size
 (len(research.GRID)) is added. The K-81 line stays as it was; the corrected DSR is an extra line (K-137).
+S103 (merkez 03.12.2026): the registry must be the one docs/KAYITLI_DENEMELER.md builds, so the registered number is
+14 (K-93 (4), K-133 (5)) or none; tests/test_s103_kayitli_denemeler.py covers the list, the head and re-measurements.
 Synthetic returns and a temporary registry only: no measurement.
 """
 
@@ -80,12 +82,17 @@ class _Registry(unittest.TestCase):
 
 
 class D4RegisteredTrialsTest(_Registry):
-    def test_the_registered_trials_are_every_run_the_registry_counted(self):
-        self.runs(10)
-        self.runs(3, "h2-ornek")
+    def test_the_registered_trials_are_the_listed_ones_in_the_registry(self):
+        # S103 (merkez 03.12.2026): not every run in the registry but the 14 listed trials (K-93 (4), K-133 (5)),
+        # docs/KAYITLI_DENEMELER.md; tests/test_s103_kayitli_denemeler.py has the rest
+        from core.research import kayitli_denemeler
+
+        kayitli_denemeler.install(self.root)
         n, _ = research.registered_trials()
-        self.assertEqual(n, 13)
+        self.assertEqual(n, 14)
         self.assertEqual(n, experiments.trial_count(root=self.root))
+        self.runs(3, "h2-ornek")  # three more runs of an unlisted experiment: no N, not 17
+        self.assertEqual(research.registered_trials()[0], None)
 
     def test_an_empty_or_missing_registry_counts_nothing(self):
         n, why = research.registered_trials()
@@ -123,10 +130,12 @@ class D4ResearchReportTest(_Registry):
             return research.research_report(start="2025-06-01", positions=3)
 
     def test_the_report_counts_n_from_the_registry_plus_the_grid(self):
-        self.runs(13)
+        from core.research import kayitli_denemeler
+
+        kayitli_denemeler.install(self.root)  # S103: the 14 listed trials
         text = self._report()
         old = re.search(r"DSR %(\d+) \(6 strateji\)", text)
-        new = re.search(r"Düzeltilmiş DSR .*N = 13 \(deney kaydı\) \+ 2 = 15 · en yüksek Sharpe .* · DSR %(\d+)", text)
+        new = re.search(r"Düzeltilmiş DSR .*N = 14 \(deney kaydı\) \+ 2 = 16 · en yüksek Sharpe .* · DSR %(\d+)", text)
         self.assertIsNotNone(old, "the K-81 line changed")
         self.assertIsNotNone(new, "no corrected DSR line with N = registry count + grid")
         self.assertLessEqual(int(new.group(1)), int(old.group(1)))
