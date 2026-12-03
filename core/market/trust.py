@@ -139,9 +139,12 @@ def research_verdict(significant: bool, t: Trust) -> str:
 
 
 def research_line(t: Trust) -> str:
+    """The research report's data-trust line (core.backtest.research). It names the index the research verdict is
+    judged against, the XU100 getiri endeksi (second eye on c91bd5c, item 3), not a bare "XU100"."""
+
     if t.level <= 2:
         return f"Veri güveni: {t.label()}; geçti kararı verilebilir."
-    return (f"Veri güveni: {t.label()}. XU100'den anlamlı yüksek çıkan sonuçlar {PRELIMINARY} sayılır; "
+    return (f"Veri güveni: {t.label()}. XU100 getiri endeksinden anlamlı yüksek çıkan sonuçlar {PRELIMINARY} sayılır; "
             "geçti kararı yalnız Seviye 1 ya da 2 veriyle verilir.")
 
 
