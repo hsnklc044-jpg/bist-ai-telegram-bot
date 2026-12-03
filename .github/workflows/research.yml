@@ -77,6 +77,12 @@ jobs:
           for f in research research_today research_fixed phase3 a4 candidates; do
             echo "K-116: kural testi adımı 18.12.2026 paketine kadar durduruldu (veri adımları çalışıyor)." > "$f.txt"
           done
+      # S93 (5): the research excess is measured against the XU100 getiri endeksi from Borsa İstanbul's official
+      # files (data/official.db), and DSR's registered trials are counted from the experiment registry
+      # (data/deneyler). The official files are not carried to GitHub (ANAYASA Md. 4; DataStore: personal use
+      # only) and the registry is not in the repository, so here the excess is "ölçülemedi" and the corrected DSR
+      # "hesaplanmadı"; history.csv's benchmark column says which index a row was measured against. The K-134 and
+      # K-137 measurements run on the owner's PC.
       - name: Strategy research
         if: false  # K-116: paused until the 18.12.2026 package
         run: python -m core.backtest.research ${START:+--start "$START"} $RECORDS --run-date "$RUN_DATE" 2>&1 | tee research.txt

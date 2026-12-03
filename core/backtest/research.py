@@ -44,6 +44,7 @@ from core.analytics.provenance import digest
 from core.backtest import overfit
 from core.backtest.cash import parse_cash_option
 from core.backtest.engine import BacktestConfig, buy_and_hold, compute_metrics, run_backtest
+from core.backtest.history import RETURN_INDEX
 from core.backtest.reliability import contribution, yearly_returns
 from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
 from core.backtest.stats import (
@@ -330,6 +331,7 @@ def research_report(
                 "level": level if stats else None,
                 "verdict": stats.verdict if stats else "" if measured else UNMEASURED,
                 "data_digest": prices_sha,  # VD #10: the prices this table was measured on
+                "benchmark": RETURN_INDEX,  # S93 (5): the ölçüt of excess and verdict (measured or not)
                 # the old measure, price index (not in history.csv, whose columns are fixed)
                 "excess_price": old.mean if old else None,
                 "excess_price_low": old.low if old else None,
@@ -338,7 +340,8 @@ def research_report(
             })
     if uncovered:
         where = (f"dönemin {uncovered} seansında yok" if len(total_index)
-                 else "yok (resmî gün sonu veri tabanı bulunamadı)")
+                 else "yok (resmî gün sonu veri tabanı bulunamadı; resmî veri GitHub'a taşınmaz, ANAYASA Md. 4: "
+                      "bu ölçüm yerelde yapılır)")
         lines.append(f"Fazla getiri {UNMEASURED} (K-133 (7)): XU100 getiri endeksi (resmî, K-86) {where}.")
     if len(broken):
         lines.append(f"Fazla getiri {UNMEASURED} (K-134): XU100 getiri endeksinin fiyat endeksine oranı {len(broken)} "

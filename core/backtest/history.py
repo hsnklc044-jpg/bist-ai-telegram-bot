@@ -14,8 +14,13 @@ commit of the checkout that ran (12 characters, "-kirli" with
 uncommitted changes; current_code_version); `data_digest` is
 K-133 (2)'s data digest, given by the caller: the raw daily price
 store before HOLDOUT_START, as `provenance daily` / `show` print it
-(core.backtest.research.store_digest). A file written before these two
-columns gets only its header line widened; its rows stay byte for byte.
+(core.backtest.research.store_digest). `benchmark` (S93 (5)) names the
+index `excess` and `verdict` were measured against: the XU100 getiri
+endeksi for research (official files: measured on this PC, since
+official data is not carried to GitHub, ANAYASA Md. 4), the price index
+XU100.IS for phase3 and a4; a row from before the column was measured
+against XU100.IS. A file written before these columns gets only its
+header line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
@@ -42,8 +47,13 @@ FIELDS_V1 = (
     "sharpe", "trades", "excess", "excess_low", "excess_high", "level", "verdict",
 )
 # VD #10: which code and which data each row was measured with; new columns only ever go at the end
-FIELDS = (*FIELDS_V1, "code_version", "data_digest")
+FIELDS_V2 = (*FIELDS_V1, "code_version", "data_digest")
+# S93 (5): the index `excess` and `verdict` were measured against (ölçüt)
+FIELDS = (*FIELDS_V2, "benchmark")
 SIGNIFICANT = "XU100'den anlamlı yüksek"
+UNMEASURED = "ölçülemedi"
+RETURN_INDEX = "XU100 getiri endeksi"  # research since D2 (B-007, K-134): official files, measured on this PC
+PRICE_INDEX = "XU100 fiyat endeksi"  # XU100.IS: phase3 and a4 (K-133 (4)), and every row before the column
 UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı"}
 
 
@@ -79,8 +89,8 @@ def _header_line(fields) -> bytes:
 
 def _has_header(path: Path) -> bool:
     """True when the file starts with the FIELDS header; False for a missing or empty file (header still to write).
-    A FIELDS_V1 header is widened in place first: only that line is rewritten, the old rows stay byte for byte
-    (pandas reads their two new cells as NaN, csv.DictReader as None). Any other header: ValueError, file untouched."""
+    A FIELDS_V1 or FIELDS_V2 header is widened in place first: only that line is rewritten, the old rows stay byte for
+    byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError, file untouched."""
 
     if not path.exists() or path.stat().st_size == 0:
         return False
@@ -89,7 +99,7 @@ def _has_header(path: Path) -> bool:
     header = tuple(next(csv.reader([first.decode("utf-8", errors="replace").rstrip("\r\n")]), ()))
     if header == FIELDS:
         return True
-    if header != FIELDS_V1:
+    if header not in (FIELDS_V1, FIELDS_V2):
         raise ValueError(f"{path}: ilk satır araştırma geçmişinin ne eski ne yeni başlığı; dosyaya dokunulmadı "
                          f"({','.join(header)[:200]!r})")
     rest = path.read_bytes()[len(first):]
@@ -125,12 +135,22 @@ def _pct(x) -> str:
     return "-" if x is None or pd.isna(x) else f"{x * 100:+.1f}%"
 
 
+def _benchmark(value) -> str:
+    """The row's ölçüt; an empty cell is a row written before the column, all measured against XU100.IS."""
+
+    return value if isinstance(value, str) and value else PRICE_INDEX
+
+
 def compare(path: Path | str) -> str:
+    """This run against the previous one. A verdict against another benchmark is not a changed decision (S93 (5));
+    "anlamlı yüksek k/n" counts the runs against the row's own benchmark that were measured (not "ölçülemedi")."""
+
     path = Path(path)
     if not path.exists():
         return "Araştırma geçmişi yok."
 
     df = pd.read_csv(path)
+    df["benchmark"] = df["benchmark"].map(_benchmark) if "benchmark" in df.columns else PRICE_INDEX
     runs = sorted(df["run_date"].unique())
     last = df[df["run_date"] == runs[-1]]
     previous = df[df["run_date"] == runs[-2]] if len(runs) > 1 else df.iloc[0:0]
@@ -139,19 +159,23 @@ def compare(path: Path | str) -> str:
     if previous.empty:
         lines.append("İlk kayıt; karşılaştırma bir sonraki çalışmada.")
 
-    tested = df[df["verdict"].notna() & (df["verdict"] != "")]
+    tested = df[df["verdict"].notna() & (df["verdict"] != "") & (df["verdict"] != UNMEASURED)]
     for universe, part in last.groupby("universe", sort=False):
-        lines += ["", f"[{UNIVERSE_NAMES.get(universe, universe)}] dönem {part['period_start'].iloc[0]} – {part['period_end'].iloc[0]}"]
+        lines += ["", f"[{UNIVERSE_NAMES.get(universe, universe)}] dönem {part['period_start'].iloc[0]} – "
+                      f"{part['period_end'].iloc[0]} · ölçüt {', '.join(dict.fromkeys(part['benchmark']))}"]
         for _, row in part.iterrows():
             before = previous[(previous["universe"] == universe) & (previous["strategy"] == row["strategy"])]
             change = ""
             if not before.empty:
                 b = before.iloc[0]
                 change = f" (önceki {_pct(b['cagr'])})"
-                if isinstance(b["verdict"], str) and isinstance(row["verdict"], str) and b["verdict"] != row["verdict"]:
+                if b["benchmark"] != row["benchmark"]:
+                    change += f" ölçüt değişti: {b['benchmark']} → {row['benchmark']}; karar karşılaştırılmaz"
+                elif isinstance(b["verdict"], str) and isinstance(row["verdict"], str) and b["verdict"] != row["verdict"]:
                     change += f" ⚠️ karar değişti: {b['verdict']} → {row['verdict']}"
             verdict = row["verdict"] if isinstance(row["verdict"], str) else ""
-            history = tested[(tested["universe"] == universe) & (tested["strategy"] == row["strategy"])]
+            history = tested[(tested["universe"] == universe) & (tested["strategy"] == row["strategy"])
+                             & (tested["benchmark"] == row["benchmark"])]
             count = f"; anlamlı yüksek {int((history['verdict'] == SIGNIFICANT).sum())}/{len(history)} çalışmada" if verdict else ""
             lines.append(f"  {row['strategy']}: yıllık {_pct(row['cagr'])}{change}" + (f" | {verdict}{count}" if verdict else ""))
 
@@ -174,4 +198,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["append_records", "compare", "current_code_version"]
+__all__ = ["PRICE_INDEX", "RETURN_INDEX", "append_records", "compare", "current_code_version"]
