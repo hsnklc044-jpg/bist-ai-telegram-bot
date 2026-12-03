@@ -14,7 +14,9 @@ next to it.
 
 N (audit B-034, K-137): the K-81 line counts the strategies in the table. The trials actually made are more: the
 registered number of real trials plus the parameter grid (trial_count). corrected_line() gives the DSR with that N
-as an extra line; the registered number is the owner's pre-registration decision and only comes in as a parameter.
+as an extra line. The registered number is counted by code from the experiment registry
+(core.backtest.research.registered_trials: core.research.experiments, data/deneyler, after its integrity check); it
+is never typed in, so it cannot be chosen after a result is seen (K-137; S93 (1)).
 """
 
 from __future__ import annotations
@@ -140,21 +142,23 @@ def report_line(equities: dict[str, pd.Series]) -> str:
     return head + " · ".join(parts)
 
 
-def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid: int) -> str:
-    """The extra line under report_line (audit B-034, K-137): the DSR with N = registered trials + grid."""
+def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid: int, why: str = "") -> str:
+    """The extra line under report_line (audit B-034, K-137): the DSR with N = registered trials + grid.
+    `registered` is the experiment registry's count (research.registered_trials); None with `why` when there is none."""
 
     head = "Düzeltilmiş DSR (bilgi, B-034; N = kayıtlı deneme + ızgara): "
     if registered is None:
-        return head + "hesaplanmadı, kayıtlı deneme sayısı verilmedi (--registered-trials)"
+        return head + f"hesaplanmadı, {why or 'kayıtlı deneme sayısı yok'}"
     n = trial_count(registered, grid)
+    formula = f"N = {registered} (deney kaydı) + {grid} = {n}"
     m = returns_matrix(equities)
     if m.shape[1] > n:
-        return head + f"hesaplanmadı, N = {registered} + {grid} = {n} tablodaki {m.shape[1]} stratejiden az"
+        return head + f"hesaplanmadı, {formula} tablodaki {m.shape[1]} stratejiden az"
     dsr = deflated_sharpe(m, trials=n) if len(m) else None
     if dsr is None:
-        return head + f"N = {registered} + {grid} = {n} · DSR hesaplanmadı"
+        return head + f"{formula} · DSR hesaplanmadı"
     name, value, _ = dsr
-    return head + f"N = {registered} + {grid} = {n} · en yüksek Sharpe {name} · DSR %{value * 100:.0f}"
+    return head + f"{formula} · en yüksek Sharpe {name} · DSR %{value * 100:.0f}"
 
 
 __all__ = ["BLOCKS", "SPLITS", "corrected_line", "deflated_sharpe", "pbo", "report_line", "returns_matrix",

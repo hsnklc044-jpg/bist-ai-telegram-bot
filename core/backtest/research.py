@@ -128,6 +128,24 @@ def drop_suspects(frames: dict, eligible, suspects: set[str]):
     return kept, eligible, dropped
 
 
+def registered_trials() -> tuple[int | None, str]:
+    """DSR's registered real trials (audit B-034, K-137; S93 (1)): every run the experiment registry counted
+    (core.research.experiments.trial_count, all experiments in data/deneyler), counted by code after the registry's
+    integrity check (experiments.verify, KT-03). Never a number typed in: K-137 rules out choosing N after a result is
+    seen. (count, "") or (None, why) when the registry is missing, empty or fails its check; nothing is written."""
+
+    from core.research import experiments
+
+    root = experiments.ROOT  # looked up now, not at import
+    problems = experiments.verify(root)
+    if problems:
+        return None, f"deney kaydı doğrulanamadı ({root.name}: {problems[0]})"
+    n = experiments.trial_count(root=root)
+    if n < 1:
+        return None, f"deney kaydında deneme yok ({root.name})"
+    return n, ""
+
+
 def _window_return(close: pd.Series, start, end) -> float:
     part = close.loc[start:end]
     return float(part.iloc[-1] / part.iloc[0] - 1) if len(part) > 1 else float("nan")
@@ -142,15 +160,12 @@ def research_report(
     seed: int = 0,
     records: list[dict] | None = None,
     suspects: set[str] | None = None,
-    registered_trials: int | None = None,
 ) -> str:
     """The report text; with `records`, one dict per table row is appended (for history.csv).
     With `suspects`, those stocks (second source differs) are left out and named in the report.
-    `registered_trials`: the registered number of real trials (the owner's pre-registration); the corrected
-    DSR line uses N = registered_trials + len(GRID) (audit B-034, K-137). None: that line is not computed."""
+    The corrected DSR line uses N = registered_trials() + len(GRID) (audit B-034, K-137): the registered number is
+    counted from the experiment registry, never given by hand."""
 
-    if registered_trials is not None:
-        overfit.trial_count(registered_trials, len(GRID))  # a wrong number stops here, not after the long run
     frames, skipped, eligible = _universe(universe)
     excluded: list[str] = []
     if suspects:
@@ -305,13 +320,14 @@ def research_report(
     ]
 
     lines += _basis_lines(rows, xu, window)
+    registered, why = registered_trials()  # K-137: from the registry, never by hand
     lines += [
         "",
         f"GA: blok bootstrap güven aralığı (21 seanslık bloklar). {tested} strateji test edildiği için "
         f"Bonferroni düzeltmeli (%{level * 100:.1f}). Aralık tamamen sıfırın üstünde değilse "
         "strateji XU100 getiri endeksini geçmiş sayılmaz.",
         overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
-        overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]}, registered_trials, len(GRID)),
+        overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]}, registered, len(GRID), why),
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
     ]
@@ -408,9 +424,7 @@ def main(argv: list[str] | None = None) -> None:
                         help="leave out the stocks in this second-source summary (crosscheck --summary)")
     parser.add_argument("--price-fixes", default=None,
                         help="apply one-day close fixes from this CSV (core.market.crosscheck --export)")
-    parser.add_argument("--registered-trials", type=int, default=None,
-                        help="registered number of real trials, from the owner's pre-registration; the corrected "
-                             "DSR uses N = this + the walk-forward grid (audit B-034, K-137)")
+    # no option for DSR's registered trials: research_report counts them from the experiment registry (K-137)
     args = parser.parse_args(argv)
 
     if args.price_fixes:
@@ -433,7 +447,6 @@ def main(argv: list[str] | None = None) -> None:
             universe=args.universe,
             records=records,
             suspects=load_suspects(args.exclude_suspects) if args.exclude_suspects else None,
-            registered_trials=args.registered_trials,
         )
     )
     if args.records:
