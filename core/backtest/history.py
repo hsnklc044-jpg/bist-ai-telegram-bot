@@ -19,8 +19,15 @@ index `excess` and `verdict` were measured against: the XU100 getiri
 endeksi for research (official files: measured on this PC, since
 official data is not carried to GitHub, ANAYASA Md. 4), the price index
 XU100.IS for phase3 and a4; a row from before the column was measured
-against XU100.IS. A file written before these columns gets only its
-header line widened; its rows stay byte for byte.
+against XU100.IS. `index_digest` (S93 second eye, 03.12.2026) is the
+SHA-256 of the official XU100 getiri endeksi a research run read
+(sessions before HOLDOUT_START, as on the report's "Veri özeti" line;
+empty when it read none, and for phase3 and a4), and `data_options` the
+--price-fixes and --exclude-suspects files it used, each by name and
+the first 12 characters of its SHA-256 (empty without options), so
+data_digest itself stays K-133 (2)'s store digest. A file written before
+these columns gets only its header line widened; its rows stay byte for
+byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
@@ -49,7 +56,9 @@ FIELDS_V1 = (
 # VD #10: which code and which data each row was measured with; new columns only ever go at the end
 FIELDS_V2 = (*FIELDS_V1, "code_version", "data_digest")
 # S93 (5): the index `excess` and `verdict` were measured against (ölçüt)
-FIELDS = (*FIELDS_V2, "benchmark")
+FIELDS_V3 = (*FIELDS_V2, "benchmark")
+# S93 second eye (03.12.2026): the official return index a research run read, and the data options it used
+FIELDS = (*FIELDS_V3, "index_digest", "data_options")
 SIGNIFICANT = "XU100'den anlamlı yüksek"
 UNMEASURED = "ölçülemedi"
 RETURN_INDEX = "XU100 getiri endeksi"  # research since D2 (B-007, K-134): official files, measured on this PC
@@ -92,8 +101,9 @@ def _header_line(fields) -> bytes:
 
 def _has_header(path: Path) -> bool:
     """True when the file starts with the FIELDS header; False for a missing or empty file (header still to write).
-    A FIELDS_V1 or FIELDS_V2 header is widened in place first: only that line is rewritten, the old rows stay byte for
-    byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError, file untouched."""
+    A FIELDS_V1, FIELDS_V2 or FIELDS_V3 header is widened in place first: only that line is rewritten, the old rows stay
+    byte for byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError, file
+    untouched."""
 
     if not path.exists() or path.stat().st_size == 0:
         return False
@@ -102,7 +112,7 @@ def _has_header(path: Path) -> bool:
     header = tuple(next(csv.reader([first.decode("utf-8", errors="replace").rstrip("\r\n")]), ()))
     if header == FIELDS:
         return True
-    if header not in (FIELDS_V1, FIELDS_V2):
+    if header not in (FIELDS_V1, FIELDS_V2, FIELDS_V3):
         raise ValueError(f"{path}: ilk satır araştırma geçmişinin ne eski ne yeni başlığı; dosyaya dokunulmadı "
                          f"({','.join(header)[:200]!r})")
     rest = path.read_bytes()[len(first):]
@@ -115,7 +125,8 @@ def _has_header(path: Path) -> bool:
 def append_records(records: list[dict], path: Path | str, run_date: str | None = None, *,
                    code_version: str | None = None, data_digest: str = "") -> int:
     """One row per record. `code_version` (default current_code_version()) and `data_digest` (the caller's
-    research.store_digest(), K-133 (2); empty when it cannot give one) are written to every row."""
+    research.store_digest(), K-133 (2); empty when it cannot give one) are written to every row; a record's own
+    `benchmark`, `index_digest` and `data_options` as given (empty when it has none)."""
 
     path = Path(path)
     run_date = run_date or now_istanbul().strftime("%Y-%m-%d %H:%M")
