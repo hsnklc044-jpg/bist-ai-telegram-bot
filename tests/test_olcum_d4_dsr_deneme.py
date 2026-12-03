@@ -2,22 +2,29 @@
 number of real trials plus the parameter grid, not the number of strategies in the research table (6).
 
 A larger N raises the Sharpe ratio that luck alone would give the best of N tries, so on the same data
-DSR(N=31) < DSR(N=6): with N=6 the DSR was too high. Which registered number to use is the owner's pre-registration
-decision; the code takes it only as an explicit parameter (research --registered-trials) and adds the grid size
-(len(research.GRID)). The K-81 line stays as it was; the corrected DSR is an extra line (K-137).
-Synthetic returns only: no measurement.
+DSR(N=31) < DSR(N=6): with N=6 the DSR was too high. The registered number is counted by code from the experiment
+registry (core.research.experiments.trial_count, data/deneyler: append-only, hash-chained) after its integrity check;
+it is never typed in, so it cannot be chosen after a result is seen (K-137; S93 (1)). The grid size
+(len(research.GRID)) is added. The K-81 line stays as it was; the corrected DSR is an extra line (K-137).
+Synthetic returns and a temporary registry only: no measurement.
 """
 
 from __future__ import annotations
 
+import contextlib
+import inspect
+import io
 import re
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
 import pandas as pd
 
 from core.backtest import overfit, research
+from core.research import experiments
 
 
 def _matrix(strategies: int = 6, days: int = 750, seed: int = 3) -> pd.DataFrame:
@@ -55,8 +62,52 @@ class D4TrialCountTest(unittest.TestCase):
         self.assertEqual(len(research.GRID), 18)  # 3 lookbacks x 3 portfolio sizes x regime on/off
 
 
-class D4ResearchReportTest(unittest.TestCase):
-    def _report(self, registered):
+class _Registry(unittest.TestCase):
+    """A temporary experiment registry in place of data/deneyler (experiments.ROOT is read when the report runs)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "deneyler"
+        patcher = mock.patch.object(experiments, "ROOT", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def runs(self, n: int, name: str = "h1-ornek") -> None:
+        experiments.register(name, {"soru": "sentetik"}, "test", "sha256:00", {}, root=self.root)
+        for i in range(n):
+            experiments.record_result(name, {"i": i}, root=self.root)
+
+
+class D4RegisteredTrialsTest(_Registry):
+    def test_the_registered_trials_are_every_run_the_registry_counted(self):
+        self.runs(10)
+        self.runs(3, "h2-ornek")
+        n, _ = research.registered_trials()
+        self.assertEqual(n, 13)
+        self.assertEqual(n, experiments.trial_count(root=self.root))
+
+    def test_an_empty_or_missing_registry_counts_nothing(self):
+        n, why = research.registered_trials()
+        self.assertIsNone(n)
+        self.assertIn("deney kaydında deneme yok", why)
+        self.assertFalse(self.root.exists(), "reading the registry created it")
+
+    def test_a_registry_that_fails_its_integrity_check_is_not_counted(self):
+        self.runs(13)
+        (self.root / "h1-ornek" / "sonuc_0001.json").write_text("{}\n", encoding="utf-8")  # changed afterwards
+        n, why = research.registered_trials()
+        self.assertIsNone(n)
+        self.assertIn("deney kaydı doğrulanamadı", why)
+
+    def test_n_cannot_be_given_by_hand(self):
+        self.assertNotIn("registered_trials", inspect.signature(research.research_report).parameters)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            research.main(["--registered-trials", "13"])
+
+
+class D4ResearchReportTest(_Registry):
+    def _report(self):
         from core.market import store
         from core.market.universe import BENCHMARK
         from tests.helpers import offline_market
@@ -69,36 +120,22 @@ class D4ResearchReportTest(unittest.TestCase):
                            side_effect=lambda index, names, **_: pd.DataFrame(True, index=index, columns=names)), \
                 mock.patch.object(research, "GRID", grid):
             store.update([BENCHMARK, *symbols])
-            return research.research_report(start="2025-06-01", positions=3, registered_trials=registered)
+            return research.research_report(start="2025-06-01", positions=3)
 
-    def test_the_report_uses_registered_trials_plus_the_grid(self):
-        text = self._report(13)
+    def test_the_report_counts_n_from_the_registry_plus_the_grid(self):
+        self.runs(13)
+        text = self._report()
         old = re.search(r"DSR %(\d+) \(6 strateji\)", text)
-        new = re.search(r"Düzeltilmiş DSR .*N = 13 \+ 2 = 15 · en yüksek Sharpe .* · DSR %(\d+)", text)
+        new = re.search(r"Düzeltilmiş DSR .*N = 13 \(deney kaydı\) \+ 2 = 15 · en yüksek Sharpe .* · DSR %(\d+)", text)
         self.assertIsNotNone(old, "the K-81 line changed")
-        self.assertIsNotNone(new, "no corrected DSR line with N = registered + grid")
+        self.assertIsNotNone(new, "no corrected DSR line with N = registry count + grid")
         self.assertLessEqual(int(new.group(1)), int(old.group(1)))
 
-    def test_without_the_registered_number_the_corrected_dsr_is_not_computed(self):
-        text = self._report(None)
+    def test_without_registered_trials_the_corrected_dsr_is_not_computed(self):
+        text = self._report()
         self.assertIn("Düzeltilmiş DSR", text)
-        self.assertIn("kayıtlı deneme sayısı verilmedi", text)
+        self.assertIn("hesaplanmadı, deney kaydında deneme yok", text)
         self.assertRegex(text, r"DSR %\d+ \(6 strateji\)")
-
-    def test_a_wrong_registered_number_is_refused_before_any_price_is_loaded(self):
-        class Loaded(Exception):
-            pass
-
-        with mock.patch.object(research, "_universe", side_effect=Loaded):
-            for bad in (0, -3):
-                with self.subTest(bad=bad), self.assertRaises(ValueError):
-                    research.research_report(registered_trials=bad)
-
-    def test_the_number_comes_only_from_the_command_line(self):
-        for argv, expected in ((["--registered-trials", "13"], 13), ([], None)):
-            with self.subTest(argv=argv), mock.patch.object(research, "research_report", return_value="") as report:
-                research.main(argv)
-            self.assertEqual(report.call_args.kwargs["registered_trials"], expected)
 
 
 if __name__ == "__main__":

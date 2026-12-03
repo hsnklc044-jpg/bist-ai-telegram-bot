@@ -96,6 +96,10 @@ def _private_run_files(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_prices, "INBOX", tmp_path / "inbox" / "bist")  # absent: no monthly reminder in tests
     monkeypatch.setattr(_prices, "OFFICIAL_DB", tmp_path / "official.db")
+    from core.research import experiments as _experiments
+
+    # S93 (1): the research report counts DSR's registered trials from the registry; a test never reads the real one
+    monkeypatch.setattr(_experiments, "ROOT", tmp_path / "deneyler")
     monkeypatch.setattr(_compare, "INDEX_INBOX", tmp_path / "inbox" / "bist_endeks")
     monkeypatch.setattr(_compare, "REPORT_DIR", tmp_path)
     from core.market import trust as _trust
