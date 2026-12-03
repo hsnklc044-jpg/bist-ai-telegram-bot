@@ -159,18 +159,17 @@ def _private_run_files(tmp_path, monkeypatch):
     store.configure(previous)
 
 
-# The whole run must leave the real data/ and logs/ folders as it found them:
-# nothing created, changed or deleted (tests/write_guard.py, tests/test_write_guard.py).
-from core.config.paths import DATA_DIR, LOG_DIR  # noqa: E402
-from tests.write_guard import changes, snapshot  # noqa: E402
+# The whole run must leave the real data/, logs/, docs/ and reports/ folders (and on CI the tools folder's cikti/) as it found them:
+# nothing created, changed or deleted (tests/write_guard.py, tests/test_write_guard.py; B-020: it used to be data/ and logs/ only).
+from tests.write_guard import changes, real_folders, snapshot, violation_message  # noqa: E402
 
-_BEFORE = snapshot([DATA_DIR, LOG_DIR])
+_FOLDERS = real_folders()  # once: both snapshots compare the same folders, whatever a test does to TOOLS_DIR meanwhile
+_BEFORE = snapshot(_FOLDERS)
 
 
 def pytest_sessionfinish(session, exitstatus):
-    found = changes(_BEFORE, snapshot([DATA_DIR, LOG_DIR]))
+    found = changes(_BEFORE, snapshot(_FOLDERS))
     if found:
         # ASCII only: the Windows runner's console is cp1252 and a Turkish file name used to crash this line
-        message = "\nTests touched the real data/ or logs/ folder:\n  " + "\n  ".join(found)
-        print(message.encode("ascii", "backslashreplace").decode("ascii"))
+        print(violation_message(found, _FOLDERS).encode("ascii", "backslashreplace").decode("ascii"))
         session.exitstatus = 1
