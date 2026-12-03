@@ -16,6 +16,12 @@ TL turnover. Both rebalance monthly, Aşama 3 engine and costs. Success (all mus
 
 Budget rule (docs/RESEARCH_PROGRAM.md): the screening does not run before 27.04.2027; before
 that date `run` loads no prices and computes nothing.
+
+Side effect of D1 (audit B-009, 6c395fa; S93 (7)): H4 and H5 take their stocks from
+research._universe("pit"), judged since D1 on candles before HOLDOUT_START only (fewer than 300
+candles before 02.11.2026: out; a jump only in the holdout: in). The criteria above do not change
+(K-133 (4)); K-119 (1) Ç3 has the corrected code's result as the verdict with the old one reported
+beside it, and how that is done on 27.04.2027 is the owner's decision.
 """
 
 from __future__ import annotations

@@ -19,6 +19,14 @@ data accuracy is judged by the sources, not by performance.
 Also printed: KCAER and CANTE around their dates (stored, corrected and
 İş Yatırım closes) and how often a close fix lands outside the day's
 stored high/low (the fix then widens the candle: an artificial candle).
+
+Side effect of D1 (audit B-009, 6c395fa; S93 (7)): every scenario and
+the candle check take their stocks from research._universe("pit"),
+which since D1 judges them on candles before HOLDOUT_START only. A stock
+with fewer than 300 candles before 02.11.2026 drops out even if holdout
+candles would make 300; one whose only unresolved jump is in the holdout
+comes in. So scenario results after D1 are not comparable row for row
+with earlier ones; the four scenarios still share one universe.
 """
 
 from __future__ import annotations
