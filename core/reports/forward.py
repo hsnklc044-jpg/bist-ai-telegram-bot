@@ -38,7 +38,9 @@ import pandas as pd
 from core.config.paths import EQUITY_LOG_FILE, SIGNAL_LOG_FILE
 from core.config.thresholds import SIGNAL_VIEW_LABELS
 from core.infrastructure.logger import get_logger
+from core.market.fills import next_unlocked
 from core.market.indicators import MIN_HISTORY_LENGTH
+from core.market.limits import locked_down, locked_up
 from core.market.universe import BENCHMARK
 from core.reports.daily import DISCLAIMER, adjusted_bars, pct, read_equity
 from core.signals_log import audit_log, log_signal
@@ -135,12 +137,17 @@ def _read_log(path: Path) -> list[dict]:
 
 
 def forward_excess(
-    stock: pd.DataFrame, bench: pd.DataFrame, day: date, horizon: int
+    stock: pd.DataFrame, bench: pd.DataFrame, day: date, horizon: int, respect_limit_locks: bool = False
 ) -> float | None:
     """
     Return of buying at the first open after `day` and selling at the close
     `horizon` sessions later, minus XU100 over the same sessions. None until
     those sessions exist.
+
+    `respect_limit_locks` (K-75 decision 2, audit B-031, K-138; OFF by default, so the registered S4 measure scores as it
+    always did, K-133 (4)): a buy on a day locked at the upper limit does not fill (None); a sell on a day locked at the
+    lower limit does not fill either, the exit is the open of the first unlocked session after it, and while there is none
+    the result is None (the position is still stuck). The rule is core.market.fills; view_excess has the same switch.
     """
 
     after = stock.index[stock.index > pd.Timestamp(day)]
@@ -148,12 +155,24 @@ def forward_excess(
         return None
 
     entry, exit_ = after[0], after[horizon - 1]
-    own = stock.at[exit_, "close"] / stock.at[entry, "open"] - 1
+    at_open = False
+    if respect_limit_locks:
+        up, down = locked_up(stock), locked_down(stock)
+        first = stock.index.get_loc(entry)
+        if up[first]:
+            return None  # a buy does not fill on a day locked at the upper limit
+        planned = first + horizon - 1
+        if down[planned]:
+            unlocked = int(next_unlocked(down)[planned + 1])
+            if unlocked >= len(stock):
+                return None  # still stuck: it cannot be sold yet, so it cannot be scored yet
+            exit_, at_open = stock.index[unlocked], True
+    own = stock.at[exit_, "open" if at_open else "close"] / stock.at[entry, "open"] - 1
 
     window = bench.loc[entry:exit_]
     if window.empty or window.index[-1] != exit_:
         return None
-    market = window["close"].iloc[-1] / window["open"].iloc[0] - 1
+    market = window["open" if at_open else "close"].iloc[-1] / window["open"].iloc[0] - 1
 
     return float(own - market)
 

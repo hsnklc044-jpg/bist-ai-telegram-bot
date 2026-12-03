@@ -29,6 +29,7 @@ from core.backtest.research import DEFAULT_START, _universe
 from core.backtest.run import load_frames
 from core.config.paths import DATA_DIR
 from core.config.thresholds import SIGNAL_VIEW_LABELS
+from core.market import fills
 from core.market.calendar import now_istanbul
 from core.market.universe import BENCHMARK
 from core.strategy.score import score_frame
@@ -39,11 +40,15 @@ FIELDS = ("view", "horizon", "mean", "hit_rate", "days", "records", "period_star
           "universe", "generated")
 
 
-def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS) -> pd.DataFrame:
+def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS, respect_limit_locks: bool = False) -> pd.DataFrame:
     """
     One row per (day, horizon) of one stock: its view that evening and the return of buying at
     the next open and selling at the close `horizon` sessions later, minus XU100 over the same
     sessions (core.reports.forward.forward_excess, vectorized).
+
+    `respect_limit_locks` (K-75 decision 2, audit B-031, K-138; OFF by default, like forward_excess): a buy on a day locked
+    at the upper limit has no row, a sell on a day locked at the lower limit exits at the open of the first unlocked session
+    after it, and while there is none the row is missing (core.market.fills).
     """
 
     scores = score_frame(df)
@@ -53,8 +58,14 @@ def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS) -> pd.
     out = []
     for h in horizons:
         entry_open, entry_bench = df["open"].shift(-1), b_open.shift(-1)
-        own = df["close"].shift(-h) / entry_open - 1
-        market = b_close.shift(-h) / entry_bench - 1
+        if respect_limit_locks:
+            sold = fills.sell_exit(df, bench, h)
+            entry_open = entry_open.where(~fills.buy_blocked(df))
+            own = sold["exit"] / entry_open - 1
+            market = sold["bench_exit"] / entry_bench - 1
+        else:
+            own = df["close"].shift(-h) / entry_open - 1
+            market = b_close.shift(-h) / entry_bench - 1
         part = pd.DataFrame({"view": views, "excess": own - market, "horizon": h})
         out.append(part[scores["score"].notna() & part["excess"].notna() & np.isfinite(part["excess"])])
     result = pd.concat(out) if out else pd.DataFrame(columns=["view", "excess", "horizon"])
@@ -63,10 +74,10 @@ def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS) -> pd.
 
 
 def expectations(frames, bench, eligible=None, start: str = DEFAULT_START, end=None,
-                 horizons=HORIZONS) -> pd.DataFrame:
+                 horizons=HORIZONS, respect_limit_locks: bool = False) -> pd.DataFrame:
     parts = []
     for symbol, df in frames.items():
-        rows = view_excess(df, bench, horizons)
+        rows = view_excess(df, bench, horizons, respect_limit_locks)
         rows = rows[rows["day"] >= pd.Timestamp(start)]
         if end is not None:
             rows = rows[rows["day"] <= pd.Timestamp(end)]

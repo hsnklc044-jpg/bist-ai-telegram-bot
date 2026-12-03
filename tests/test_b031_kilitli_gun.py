@@ -1,47 +1,46 @@
-"""B-031 (denetim 28.11.2026) / K-138 (K-T6): K-75 decision 2 in the three places that still do not apply it.
+"""B-031 (denetim 28.11.2026) / K-138 (K-T6): K-75 decision 2 where a fixed holding period is scored.
 
-K-75 decision 2: a buy does not fill on a day locked at the UPPER limit (the event drops), a sell does not fill on a day
-locked at the LOWER limit (the exit is the open of the first unlocked day, and while no such day exists the position is
-still stuck). The book (`store._follow`), the ML labels, the scenarios and the card's ENTRY follow it and are tested in
-tests/test_limits.py. Three places score a fixed horizon without it:
+K-75 decision 2: a buy does not fill on a day locked at the UPPER limit (the event drops); a sell does not fill on a day locked
+at the LOWER limit (the exit is the open of the first unlocked session after it, and while there is none the position is still
+stuck). The book (`store._follow`), the ML labels, the scenarios and the card's ENTRY follow it (tests/test_limits.py). Three
+places scored a fixed horizon without it:
 
-  * `core.reports.forward.forward_excess`     the live S4 scorer: entry at the next open, exit at the close `h` later;
-  * `core.backtest.expectations.view_excess`  its vectorized twin, the backtest reference (tests/test_expectations.py
-                                              keeps the two equal, so a fix has to change both);
-  * `core.screen.card.history`                the /tara card's EXIT (its entry is right).
+  * `core.reports.forward.forward_excess`     the live S4 scorer (entry and exit);
+  * `core.backtest.expectations.view_excess`  its vectorized twin, the backtest reference (their parity is tested below);
+  * `core.screen.card.history`                the /tara card's EXIT (its entry rule, M5-3, is always on).
 
-What the tests do: each case builds a few candles with ONE locked day and states what K-75 says. The cases are written as
-`xfail(strict=True)`: they document today's defect and run, and the day the pre-registered change (K-138) lands they turn
-into an unexpected pass, which fails the suite until the marker is removed. The unlocked paths are plain tests (they pass
-today and must keep passing).
+The audit named them from the code; the first version of this file ran each one and showed the defect (a buy at a locked upper
+limit counted, a sell at a locked lower limit counted at the locked close, a position still stuck at the end of the data scored
+at once). They now have `respect_limit_locks` (the rule is `core.market.fills`).
 
-Why it is not a detail (counted on the frozen daily snapshot, 03.12.2026; aggregate counts only, no signal, no strategy,
-no ticker or price copied here): a day locked at the lower limit is rare overall (0.21 % of stock-days) but 0.74 % in
-2026, almost all of it in September-October 2026 (38 stocks, streaks up to 32 days, some still running on the last day of
-the data; each locked day of a streak is exactly -10 %). A seller stuck on such a day leaves, on average, 27 % (median
-19 %) below the locked close, in 90 % of the cases lower. The live scorer counts that stuck position as sold at the locked
-close, and scores it as soon as the horizon day is locked, instead of waiting for the first unlocked open.
+WHY A SWITCH, OFF BY DEFAULT, AND NOT A FIX IN PLACE (a decision, written here so that it can be reversed on purpose): the S4
+verdict is pre-registered on `forward._verdict` (K-93 (1)) and K-133 (4) says an existing pre-registration keeps its own scoring,
+the corrected figure is an additional line; K-133 (3) wants the old and the corrected result side by side, which an in-place fix
+cannot give. So the default is the registered scoring and the corrected scoring is asked for. Making it the default is a
+one-line change per function plus two things these tests mark: the default-pinning tests, and
+`tests/test_forward.py::ForwardExcessTest::test_enters_next_open_and_subtracts_market`, whose flat candles (high = low = close)
+with a +20 % day are, rightly, a buy locked at the upper limit once the rule is on (shown in
+`test_flat_candles_with_a_twenty_percent_day_read_as_a_locked_buy`).
 
-What a fix has to touch besides the three functions: `tests/test_forward.py::ForwardExcessTest::
-test_enters_next_open_and_subtracts_market` builds flat candles (high = low = close) with a +20 % day; K-75 rightly reads
-that as a buy locked at the upper limit, so its data has to become realistic candles in the same change.
-
-Synthetic candles only; the benchmark is flat, so its leg is 0 whatever window a fix chooses for it.
+Synthetic candles only; the benchmark is flat in most cases, so its leg is 0 whatever window a fix chooses for it (the
+benchmark's own moment is tested in `test_the_benchmark_leg_moves_with_the_exit`).
 """
 
+import inspect
+
+import numpy as np
 import pandas as pd
 import pytest
 
+from core.backtest import expectations
 from core.backtest.expectations import view_excess
+from core.market.fills import buy_blocked, next_unlocked, sell_exit
 from core.reports.forward import forward_excess
 from core.screen import card
 from core.screen.language import parse
+from core.strategy.score import score_frame
 from tests.helpers import make_ohlcv
 from tests.test_screen_card import flat
-
-DEFECT = pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="B-031 / K-138 (K-T6): K-75 decision 2 is not applied here yet; remove the marker with the change")
 
 
 def candles(rows, start="2026-03-02"):
@@ -61,53 +60,136 @@ def flat_bench(n):
     return candles([normal(1000.0, 1000.0)] * n)
 
 
-# ---- forward_excess: the live scorer ------------------------------------------------------------------------
+# ---- the rule's pieces ------------------------------------------------------------------------------------------
 
-def scored(rows, horizon=2):
+def test_next_unlocked_finds_the_first_free_session_at_or_after_each_position():
+    assert next_unlocked([False, True, True, False, True]).tolist() == [0, 3, 3, 3, 5, 5]
+    assert next_unlocked([True, True]).tolist() == [2, 2, 2]  # nothing is free: len(locked)
+    assert next_unlocked([False, False]).tolist() == [0, 1, 2]
+    assert next_unlocked([]).tolist() == [0]
+
+
+def test_buy_blocked_looks_at_the_next_session_only():
+    df = candles([normal(100, 100), normal(100, 100), locked(110.0), normal(111, 112)])
+
+    assert buy_blocked(df).tolist() == [False, True, False, False]  # the signal day BEFORE the locked session
+
+
+def test_sell_exit_says_where_a_holder_gets_out_and_when_he_is_stuck():
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), locked(80.1), normal(78, 79), normal(79, 80)])
+    got = sell_exit(df, flat_bench(len(df)), horizon=2)
+
+    # signal days 0 and 1: the planned session (2, 3) is locked, and so is the next one; the first free one is 4 (open 78)
+    assert got["stuck"].tolist() == [True, True, False, False, False, False]
+    assert got["exit"].iloc[0] == pytest.approx(78.0) and got["exit"].iloc[1] == pytest.approx(78.0)
+    assert got["exit"].iloc[2] == pytest.approx(79.0)  # session 4 is free: its close
+    assert np.isnan(got["exit"].iloc[4:]).all()  # the data ends before the planned session
+
+
+def test_sell_exit_leaves_the_exit_open_while_the_position_is_stuck_at_the_end_of_the_data():
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), locked(80.1)])
+    got = sell_exit(df, flat_bench(len(df)), horizon=2)
+
+    assert got["stuck"].iloc[0] and np.isnan(got["exit"].iloc[0])  # stuck, and no free session yet: not scoreable
+
+
+# ---- forward_excess: the live scorer -------------------------------------------------------------------------------
+
+def scored(rows, horizon=2, locks=True):
     stock = candles(rows)
-    return forward_excess(stock, flat_bench(len(rows)), stock.index[0].date(), horizon)
+    return forward_excess(stock, flat_bench(len(rows)), stock.index[0].date(), horizon, respect_limit_locks=locks)
 
 
-def test_without_a_lock_the_exit_is_the_close_after_the_horizon():
-    """The path every fix has to leave alone: entry at the next open (100), exit at the close 2 sessions later (105)."""
+EXIT_LOCK = [normal(100, 100), normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85)]
+STUCK_TO_THE_END = [normal(100, 100), normal(100, 100), locked(89.0), locked(80.1), locked(72.09)]
+ENTRY_LOCK = [normal(100, 100), locked(110.0), normal(112, 113), normal(113, 114)]
 
-    assert scored([normal(100, 100), normal(100, 100), normal(100, 105), normal(105, 105)]) == pytest.approx(0.05)
+
+def test_without_a_lock_both_scorings_are_the_close_after_the_horizon():
+    rows = [normal(100, 100), normal(100, 100), normal(100, 105), normal(105, 105)]
+
+    assert scored(rows, locks=False) == pytest.approx(0.05)
+    assert scored(rows, locks=True) == pytest.approx(0.05)
 
 
-@DEFECT
+def test_the_registered_scoring_is_what_it_was_the_default_is_off():
+    """Pins K-133 (4): the registered S4 measure keeps its scoring. Turning the default on is a decision, not a side effect."""
+
+    assert scored(EXIT_LOCK, locks=False) == pytest.approx(-0.11)  # the locked close, as always
+    assert scored(STUCK_TO_THE_END, locks=False) == pytest.approx(-0.11)  # scored at once
+    assert scored(ENTRY_LOCK, locks=False) == pytest.approx(113 / 110 - 1)  # a buy at the locked open counted
+    stock = candles(EXIT_LOCK)
+    assert forward_excess(stock, flat_bench(5), stock.index[0].date(), 2) == pytest.approx(-0.11)  # no argument at all
+
+
 def test_a_stuck_seller_exits_at_the_first_unlocked_open_not_at_the_locked_close():
-    got = scored([normal(100, 100), normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85)])
-
-    assert got == pytest.approx(85 / 100 - 1)  # -15 %, not the locked close's -11 %
+    assert scored(EXIT_LOCK) == pytest.approx(85 / 100 - 1)  # -15 %, not the locked close's -11 %
 
 
-@DEFECT
 def test_a_seller_still_stuck_at_the_end_of_the_data_has_no_result_yet():
-    got = scored([normal(100, 100), normal(100, 100), locked(89.0), locked(80.1), locked(72.09)])
-
-    assert got is None  # 'not matured': it cannot be sold yet, so it cannot be scored yet
+    assert scored(STUCK_TO_THE_END) is None  # 'not matured': it cannot be sold yet, so it cannot be scored yet
 
 
-@DEFECT
 def test_a_buy_on_a_day_locked_at_the_upper_limit_does_not_fill():
-    got = scored([normal(100, 100), locked(110.0), normal(112, 113), normal(113, 114)])
-
-    assert got is None  # the event drops, as in the card, the engine, the book and the labels
+    assert scored(ENTRY_LOCK) is None  # the event drops, as in the card, the engine, the book and the labels
 
 
-def test_a_lock_on_the_horizon_day_in_the_other_direction_changes_nothing():
+def test_the_old_and_the_corrected_figure_side_by_side():
+    """K-133 (3): both are available from the same code, which is why the corrected one is a switch."""
+
+    old, new = scored(EXIT_LOCK, locks=False), scored(EXIT_LOCK, locks=True)
+
+    assert (old, new) == (pytest.approx(-0.11), pytest.approx(-0.15)) and new < old
+
+
+def test_a_lock_in_the_harmless_direction_changes_nothing():
     """An UPPER lock on the exit day is no problem for a seller; a LOWER lock on the entry day none for a buyer."""
 
-    assert scored([normal(100, 100), normal(100, 100), locked(110.0), normal(112, 112)]) == pytest.approx(0.10)
-    assert scored([normal(100, 100), locked(90.0), normal(90, 99), normal(99, 99)]) == pytest.approx(99 / 90 - 1)
+    upper_exit = [normal(100, 100), normal(100, 100), locked(110.0), normal(112, 112)]
+    lower_entry = [normal(100, 100), locked(90.0), normal(90, 99), normal(99, 99)]
+
+    for locks in (False, True):
+        assert scored(upper_exit, locks=locks) == pytest.approx(0.10)
+        assert scored(lower_entry, locks=locks) == pytest.approx(99 / 90 - 1)
 
 
-# ---- view_excess: the vectorized reference --------------------------------------------------------------------
+def test_the_benchmark_leg_moves_with_the_exit():
+    """The benchmark is read at the same moment: its OPEN on the day the exit moved to, not its close."""
+
+    stock = candles(EXIT_LOCK)
+    bench = candles([normal(1000, 1000), normal(1000, 1000), normal(1000, 1010), normal(1050, 1050), normal(1050, 1050)])
+    got = forward_excess(stock, bench, stock.index[0].date(), 2, respect_limit_locks=True)
+
+    assert got == pytest.approx((85 / 100 - 1) - (1050 / 1000 - 1))  # bench open of the exit day (1050), not close of day 2
+
+
+def test_flat_candles_with_a_twenty_percent_day_read_as_a_locked_buy():
+    """The data of tests/test_forward.py::ForwardExcessTest::test_enters_next_open_and_subtracts_market: flat candles
+    (high = low = close), 10 -> 12 on the entry day. Real days are limited to 10 %; with the rule on it is a locked buy."""
+
+    index = pd.bdate_range("2026-10-01", periods=4)
+    close = [10, 12, 13, 14]
+    stock = pd.DataFrame({"open": [10, 11, 12, 13], "high": close, "low": close, "close": close, "volume": 1e6},
+                         index=index, dtype=float)
+    bench = pd.DataFrame({"open": 100.0, "high": 105.0, "low": 100.0, "close": [100, 100, 105, 110], "volume": 1e6},
+                         index=index, dtype=float)
+    day = index[0].date()
+
+    assert forward_excess(stock, bench, day, 2) == pytest.approx(13 / 11 - 1 - 0.05)
+    assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) is None
+
+
+@pytest.mark.parametrize("function", [forward_excess, view_excess, expectations.expectations, card.history])
+def test_the_switch_is_off_unless_asked_for(function):
+    assert inspect.signature(function).parameters["respect_limit_locks"].default is False
+
+
+# ---- view_excess: the vectorized twin ------------------------------------------------------------------------------
 
 P = 380  # the signal day inside a long random walk (the scores need history before it)
 
 
-def vectorized(rows_after_signal, horizon=2):
+def vectorized(rows_after_signal, horizon=2, locks=True):
     """`rows_after_signal` are the sessions P+1, P+2 ...: entry at P+1's open, exit planned at P+`horizon`'s close."""
 
     df = make_ohlcv(rows=400, seed=3)
@@ -115,78 +197,159 @@ def vectorized(rows_after_signal, horizon=2):
         df.iloc[P + k, :4] = row
     bench = candles([normal(1000.0, 1000.0)] * 400)
     bench.index = df.index
-    table = view_excess(df, bench, horizons=(horizon,))
+    table = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=locks)
     return table[table["day"] == df.index[P]]
 
 
-def test_vectorized_without_a_lock_enters_next_open_and_exits_at_the_horizon_close():
-    got = vectorized([normal(100, 100), normal(100, 105), normal(105, 105)])
+def test_vectorized_without_a_lock_both_scorings_are_the_horizon_close():
+    rows = [normal(100, 100), normal(100, 105), normal(105, 105)]
 
-    assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(0.05)
+    for locks in (False, True):
+        got = vectorized(rows, locks=locks)
+        assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(0.05)
 
 
-@DEFECT
+def test_vectorized_default_is_the_registered_scoring():
+    got = vectorized([normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85)], locks=False)
+
+    assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(-0.11)
+
+
 def test_vectorized_a_stuck_seller_exits_at_the_first_unlocked_open():
     got = vectorized([normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85)])
 
     assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(85 / 100 - 1)
 
 
-@DEFECT
 def test_vectorized_a_buy_on_an_upper_locked_day_has_no_row():
-    df = make_ohlcv(rows=400, seed=3)
-    up = float(df["close"].iloc[P]) * 1.10
-    got = vectorized([locked(up), normal(up * 1.02, up * 1.03), normal(up * 1.03, up * 1.04)])
+    up = float(make_ohlcv(rows=400, seed=3)["close"].iloc[P]) * 1.10
+    after = [locked(up), normal(up * 1.02, up * 1.03), normal(up * 1.03, up * 1.04)]
 
-    assert got.empty
+    assert vectorized(after).empty
+    assert len(vectorized(after, locks=False)) == 1  # the registered scoring still counts that buy
 
 
-# ---- card.history: the /tara card's exit --------------------------------------------------------------------------
+# ---- the twins agree, with locks in the data ---------------------------------------------------------------------------
 
-def card_mean(mutate, n=300):
+def market_with_locks(seed):
+    df, bench = make_ohlcv(rows=300, seed=seed), make_ohlcv(rows=300, seed=seed + 100)
+    for start, length in ((210, 1), (230, 3), (250, 2), (270, 3)):  # runs of lower-limit locks
+        price = float(df["close"].iloc[start - 1])
+        for k in range(length):
+            price *= 0.89
+            df.iloc[start + k, :4] = price
+    for position in (220, 240, 260):  # upper-limit locks
+        df.iloc[position, :4] = float(df["close"].iloc[position - 1]) * 1.11
+    price = float(df["close"].iloc[-4])
+    for k in (-3, -2, -1):  # the data ends locked
+        price *= 0.89
+        df.iloc[k, :4] = price
+    return df, bench
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_scalar_and_vectorized_scoring_agree_day_by_day_with_locks_in_the_data(seed):
+    df, bench = market_with_locks(seed)
+    scores = score_frame(df)
+    scored_days = scores.index[scores["score"].notna()]
+    compared = dropped = changed = 0
+    for horizon in (1, 5, 20):
+        table = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=True).set_index("day")["excess"]
+        naive = view_excess(df, bench, horizons=(horizon,)).set_index("day")["excess"]
+        for day in scored_days:
+            one = forward_excess(df, bench, day.date(), horizon, respect_limit_locks=True)
+            if one is None:
+                assert day not in table.index, (day, horizon)
+                dropped += 1
+                continue
+            assert day in table.index, (day, horizon)
+            assert table.loc[day] == pytest.approx(one), (day, horizon)
+            compared += 1
+            changed += int(day in naive.index and abs(naive.loc[day] - one) > 1e-12)
+
+    blocked = int(buy_blocked(df).sum())
+    stuck = int(sum(sell_exit(df, bench, h)["stuck"].sum() for h in (1, 5, 20)))
+    assert blocked == 3 and stuck >= 30  # the locks are in the data ...
+    assert compared > 100 and changed >= 10 and dropped >= 10  # ... and in play, not a vacuous pass
+
+
+def test_with_the_switch_off_the_twins_still_agree_on_the_same_data():
+    """The pre-existing parity (tests/test_expectations.py), here also on data that has locks in it."""
+
+    df, bench = market_with_locks(1)
+    scores = score_frame(df)
+    table = view_excess(df, bench, horizons=(5,)).set_index("day")["excess"]
+    compared = 0
+    for day in scores.index[scores["score"].notna()]:
+        one = forward_excess(df, bench, day.date(), 5)
+        if one is not None and day in table.index:
+            assert table.loc[day] == pytest.approx(one)
+            compared += 1
+
+    assert compared > 20
+
+
+def test_expectations_passes_the_switch_through():
+    df, bench = market_with_locks(2)
+    old = expectations.expectations({"A.IS": df}, bench, None, horizons=(5,))
+    new = expectations.expectations({"A.IS": df}, bench, None, horizons=(5,), respect_limit_locks=True)
+
+    assert list(old.columns) == list(new.columns)
+    assert not np.allclose(old["mean"].to_numpy(), new["mean"].to_numpy())  # the locks in the data change a mean
+
+
+# ---- card.history: the /tara card's exit -------------------------------------------------------------------------------
+
+def card_stats(mutate, n=300, locks=True):
     stock, bench = flat(n), flat(n)
     stock.loc[stock.index[100], "close"] = 101.0  # kapanis 100,5..105 holds on that day alone
     mutate(stock)
-    return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,))[5]
+    return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,), respect_limit_locks=locks)[5]
 
 
-def test_card_without_a_lock_exits_at_the_horizon_close():
+def stuck(stock):
+    stock.iloc[105, :4] = 89.0  # locked at the lower limit (-11 %)
+    stock.iloc[106:, :4] = 85.0  # the first unlocked day
+
+
+def stuck_to_the_end(stock):
+    stock.iloc[105, :4] = 89.0
+    stock.iloc[106, :4] = 80.1
+    stock.iloc[107, :4] = 72.09
+
+
+def test_card_without_a_lock_both_scorings_exit_at_the_horizon_close():
     def calm(stock):
         stock.loc[stock.index[105], "close"] = 110.0
 
-    stats = card_mean(calm)
+    for locks in (False, True):
+        stats = card_stats(calm, locks=locks)
+        assert stats.n == 1 and stats.mean == pytest.approx(110 / 100 - 1 - card.ROUND_TRIP_COST)
 
-    assert stats.n == 1 and stats.mean == pytest.approx(110 / 100 - 1 - card.ROUND_TRIP_COST)
+
+def test_card_default_is_the_registered_scoring():
+    stats = card_stats(stuck, locks=False)
+
+    assert stats.n == 1 and stats.mean == pytest.approx(89 / 100 - 1 - card.ROUND_TRIP_COST)
 
 
-@DEFECT
 def test_card_a_stuck_seller_exits_at_the_first_unlocked_open():
-    def stuck(stock):
-        stock.iloc[105, :4] = 89.0  # locked at the lower limit (-11 %)
-        stock.iloc[106:, :4] = 85.0  # the first unlocked day
-
-    stats = card_mean(stuck)
+    stats = card_stats(stuck)
 
     assert stats.n == 1 and stats.mean == pytest.approx(85 / 100 - 1 - card.ROUND_TRIP_COST)
 
 
-@DEFECT
 def test_card_a_seller_still_stuck_at_the_end_of_the_data_has_no_event():
-    def stuck_to_the_end(stock):
-        stock.iloc[105, :4] = 89.0
-        stock.iloc[106, :4] = 80.1
-        stock.iloc[107, :4] = 72.09
-
-    stats = card_mean(stuck_to_the_end, n=108)
-
-    assert stats.n == 0
+    assert card_stats(stuck_to_the_end, n=108).n == 0
+    assert card_stats(stuck_to_the_end, n=108, locks=False).n == 1  # the registered scoring scores it at once
 
 
-def test_the_card_already_drops_a_buy_on_an_upper_locked_day():
-    """Pinned here as well, next to its exit twin (it is also in tests/test_limits.py)."""
+@pytest.mark.parametrize("locks", [False, True])
+def test_the_card_always_drops_a_buy_on_an_upper_locked_day(locks):
+    """The card's entry rule (M5-3) is not behind the switch; also in tests/test_limits.py."""
 
     def locked_entry(stock):
         stock.iloc[101, :4] = 111.1
         stock.iloc[102:, :4] = 111.1
 
-    assert card_mean(locked_entry).n == 0
+    assert card_stats(locked_entry, locks=locks).n == 0

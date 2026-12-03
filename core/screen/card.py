@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from core.config.paths import DATA_DIR, LOG_DIR
+from core.market.fills import sell_exit
 from core.market.limits import locked_up
 from core.screen import fields as F
 from core.screen.language import Query
@@ -127,7 +128,8 @@ def _interval(days: np.ndarray, seed: int = 0, block: int = BLOCK) -> tuple[floa
 
 
 def history(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
-            eligible: pd.DataFrame | None = None, horizons=HORIZONS, actions=None) -> dict[int, CardStats]:
+            eligible: pd.DataFrame | None = None, horizons=HORIZONS, actions=None,
+            respect_limit_locks: bool = False) -> dict[int, CardStats]:
     from core.backtest.run import SCREEN_END
     from core.screen import elimination as E
 
@@ -177,6 +179,9 @@ def history(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         ended = len(df) and df.index[-1] < bench.index[-1]
         for h in horizons:
             exit_, bench_exit = df["close"].shift(-h), b["close"].shift(-h)
+            if respect_limit_locks:  # K-75 decision 2, audit B-031, K-138: a locked-down exit day cannot be sold into
+                sold = sell_exit(df, b, h)
+                exit_, bench_exit = sold["exit"], sold["bench_exit"]
             if ended:
                 tail = exit_.isna() & entry.notna()
                 exit_, bench_exit = exit_.where(~tail, df["close"].iloc[-1]), bench_exit.where(~tail, b["close"].iloc[-1])
