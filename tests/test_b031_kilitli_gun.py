@@ -34,6 +34,7 @@ import pytest
 
 from core.backtest import expectations
 from core.backtest.expectations import view_excess
+from core.market import fills
 from core.market.fills import buy_blocked, next_unlocked, sell_exit
 from core.reports.forward import forward_excess
 from core.screen import card
@@ -179,6 +180,17 @@ def test_flat_candles_with_a_twenty_percent_day_read_as_a_locked_buy():
     assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) is None
 
 
+def test_a_signal_before_the_first_candle_cannot_be_scored_under_the_rule():
+    """The rule scores per signal day, and a day before the data has no session to be that day (a signal is recorded from
+    a candle, so this is a data anomaly). The registered scoring still scores it, as it always did."""
+
+    stock = candles([normal(100, 100), normal(100, 105), normal(105, 105), normal(105, 105)])
+    before = (stock.index[0] - pd.Timedelta(days=3)).date()  # entry = the first candle's open, exit = the second's close
+
+    assert forward_excess(stock, flat_bench(4), before, 2) == pytest.approx(0.05)
+    assert forward_excess(stock, flat_bench(4), before, 2, respect_limit_locks=True) is None
+
+
 @pytest.mark.parametrize("function", [forward_excess, view_excess, expectations.expectations, card.history])
 def test_the_switch_is_off_unless_asked_for(function):
     assert inspect.signature(function).parameters["respect_limit_locks"].default is False
@@ -296,6 +308,38 @@ def test_expectations_passes_the_switch_through():
 
     assert list(old.columns) == list(new.columns)
     assert not np.allclose(old["mean"].to_numpy(), new["mean"].to_numpy())  # the locks in the data change a mean
+
+
+# ---- one rule: the three scorers take it from core.market.fills ------------------------------------------------------
+
+def test_the_three_scorers_follow_core_market_fills_not_a_copy_of_the_rule(monkeypatch):
+    """The second look at 0617711 found forward_excess with its own copy of the rule: a change in one place would not
+    have reached the others. Here the module is made to say something no candle says, and each scorer follows it."""
+
+    stock = candles(EXIT_LOCK)  # the data itself has no upper lock: only the patch can block a buy
+    bench = flat_bench(len(EXIT_LOCK))
+    day = stock.index[0].date()
+
+    def everything_blocked(df):
+        return pd.Series(True, index=df.index)
+
+    monkeypatch.setattr(fills, "buy_blocked", everything_blocked)
+    assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) is None
+    assert forward_excess(stock, bench, day, 2) == pytest.approx(-0.11)  # the registered scoring never asks the module
+    assert card_stats(lambda frame: None, locks=False).n == 0  # the card's entry is always on
+
+    monkeypatch.undo()
+    assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) == pytest.approx(-0.15)
+
+    def everyone_exits_at_150(df, bench, horizon):  # and the benchmark does not move from its entry open
+        return pd.DataFrame({"exit": 150.0, "bench_exit": bench["open"].reindex(df.index).shift(-1), "stuck": False},
+                            index=df.index)
+
+    monkeypatch.setattr(fills, "sell_exit", everyone_exits_at_150)
+    assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) == pytest.approx(150 / 100 - 1)
+    got = vectorized([normal(100, 100), normal(100, 100), normal(100, 100)])
+    assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(150 / 100 - 1)
+    assert card_stats(lambda frame: None).mean == pytest.approx(150 / 100 - 1 - card.ROUND_TRIP_COST)
 
 
 # ---- card.history: the /tara card's exit -------------------------------------------------------------------------------

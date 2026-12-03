@@ -29,8 +29,7 @@ import numpy as np
 import pandas as pd
 
 from core.config.paths import DATA_DIR, LOG_DIR
-from core.market.fills import sell_exit
-from core.market.limits import locked_up
+from core.market import fills
 from core.screen import fields as F
 from core.screen.language import Query
 
@@ -173,14 +172,14 @@ def history(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         b = bench.reindex(df.index)
         entry, bench_entry = df["open"].shift(-1), b["open"].shift(-1)
         # K-75 (M5-3): an entry day locked at the upper limit does not fill
-        entry = entry.where(~pd.Series(locked_up(df), index=df.index).shift(-1, fill_value=False))
+        entry = entry.where(~fills.buy_blocked(df))  # always on; the same rule as the switch's, core.market.fills
         # Faz C M5-5: a stock whose data ends before the period (delisted) exits at its last close; its last
         # events used to vanish (a −40% fall was not counted)
         ended = len(df) and df.index[-1] < bench.index[-1]
         for h in horizons:
             exit_, bench_exit = df["close"].shift(-h), b["close"].shift(-h)
             if respect_limit_locks:  # K-75 decision 2, audit B-031, K-138: a locked-down exit day cannot be sold into
-                sold = sell_exit(df, b, h)
+                sold = fills.sell_exit(df, b, h)
                 exit_, bench_exit = sold["exit"], sold["bench_exit"]
             if ended:
                 tail = exit_.isna() & entry.notna()

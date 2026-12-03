@@ -38,9 +38,8 @@ import pandas as pd
 from core.config.paths import EQUITY_LOG_FILE, SIGNAL_LOG_FILE
 from core.config.thresholds import SIGNAL_VIEW_LABELS
 from core.infrastructure.logger import get_logger
-from core.market.fills import next_unlocked
+from core.market import fills
 from core.market.indicators import MIN_HISTORY_LENGTH
-from core.market.limits import locked_down, locked_up
 from core.market.universe import BENCHMARK
 from core.reports.daily import DISCLAIMER, adjusted_bars, pct, read_equity
 from core.signals_log import audit_log, log_signal
@@ -155,26 +154,37 @@ def forward_excess(
         return None
 
     entry, exit_ = after[0], after[horizon - 1]
-    at_open = False
     if respect_limit_locks:
-        up, down = locked_up(stock), locked_down(stock)
-        first = stock.index.get_loc(entry)
-        if up[first]:
-            return None  # a buy does not fill on a day locked at the upper limit
-        planned = first + horizon - 1
-        if down[planned]:
-            unlocked = int(next_unlocked(down)[planned + 1])
-            if unlocked >= len(stock):
-                return None  # still stuck: it cannot be sold yet, so it cannot be scored yet
-            exit_, at_open = stock.index[unlocked], True
-    own = stock.at[exit_, "open" if at_open else "close"] / stock.at[entry, "open"] - 1
+        return _excess_respecting_locks(stock, bench, entry, horizon)
+    own = stock.at[exit_, "close"] / stock.at[entry, "open"] - 1
 
     window = bench.loc[entry:exit_]
     if window.empty or window.index[-1] != exit_:
         return None
-    market = window["open" if at_open else "close"].iloc[-1] / window["open"].iloc[0] - 1
+    market = window["close"].iloc[-1] / window["open"].iloc[0] - 1
 
     return float(own - market)
+
+
+def _excess_respecting_locks(stock: pd.DataFrame, bench: pd.DataFrame, entry: pd.Timestamp, horizon: int) -> float | None:
+    """forward_excess with K-75 decision 2 (core.market.fills, which scores per signal day): the signal day is the session
+    before `entry`. None when the buy does not fill, when the exit cannot be told yet (still stuck, or the benchmark has no
+    price for that moment) and when the result is not a finite number (a zero or missing price)."""
+
+    first = stock.index.get_loc(entry)
+    if first == 0:
+        return None  # no session before the entry: nothing to call the signal day
+    if fills.buy_blocked(stock).iloc[first - 1]:
+        return None  # a buy does not fill on a day locked at the upper limit
+    sold = fills.sell_exit(stock, bench, horizon).iloc[first - 1]
+    entry_bench = bench["open"].loc[entry:]
+    if entry_bench.empty:
+        return None
+    own = sold["exit"] / stock.at[entry, "open"] - 1
+    market = sold["bench_exit"] / entry_bench.iloc[0] - 1
+    result = float(own - market)
+
+    return result if math.isfinite(result) else None
 
 
 @dataclass
