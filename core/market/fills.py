@@ -147,7 +147,17 @@ def lock_counts(df: pd.DataFrame, bench: pd.DataFrame, horizon: int, mask=None) 
     """Count what the rule touches among the signal days: all of them, or those where `mask` is True (a boolean array or Series
     with one entry per row of `df`). The scorers that take `respect_limit_locks` must agree with these numbers on the same days
     (tests/test_b031_kilitli_gun.py, tests/test_b031_fiyat_bacaklari.py): what they drop is the blocked buys, the unpriced days and
-    the unresolved exits, what they change is `moved`."""
+    the unresolved exits, what they change is `moved`.
+
+    The one scorer whose n is not `scored` is the card, for a stock whose data ends before the benchmark's (a delisted one, M5-5,
+    kept under the switch on purpose): it scores the positions that cannot be told yet at the stock's last close, so for such a stock
+
+        card n  =  scored + unresolved + (horizon - 1)
+
+    the `unresolved` exits, and the signal days whose planned exit is after the data (the last horizon - 1 days that still have a
+    next session to buy at; a buy that is blocked or unpriced among them is left out there as everywhere, so fewer). When the last
+    close of the stock or of the benchmark is not a price the card has no tail and its n is `scored`; for a stock that did not end
+    it is `scored` too (tests/test_b031_fiyat_bacaklari.py, "the card's n for a stock that ended")."""
 
     n = len(df)
     can = np.arange(n) + horizon < n

@@ -601,3 +601,97 @@ def test_the_card_scores_what_lock_counts_says_on_data_with_bad_prices(seed, hor
 
         assert new.n == counts.scored
         assert counts.unpriced >= 3 and counts.moved >= 1
+
+
+# ---- 3. the card's n for a stock that ended: scored + unresolved + (h - 1) -------------------------------------------------------
+#
+# The card keeps its M5-5 tail under the switch ON PURPOSE (5b2774f): a stock whose data ends before the index's (a delisted one) is
+# scored at its last close where the exit cannot be told yet, so that the worst outcomes are not hidden. forward_excess and
+# view_excess leave those positions out (the data may go on) and lock_counts counts what THEY give, so for such a stock the card's n
+# is not `scored` but
+#
+#     card n  =  scored  +  unresolved  +  the tail,      the tail being h - 1 signal days (fewer where a buy is blocked or unpriced)
+#
+# unresolved: stuck at the lower limit with no session to exit on, scored by the card at the last close. The tail: the signal days
+# whose planned exit is after the data (t + h > n - 1) and which still have a next session to buy at (t <= n - 2), also scored at
+# the last close. For a stock that did NOT end the card drops them like the others, so its n is `scored`; and when the last close of
+# the stock or of the index is not a price the tail is empty and the n is `scored` too.
+
+ENDED = {262: 0, 252: 2, 273: 3, 300: None}  # where the stock's data ends -> its unresolved exits (300: the index ends there too)
+
+
+def stock_that_ended(seed, cut):
+    """`market_with_locks`'s stock cut after `cut` sessions against the index of all its 300: 262 ends on free sessions, 252 inside its
+    two-day lower-limit run, 273 inside its three-day one (nothing to sell into after either), 300 is the whole stock: it did not end."""
+
+    df, index = market_with_locks(seed)
+    return df.iloc[:cut], index
+
+
+def the_tail(df, index, horizon):
+    """The signal days of the tail whose buy fills and is priced, worked out day by day: the next session is not locked at the upper
+    limit and both opens there are prices. Not from core.market.fills."""
+
+    up = locked_up(df)
+    out = []
+    for t in range(len(df) - horizon, len(df) - 1):
+        entry = t + 1
+        stock_open = float(df["open"].iloc[entry])
+        index_open = float(index["open"].get(df.index[entry], math.nan))
+        if not up[entry] and math.isfinite(stock_open) and stock_open > 0 and math.isfinite(index_open) and index_open > 0:
+            out.append(t)
+    return out
+
+
+def card_n(df, index, horizon, **switch_):
+    with np.errstate(all="ignore"):
+        return card.history(parse("kapanis>0 ele=hayir"), {"A.IS": df}, index, horizons=(horizon,), **switch_)[horizon].n
+
+
+@pytest.mark.parametrize("horizon", [1, 5, 20])
+@pytest.mark.parametrize("seed", [1, 2])
+@pytest.mark.parametrize("cut", list(ENDED))
+def test_the_card_n_of_a_stock_that_ended_is_scored_plus_unresolved_plus_the_tail(cut, seed, horizon):
+    df, index = stock_that_ended(seed, cut)
+    with np.errstate(all="ignore"):
+        counts = lock_counts(df, index, horizon)
+    ended = cut < 300
+    tail = the_tail(df, index, horizon) if ended else []
+    n = card_n(df, index, horizon, respect_limit_locks=True)
+
+    if ended:
+        assert counts.unresolved == ENDED[cut]  # worked out from the locks of market_with_locks: the stock ends inside a run, or not
+        assert horizon == 1 or tail  # the tail is there (a blocked buy takes one off), not a vacuous pass
+        assert n == counts.scored + counts.unresolved + len(tail)
+        # the switch moves exits, it does not change the card's count of a stock that ended (clean data): the registered n is the same
+        assert card_n(df, index, horizon) == n
+    else:
+        assert counts.unresolved == 3  # the stock's own locked end ...
+        assert n == counts.scored  # ... is not scored, and there is no tail: it did not end, the index ends where it does
+
+
+def test_the_tail_has_a_blocked_buy_in_it_and_the_relation_still_holds():
+    """Stock 1 cut after 262 sessions: session 260 is locked at the upper limit, so at horizon 5 the tail days are 257..260 and the
+    one that buys at session 260 (day 259) is blocked: the tail is 3 days, not h - 1 = 4."""
+
+    df, index = stock_that_ended(1, 262)
+    with np.errstate(all="ignore"):
+        counts = lock_counts(df, index, 5)
+
+    assert the_tail(df, index, 5) == [257, 258, 260]  # day 259 buys at 260, locked at the upper limit; day 261 has no next session
+    assert card_n(df, index, 5, respect_limit_locks=True) == counts.scored + counts.unresolved + 3
+
+
+@pytest.mark.parametrize("which", ["stock", "index"])
+@pytest.mark.parametrize("bad", [0.0, -1.0, np.nan, np.inf], ids=["zero", "negative", "nan", "inf"])
+def test_when_the_last_close_is_not_a_price_the_tail_is_empty_and_the_card_n_is_scored(which, bad):
+    df, index = stock_that_ended(1, 262)
+    if which == "stock":
+        df.iloc[-1, 3] = bad
+    else:
+        index.loc[df.index[-1], "close"] = bad
+    with np.errstate(all="ignore"):
+        counts = lock_counts(df, index, 5)
+
+    assert counts.unresolved == 0  # a last close that is not a price does not make a locked end here
+    assert card_n(df, index, 5, respect_limit_locks=True) == counts.scored
