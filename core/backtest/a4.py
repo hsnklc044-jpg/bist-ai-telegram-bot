@@ -17,12 +17,14 @@ TL turnover. Both rebalance monthly, Aşama 3 engine and costs. Success (all mus
 Budget rule (docs/RESEARCH_PROGRAM.md): the screening does not run before 27.04.2027; before
 that date `run` loads no prices and computes nothing.
 
-D1 (audit B-009, 6c395fa) and S104 (a) (merkez, 03.12.2026; K-133 (4)): the official H4 and H5
-results are computed on the original universe, research._universe("pit", holdout_cut=False), the one
-a4 was registered with; the D1 universe (stocks judged on candles before HOLDOUT_START only: fewer than
-300 such candles out, a jump only in the holdout in) gives an extra row beside each, named with
-D1_SUFFIX, with no verdict of its own. The criteria above do not change. K-119 (1) Ç3 says the corrected
-code's result is the verdict for a4; whether that covers D1 is left to the owner before 27.04.2027.
+D1 (audit B-009, 6c395fa), K-119 (1) Ç3 ("Ç3'te düzeltilmiş kod hüküm sayılır") and the second eye on
+b1ee9b5 (merkez, 03.12.2026, item 7): B-009 is a code bug, so the official H4 and H5 results are computed
+on the D1-corrected universe, research._universe("pit") (stocks judged on candles before HOLDOUT_START
+only: fewer than 300 such candles out, a jump only in the holdout in). The original universe,
+research._universe("pit", holdout_cut=False), the one a4 was registered with, gives an information row
+beside each, named with ORIGINAL_SUFFIX and labelled as containing look-ahead (its choice of stocks also
+reads holdout candles), with no verdict; its history row's verdict is INFO_VERDICT. This reverses S104 (a)
+(712e0a4) for these verdicts only. The criteria above do not change.
 """
 
 from __future__ import annotations
@@ -46,10 +48,12 @@ STARTS = ("2023-08-01", "2024-01-02")
 HYPOTHESES = 2
 TOP_EXCLUDED = 5
 COST_MULTIPLIER = 2
-D1_SUFFIX = " [D1 evreni, ek satır]"  # S104 (a): the D1 universe's row beside the official one (K-133 (4))
-D1_NOTE = ("  Bu bir ek satırdır, resmî karar değil (K-133 (4); S104 (a)): hisseler yalnız holdout öncesi mumlarla "
-           "seçildi (D1, B-009).")
-D1_NO_VERDICT = "  Karar yok: resmî karar, özgün evrenle hesaplanan üstteki satırdır."
+# second eye on b1ee9b5 (item 7): the original universe's information row beside the official (D1) one
+ORIGINAL_SUFFIX = " [özgün evren, bilgi satırı: ileriye bakış içerir]"
+ORIGINAL_NOTE = ("  Bilgi satırı, hüküm değil: özgün evrende hisse seçimi holdout (02.11.2026 ve sonrası) mumlarına da "
+                 "bakar, yani ileriye bakış içerir (B-009). Hüküm, düzeltilmiş kodun D1 evreniyle hesaplanan üstteki "
+                 "satırdır (K-119 (1) Ç3).")
+INFO_VERDICT = "bilgi satırı, hüküm değil (özgün evren, ileriye bakış içerir)"
 
 
 @dataclass(frozen=True)
@@ -111,7 +115,7 @@ def evaluate(rule: Rule, frames, bench, eligible, seed: int = 0) -> dict:
 
 
 def report(result: dict) -> str:
-    """The official block (original universe, K-133 (4)) with its verdict."""
+    """The official block (the D1-corrected universe, K-119 (1) Ç3) with its verdict."""
 
     gates = result["gates"]
     lines = ["", result["rule"].name, *_body(result)]
@@ -121,9 +125,10 @@ def report(result: dict) -> str:
 
 
 def extra_report(result: dict) -> str:
-    """The same rule on the D1 universe: the same figures and gates, labelled as an extra row, no verdict."""
+    """The same rule on the original universe: the same figures and gates, an information row labelled as
+    containing look-ahead, with no verdict."""
 
-    return "\n".join(["", result["rule"].name + D1_SUFFIX, D1_NOTE, *_body(result), "", D1_NO_VERDICT])
+    return "\n".join(["", result["rule"].name + ORIGINAL_SUFFIX, ORIGINAL_NOTE, *_body(result)])
 
 
 def _body(result: dict) -> list[str]:
@@ -158,17 +163,18 @@ def _body(result: dict) -> list[str]:
 
 
 def records(result: dict, extra: bool = False) -> list[dict]:
-    """The rule's history row; `extra`: the D1 universe's row, named with D1_SUFFIX (S104 (a))."""
+    """The rule's history row; `extra`: the original universe's information row, named with ORIGINAL_SUFFIX and
+    with INFO_VERDICT in place of a verdict."""
 
     m, s = result["runs"][STARTS[0]].metrics, result["stats"]
     return [{
         "universe": "a4",
         "period_start": result["runs"][STARTS[0]].equity.index[0].date().isoformat(),
         "period_end": result["runs"][STARTS[0]].equity.index[-1].date().isoformat(),
-        "strategy": result["rule"].name + (D1_SUFFIX if extra else ""), "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"),
+        "strategy": result["rule"].name + (ORIGINAL_SUFFIX if extra else ""), "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"),
         "sharpe": m.get("sharpe"), "trades": m.get("trades", 0), "excess": s.mean if s else None,
         "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
-        "verdict": s.verdict if s else "veri yetersiz",
+        "verdict": INFO_VERDICT if extra else (s.verdict if s else "veri yetersiz"),
         "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
     }]
 
@@ -179,18 +185,18 @@ def run(today: date, rows: list | None = None) -> str:
     if today < OPEN_DATE:
         return (f"a4 taraması {OPEN_DATE:%d.%m.%Y}'den önce çalıştırılmadı (deneme bütçesi: 6 ayda bir döngü, "
                 "docs/RESEARCH_PROGRAM.md). Ön kayıt: docs/RESEARCH_LOG.md \"a4 ön kaydı\".")
-    frames, _, eligible = _universe("pit", holdout_cut=False)  # the registered universe: official (K-133 (4))
-    d1_frames, _, d1_eligible = _universe("pit")  # D1: the extra row beside it (S104 (a))
+    frames, _, eligible = _universe("pit")  # D1, the corrected code: the official verdict (K-119 (1) Ç3)
+    original, _, original_eligible = _universe("pit", holdout_cut=False)  # registered universe: information row
     bench = load_frames([BENCHMARK])[BENCHMARK]
     prices_sha = store_digest()  # VD #10, K-133 (2): the raw price store before the holdout, for history.csv
     lines = ["a4 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md \"a4 ön kaydı\").",
              "Evren: geçmiş BIST 100 üyeliği | komisyon %0,10 + kayma %0,05 her yön | Bonferroni 2 hipotez"]
     for rule in (H4, H5):
         result = evaluate(rule, frames, bench, eligible)
-        extra = evaluate(rule, d1_frames, bench, d1_eligible)
-        lines += [report(result), extra_report(extra)]
+        info = evaluate(rule, original, bench, original_eligible)
+        lines += [report(result), extra_report(info)]
         if rows is not None:
-            rows += [{**row, "data_digest": prices_sha} for row in records(result) + records(extra, extra=True)]
+            rows += [{**row, "data_digest": prices_sha} for row in records(result) + records(info, extra=True)]
     return "\n".join(lines)
 
 
@@ -215,4 +221,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["D1_SUFFIX", "H4", "H5", "OPEN_DATE", "Rule", "evaluate", "extra_report", "records", "report", "run"]
+__all__ = ["H4", "H5", "INFO_VERDICT", "OPEN_DATE", "ORIGINAL_SUFFIX", "Rule", "evaluate", "extra_report", "records",
+           "report", "run"]

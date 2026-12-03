@@ -1,10 +1,12 @@
-"""S104 (a) (merkez kararı 03.12.2026; K-133 (4), K-119 (1)): D1 (audit B-009) is reported beside the registered
-results, not in their place.
+"""S104 (a) (merkez kararı 03.12.2026; K-133 (4), K-119 (1)) and the second eye on b1ee9b5 (merkez, 03.12.2026,
+items 7 and 8): D1 (audit B-009) beside the original universe.
 
-D1 made research._universe judge stocks on candles before HOLDOUT_START only, for every caller. a3 and a4 are
-pre-registered and keep their own universe (K-133 (4): "mevcut ön kayıtlar değişmez"): their official result is
-computed on the original universe (tradable_symbols without the cut, the path they were registered with) and the
-D1-corrected result is an extra row next to it, labelled, with no verdict of its own. The /performans reference
+D1 made research._universe judge stocks on candles before HOLDOUT_START only, for every caller. The original
+universe (tradable_symbols without the cut, the path a3 and a4 were registered with) also reads holdout candles when
+it chooses stocks. a4: B-009 is a code bug and K-119 (1) Ç3 says the corrected code's result is the verdict, so a4's
+official verdict comes from the D1 universe and the original one is an information row labelled as containing
+look-ahead, with no verdict. a3: no owner word yet (18.12 package), so no official a3 verdict comes out: both rows are
+shown, labelled, with a verdict that says it awaits the owner's decision. The /performans reference
 (data/view_expectations.csv, core.backtest.expectations) keeps its official rows ("pit", original universe) and gets
 D1 rows ("pit-d1") beside them; /performans shows both, labelled, and its drift check (K-30, K-93 (2)) still uses the
 official one. The research report itself keeps the D1 universe (B-009 fixes it).
@@ -105,30 +107,54 @@ class UniverseTest(_Market):
 
 
 class A3Test(_Market):
-    def test_h1_official_on_the_original_universe_and_d1_as_a_labelled_extra_row(self):
+    """Second eye on b1ee9b5 (merkez, 03.12.2026), item 8: a3's original path leaks (its choice of stocks reads
+    holdout candles, B-009) and the owner has not yet said whether the corrected universe is a3's verdict (18.12
+    package). Until then no official a3 verdict comes out: both rows are shown, labelled, and the verdict says it
+    awaits the owner's decision."""
+
+    def test_h1_shows_both_rows_labelled_and_no_official_verdict(self):
         seen = self.spy(phase3, "evaluate")
         text, rows = phase3.judge_h1(self.bench)
-        self.assertEqual(seen, [ORIGINAL, D1])
-        self.assertEqual([r["strategy"] for r in rows], [phase3.NAME, phase3.NAME + phase3.D1_SUFFIX])
+        self.assertEqual(seen, [D1, ORIGINAL])
+        self.assertEqual([r["strategy"] for r in rows],
+                         [phase3.NAME + phase3.D1_SUFFIX, phase3.NAME + phase3.ORIGINAL_SUFFIX])
         self.assertEqual({r["universe"] for r in rows}, {"a3"})
-        official, extra = text.split(phase3.NAME + phase3.D1_SUFFIX)
-        self.assertEqual(official.count("KARAR:"), 1)
-        self.assertNotIn("KARAR:", extra)
-        self.assertIn("ek satır", extra)
-        self.assertIn("K-133 (4)", extra)
+        self.assertEqual([r["verdict"] for r in rows], [phase3.PENDING_VERDICT] * 2)
+        self.assertIn("18.12", phase3.PENDING_VERDICT)
+        self.assertIn("ileriye bakış içerir", phase3.ORIGINAL_SUFFIX)
+        d1, original = text.split(phase3.NAME + phase3.ORIGINAL_SUFFIX)
+        self.assertIn(phase3.NAME + phase3.D1_SUFFIX, d1)
+        self.assertEqual(text.count("KARAR:"), 1)
+        self.assertIn("KARAR: " + phase3.PENDING_VERDICT, d1)
+        self.assertNotIn("KARAR: kabul", text)
+        self.assertNotIn("KARAR: red", text)
+        self.assertIn("ileriye bakış içerir", original)
+        self.assertNotIn("KARAR:", original)
 
 
 class A4Test(_Market):
-    def test_after_its_gate_official_on_the_original_universe_and_d1_as_extra_rows(self):
+    """Second eye on b1ee9b5 (merkez, 03.12.2026), item 7, and K-119 (1) Ç3 ("Ç3'te düzeltilmiş kod hüküm sayılır"):
+    B-009 is a code bug, so a4's official verdict comes from the D1-corrected universe; the original universe is an
+    information row, labelled as containing look-ahead, with no verdict."""
+
+    def test_after_its_gate_official_on_the_d1_universe_and_the_original_as_an_information_row(self):
         seen = self.spy(a4, "evaluate")
         rows: list[dict] = []
         with mock.patch.object(a4, "store_digest", return_value="d" * 64):
             text = a4.run(a4.OPEN_DATE, rows)
-        self.assertEqual(seen, [ORIGINAL, D1, ORIGINAL, D1])  # H4, then H5
+        self.assertEqual(seen, [D1, ORIGINAL, D1, ORIGINAL])  # H4, then H5
         self.assertEqual([r["strategy"] for r in rows],
-                         [a4.H4.name, a4.H4.name + a4.D1_SUFFIX, a4.H5.name, a4.H5.name + a4.D1_SUFFIX])
-        self.assertEqual(text.count("KARAR:"), 2)  # the two official verdicts only
-        self.assertEqual(text.count(a4.D1_SUFFIX), 2)
+                         [a4.H4.name, a4.H4.name + a4.ORIGINAL_SUFFIX, a4.H5.name, a4.H5.name + a4.ORIGINAL_SUFFIX])
+        self.assertEqual([r["verdict"] for r in rows[1::2]], [a4.INFO_VERDICT] * 2)
+        self.assertNotIn(a4.INFO_VERDICT, [r["verdict"] for r in rows[::2]])
+        self.assertIn("ileriye bakış içerir", a4.ORIGINAL_SUFFIX)
+        self.assertEqual(text.count("KARAR:"), 2)  # the two official verdicts, both from the D1 universe
+        self.assertEqual(text.count(a4.ORIGINAL_SUFFIX), 2)
+        h4_info = text.split(a4.H4.name + a4.ORIGINAL_SUFFIX)[1].split(a4.H5.name)[0]
+        h5_info = text.split(a4.H5.name + a4.ORIGINAL_SUFFIX)[1]
+        for block in (h4_info, h5_info):
+            self.assertNotIn("KARAR:", block)
+            self.assertIn("ileriye bakış içerir", block)
 
     def test_before_its_gate_nothing_is_loaded(self):
         with mock.patch.object(a4, "_universe") as universe:
