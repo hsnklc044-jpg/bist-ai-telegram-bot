@@ -10,7 +10,8 @@ The GitHub workflow keeps history.csv and the full text reports on the
 
 Every row also says which code and which data it was measured with
 (VERI_DENETIMI_1911 #10): `code_version` is core.__version__ plus the
-commit GitHub Actions ran (GITHUB_SHA, 12 characters); `data_digest` is
+commit of the checkout that ran (12 characters, "-kirli" with
+uncommitted changes; current_code_version); `data_digest` is
 the SHA-256 of the prices the run measured (core.analytics.provenance.
 digest), given by the caller. A file written before these two columns
 gets only its header line widened; its rows stay byte for byte.
@@ -54,12 +55,19 @@ def _cell(value) -> str:
 
 
 def current_code_version() -> str:
-    """core.__version__, plus the commit when GitHub Actions runs it (GITHUB_SHA, first 12): 0.99.178+abc123def456."""
+    """core.__version__ + the commit of the checkout `core` was imported from (core.analytics.provenance.code_version,
+    first 12 characters), on this PC as on GitHub Actions: 0.99.178+abc123def456. "-kirli" when that checkout had
+    uncommitted changes (the commit alone does not name the code that ran), "-durum-bilinmiyor" when git could not
+    tell. Only without git does GITHUB_SHA stand in for the commit; with neither, "+commit-bilinmiyor" (S93 (2))."""
 
-    import core
+    from core.analytics import provenance
 
-    sha = os.environ.get("GITHUB_SHA", "").strip()[:12]
-    return f"{core.__version__}+{sha}" if sha else core.__version__
+    code = provenance.code_version()
+    commit = code.commit if code.commit != "bilinmiyor" else os.environ.get("GITHUB_SHA", "").strip()
+    if not commit:
+        return f"{code.version}+commit-bilinmiyor"
+    state = {True: "", False: "-kirli", None: "-durum-bilinmiyor"}[code.clean]
+    return f"{code.version}+{commit[:12]}{state}"
 
 
 def _header_line(fields) -> bytes:
