@@ -76,6 +76,8 @@ MAX_MISSING_SHARE = 0.10
 TOP_EXCLUDED = 5  # robustness: rerun without the stocks that made the most money
 UNMEASURED = "ölçülemedi"  # no XU100 getiri endeksi for the whole period (K-133 (7), K-134)
 RETURN_INDEX_KEY = "XU100 getiri endeksi"  # its name in the data digest (no ticker has a space)
+# second eye on c91bd5c (merkez, 03.12.2026), item 3: one row under the table heading, in the verdict column
+VERDICT_NOTE = "'XU100', satırın adındaki endekstir."
 
 GRID = [
     dict(lookback=lb, top_n=top, regime=rg)
@@ -322,6 +324,8 @@ def research_report(
         "",
         f"{'Strateji':<42} {'Toplam':>9} {'Yıllık':>8} {'MaxDD':>8} {'Sharpe':>6} {'İşlem':>6}  "
         f"XU100 getiri endeksine göre fazla getiri (yıllık, %{level * 100:.1f} GA)",
+        # second eye on c91bd5c, item 3: the verdict words keep a bare "XU100" (history.csv stores them unchanged)
+        f"{'':<42} {'':>9} {'':>8} {'':>8} {'':>6} {'':>6}  {VERDICT_NOTE}",
     ]
     for name, equity, m in rows:  # every row, the hold rows too (S93 (4)); Bonferroni still counts `tested`
         stats = None
