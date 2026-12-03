@@ -37,9 +37,11 @@ from core.backtest import expectations
 from core.backtest.expectations import view_excess
 from core.market import fills
 from core.market.fills import LockCounts, buy_blocked, lock_counts, next_unlocked, sell_exit
-from core.reports.forward import forward_excess
+from core.market.universe import BENCHMARK
+from core.reports.forward import forward_excess, score_log
 from core.screen import card
 from core.screen.language import parse
+from core.signals_log import log_signal
 from core.strategy.score import score_frame
 from tests.helpers import make_ohlcv
 from tests.test_screen_card import flat
@@ -192,9 +194,35 @@ def test_a_signal_before_the_first_candle_cannot_be_scored_under_the_rule():
     assert forward_excess(stock, flat_bench(4), before, 2, respect_limit_locks=True) is None
 
 
-@pytest.mark.parametrize("function", [forward_excess, view_excess, expectations.expectations, card.history])
+@pytest.mark.parametrize("function", [forward_excess, view_excess, expectations.expectations, card.history, score_log])
 def test_the_switch_is_off_unless_asked_for(function):
     assert inspect.signature(function).parameters["respect_limit_locks"].default is False
+
+
+# ---- score_log: the registered path can ask for the corrected figure ---------------------------------------------------
+
+def log_scored(rows, tmp_path, locks, horizon=2, days=(0,)):
+    stock = candles(rows)
+    frames = {BENCHMARK: flat_bench(len(rows)), "AAA.IS": stock}
+    path = tmp_path / "signal_log.csv"
+    for day in days:
+        log_signal("daily", "AAA.IS", 80, "Güçlü pozitif", stock.index[day].date(), path=path)
+    kwargs = {} if locks is None else {"respect_limit_locks": locks}
+    return score_log(path, horizons=(horizon,), bars=lambda symbol: frames[symbol], **kwargs)
+
+
+def test_score_log_scores_as_registered_unless_asked_and_gives_the_corrected_figure_when_asked(tmp_path):
+    default, old, new = (log_scored(EXIT_LOCK, tmp_path, locks) for locks in (None, False, True))
+
+    assert default["excess"].tolist() == pytest.approx([-0.11])  # the registered scoring: the locked close
+    assert old["excess"].tolist() == pytest.approx([-0.11])
+    assert new["excess"].tolist() == pytest.approx([-0.15])
+    assert list(new.columns) == list(old.columns)
+
+
+def test_score_log_leaves_out_a_record_that_is_still_stuck_and_one_whose_buy_did_not_fill(tmp_path):
+    assert len(log_scored(STUCK_TO_THE_END, tmp_path, locks=False)) == 1 and log_scored(STUCK_TO_THE_END, tmp_path, locks=True).empty
+    assert len(log_scored(ENTRY_LOCK, tmp_path, locks=False)) == 1 and log_scored(ENTRY_LOCK, tmp_path, locks=True).empty
 
 
 # ---- view_excess: the vectorized twin ------------------------------------------------------------------------------

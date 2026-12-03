@@ -244,8 +244,13 @@ def score_log(
     path: Path | str | None = None,
     horizons: tuple[int, ...] = HORIZONS,
     bars=adjusted_bars,
+    respect_limit_locks: bool = False,
 ) -> pd.DataFrame:
-    """One row per (record, horizon) that has matured: source, view, day, horizon, excess, symbol."""
+    """One row per (record, horizon) that has matured: source, view, day, horizon, excess, symbol.
+
+    `respect_limit_locks` is forward_excess's switch (K-75 decision 2, K-138), OFF by default so that every report and the S4
+    decision score as registered; ON gives the corrected figure to show next to it (K-133 (3)). A record whose exit is still
+    stuck at the lower limit has no row until the data goes on."""
 
     records = pd.DataFrame(_read_log(Path(path or SIGNAL_LOG_FILE)))
     if records.empty:
@@ -266,7 +271,7 @@ def score_log(
             cache[r.symbol] = bars(r.symbol)
         day = r.day.date()
         for h in horizons:
-            excess = forward_excess(cache[r.symbol], bench, day, h)
+            excess = forward_excess(cache[r.symbol], bench, day, h, respect_limit_locks)
             if excess is not None:
                 out.append(
                     {"source": r.source, "view": r.view, "day": day, "horizon": h, "excess": excess,
