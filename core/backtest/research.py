@@ -83,14 +83,22 @@ def _num(x) -> str:
     return "-" if x is None or pd.isna(x) else f"{x:.2f}"
 
 
-def prices_digest(frames: dict, bench: pd.DataFrame, total_index: pd.Series | None = None) -> str:
-    """VD #10: SHA-256 of the prices a run measured (provenance.digest), for every history.csv row: the stocks,
-    XU100 and, when there is one, the XU100 getiri endeksi the excess return is measured against."""
+def store_digest() -> str:
+    """VD #10's data_digest as K-133 (2) defines the data (S93 (3)): the SHA-256 of the raw daily price store, every
+    stock as stored (no corporate action or price fix applied), candles before HOLDOUT_START only. It is what
+    `python -m core.analytics.provenance daily` prints for this store and `show` for snap_daily (56016f…, K-133 (2)),
+    so a history row can be checked against the registered snapshot. Not the cleaned universe frames a run measured
+    (the code and data/corporate_actions.csv are named by code_version), not the holdout, not the official index."""
 
-    data = {**frames, BENCHMARK: bench}
-    if total_index is not None and len(total_index):
-        data[RETURN_INDEX_KEY] = pd.DataFrame({"close": total_index})
-    return digest(data)
+    from core.analytics import provenance
+
+    return provenance.describe(provenance.daily_frames(), HOLDOUT_START).sha256
+
+
+def _index_digest(series: pd.Series) -> str:
+    """SHA-256 of the official XU100 getiri endeksi a run read (before HOLDOUT_START): its own report line."""
+
+    return digest({RETURN_INDEX_KEY: pd.DataFrame({"close": series})})
 
 
 def _universe(universe: str):
@@ -256,9 +264,13 @@ def research_report(
             lines.append("  (işlemden kalkmış eski üyelerin verisi yoksa sonuçlar hâlâ biraz iyimserdir)")
 
     # B-007 (K-86, K-134): stocks are dividend-adjusted, so the excess is measured against the XU100 getiri
-    # endeksi; the price-index figure stays beside it as the old one (K-133 (3)).
+    # endeksi; the price-index figure stays beside it as the old one (K-133 (3)). Holdout values are not read in.
     total_index = return_index()
-    prices_sha = prices_digest(frames, bench, total_index) if records is not None else ""  # VD #10
+    total_index = total_index[total_index.index < HOLDOUT_START]
+    prices_sha = store_digest()  # VD #10, K-133 (2): the raw store before the holdout (S93 (3))
+    lines.append(f"Veri özeti (K-133 (2): ham fiyat deposu, {HOLDOUT_START:%d.%m.%Y} öncesi): sha256 {prices_sha}"
+                 + (f" · resmî XU100 getiri endeksi ({len(total_index)} seans): sha256 {_index_digest(total_index)}"
+                    if len(total_index) else ""))
     old_lines: list[str] = []
     uncovered = 0
     lines += [

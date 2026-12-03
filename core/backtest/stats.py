@@ -69,7 +69,7 @@ def return_index(db: Path | str | None = None) -> pd.Series:
 
     path = Path(db) if db is not None else prices.OFFICIAL_DB
     if not path.exists():
-        return pd.Series(dtype=float, name=RETURN_INDEX_CODE)
+        return pd.Series(dtype=float, name=RETURN_INDEX_CODE, index=pd.DatetimeIndex([]))
     series = indices.series(RETURN_INDEX_CODE, column="return_close", db=path).dropna()
     return series[series > 0]
 
