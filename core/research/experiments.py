@@ -30,7 +30,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import re
+import stat
 from datetime import datetime
 from pathlib import Path
 
@@ -38,6 +40,9 @@ from core.config.paths import DATA_DIR
 from core.market.calendar import ISTANBUL
 
 ROOT = DATA_DIR / "deneyler"
+# The live install (scripts/surum_kapisi.py). No registry is written in it, under it or through a link into it (second
+# eye on c91bd5c): register and record_result refuse such a root (LiveFolderError) before anything is read or written.
+LIVE = Path(r"C:\Projeler\QuantBIST-yeni")
 # K-133 (5): the only decisions whose measurements re-measure registered rules (second eye on b1ee9b5, item 10). A
 # re-measurement mark must name one of them; any other run is a trial and counts toward N.
 REMEASUREMENTS = ("K-134", "K-135", "K-136", "K-137", "K-138", "K-139")
@@ -52,6 +57,50 @@ RESULT = re.compile(r"^sonuc_(\d{4})\.json$")
 
 class RecordExistsError(FileExistsError):
     """An experiment or result is written once; a second write is refused."""
+
+
+class LiveFolderError(ValueError):
+    """The registry's folder is the live install, is under it, or is reached through a link into it."""
+
+
+def _is_link(path: Path) -> bool:
+    """A symbolic link, or a Windows junction (a mount-point reparse point; Path.is_junction is Python 3.12+)."""
+
+    if path.is_symlink():
+        return True
+    try:
+        tag = getattr(os.lstat(path), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+
+
+def live_folder(root: Path | str, live: Path | str | None = None) -> str | None:
+    """Why no registry may be written at `root`: `root` is the live install (`live`, default LIVE) or a folder under
+    it, or `root`, its data folder or a folder above them is a junction or symbolic link that resolves into it. None
+    otherwise. Nothing is written."""
+
+    live_path = Path(os.path.abspath(live or LIVE))
+    live_real = live_path.resolve()
+    root = Path(os.path.abspath(root))
+    for folder in (root, *root.parents):
+        if not os.path.lexists(folder) or not _is_link(folder):
+            continue
+        real = folder.resolve()
+        if real == live_real or live_real in real.parents:
+            return f"{folder} canlı kuruluma bağlı ({real})"
+    real = root.resolve()
+    for inside, top in ((root, live_path), (real, live_real)):
+        if inside == top or top in inside.parents:
+            return f"{root} canlı kurulumun içinde ({live_path})"
+    return None
+
+
+def _refuse_live(root: Path) -> None:
+    why = live_folder(root)
+    if why:
+        raise LiveFolderError(f"deney kaydına yazılmadı: {why}. Kayıt ölçüm çalışma kopyasının kendi data klasöründe "
+                              "tutulur; canlı klasöre hiçbir şey yazılmadı.")
 
 
 def _now() -> datetime:
@@ -118,8 +167,10 @@ def register(name: str, preregistration: dict, code_version: str, data_digest: s
     """Create the experiment folder with its record. Refuses a second registration of the same name.
     `remeasurement`: the decision (one of REMEASUREMENTS, K-134 to K-139) whose measurement re-measures registered
     rules (K-133 (5)); its runs never count as trials. Any other value is refused (ValueError) before anything is
-    written. `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
+    written. `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler). A `root` in
+    the live install or linked into it (live_folder) is refused first (LiveFolderError)."""
 
+    _refuse_live(root)
     folder = root / _check_name(name)
     record = {"deney": name, "on_kayit": preregistration, "kod_surumu": code_version, "veri_ozeti": data_digest,
               "parametreler": params, "kayit_zamani": (when or _now()).isoformat()}
@@ -195,8 +246,10 @@ def trial_counts(root: Path = ROOT) -> dict[str, int]:
 
 def record_result(name: str, result: dict, root: Path = ROOT, *, when: datetime | None = None) -> int:
     """Store one run's result and count it; returns this experiment's run number (1, 2, ...).
-    `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
+    `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler). A `root` in the live
+    install or linked into it (live_folder) is refused first (LiveFolderError), before anything is read there."""
 
+    _refuse_live(root)
     folder = root / _check_name(name)
     if not (folder / RECORD).exists():
         raise FileNotFoundError(f"kayıtlı deney yok: {name}")

@@ -18,7 +18,9 @@ and renames that into place only when its head equals the stored one; otherwise 
 Where (second eye on b1ee9b5, merkez 03.12.2026, item 4): the registry is the measurement working copy's own
 data/deneyler, next to its code (experiments.ROOT). `kur` stops with a message and writes nothing when that folder,
 its data folder or a folder above them is a junction or symbolic link that resolves into the live install (LIVE):
-a working copy whose data folder is linked to the live one would otherwise build the registry there.
+a working copy whose data folder is linked to the live one would otherwise build the registry there. It stops too
+when the folder is the live install itself or under it with no link involved (second eye on c91bd5c), and
+experiments.register and record_result refuse such a folder as well (experiments.live_folder).
 
 registered_n() is what the research report's corrected DSR line uses (research.registered_trials): N = KAYITLI_N
 only when the registry contains the stored head (a tail cut from every file at once is caught) and its counted
@@ -31,9 +33,7 @@ registry.
 from __future__ import annotations
 
 import argparse
-import os
 import re
-import stat
 import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -127,35 +127,15 @@ def head_of(listed: Listed) -> str:
         return experiments.head(root)
 
 
-class LiveFolderError(ValueError):
-    """The registry's folder, its data folder or a folder above them is a link into the live install."""
-
-
-def _is_link(path: Path) -> bool:
-    """A symbolic link, or a Windows junction (a mount-point reparse point; Path.is_junction is Python 3.12+)."""
-
-    if path.is_symlink():
-        return True
-    try:
-        tag = getattr(os.lstat(path), "st_reparse_tag", 0)
-    except OSError:
-        return False
-    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+LiveFolderError = experiments.LiveFolderError  # the registry's folder is in the live install or linked into it
 
 
 def live_link(root: Path | str, live: Path | str | None = None) -> str | None:
-    """Why the registry may not be built at `root`: `root`, its data folder or a folder above them is a junction or
-    symbolic link that resolves into the live install (`live`, default LIVE). None when there is no such link."""
+    """Why the registry may not be built at `root`: `root` is the live install (`live`, default LIVE) or a folder
+    under it, or `root`, its data folder or a folder above them is a junction or symbolic link that resolves into it
+    (experiments.live_folder). None otherwise."""
 
-    live_real = Path(live or LIVE).resolve()
-    root = Path(os.path.abspath(root))
-    for folder in (root, *root.parents):
-        if not os.path.lexists(folder) or not _is_link(folder):
-            continue
-        real = folder.resolve()
-        if real == live_real or live_real in real.parents:
-            return f"{folder} canlı kuruluma bağlı ({real})"
-    return None
+    return experiments.live_folder(root, live or LIVE)
 
 
 def install(root: Path | str | None = None, path: Path | str | None = None, live: Path | str | None = None) -> str:
