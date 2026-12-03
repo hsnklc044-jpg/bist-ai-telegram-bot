@@ -16,7 +16,9 @@ N (audit B-034, K-137): the K-81 line counts the strategies in the table. The tr
 registered number of real trials plus the parameter grid (trial_count). corrected_line() gives the DSR with that N
 as an extra line. The registered number is counted by code from the experiment registry
 (core.backtest.research.registered_trials: core.research.experiments, data/deneyler, after its integrity check); it
-is never typed in, so it cannot be chosen after a result is seen (K-137; S93 (1)).
+is never typed in, so it cannot be chosen after a result is seen (K-137; S93 (1)). Since S103 the registry must be
+the one the versioned list docs/KAYITLI_DENEMELER.md builds (core.research.kayitli_denemeler): the registered part of
+N is 14 (K-93 (4), K-133 (5)) or there is none.
 """
 
 from __future__ import annotations

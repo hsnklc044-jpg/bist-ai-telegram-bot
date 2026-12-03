@@ -154,21 +154,16 @@ def drop_suspects(frames: dict, eligible, suspects: set[str]):
 
 
 def registered_trials() -> tuple[int | None, str]:
-    """DSR's registered real trials (audit B-034, K-137; S93 (1)): every run the experiment registry counted
-    (core.research.experiments.trial_count, all experiments in data/deneyler), counted by code after the registry's
-    integrity check (experiments.verify, KT-03). Never a number typed in: K-137 rules out choosing N after a result is
-    seen. (count, "") or (None, why) when the registry is missing, empty or fails its check; nothing is written."""
+    """DSR's registered real trials (audit B-034, K-137; S93 (1); S103): Group B's N = 14 (K-93 (4), K-133 (5)), from
+    the experiment registry data/deneyler checked against the versioned list docs/KAYITLI_DENEMELER.md
+    (core.research.kayitli_denemeler.registered_n): the registry must contain the list's stored head (a tail cut from
+    every file is caught, S93 second eye finding 1) and count exactly the listed trials; a re-measurement is marked in
+    the registry and never counts (K-133 (5)). Never a number typed in: K-137 rules out choosing N after a result is
+    seen. (14, "") or (None, why) when the registry is missing or does not check out; nothing is written."""
 
-    from core.research import experiments
+    from core.research import experiments, kayitli_denemeler
 
-    root = experiments.ROOT  # looked up now, not at import
-    problems = experiments.verify(root)
-    if problems:
-        return None, f"deney kaydı doğrulanamadı ({root.name}: {problems[0]})"
-    n = experiments.trial_count(root=root)
-    if n < 1:
-        return None, f"deney kaydında deneme yok ({root.name})"
-    return n, ""
+    return kayitli_denemeler.registered_n(experiments.ROOT)  # ROOT looked up now, not at import
 
 
 def _window_return(close: pd.Series, start, end) -> float:

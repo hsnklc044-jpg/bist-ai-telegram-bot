@@ -14,6 +14,13 @@ Plain JSON and CSV only (Md. 14).
 
 Red team (18.11.2026 night) hardened: the chain and outside head, stray files, per-experiment counter
 check, lowercase names without Windows device names, serialisation before the file is opened.
+
+Re-measurements (K-133 (5); S103, merkez 03.12.2026): an experiment registered with ``remeasurement=True``
+re-measures registered rules and is not a new trial. Its kayit.json says ``"yeniden_olcum": true`` (in the
+chain, so the mark cannot be added or dropped unseen) and its runs are counted by ``remeasurement_count``,
+never by ``trial_count``. ``when`` fixes the timestamps, so the same input writes the same bytes: the
+registered-trials list (core.research.kayitli_denemeler) builds the registry that way and stores its head
+outside this folder, in the repository.
 """
 
 from __future__ import annotations
@@ -68,10 +75,10 @@ def _manifest(root: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def _append_manifest(root: Path, rel: str, sha: str) -> None:
+def _append_manifest(root: Path, rel: str, sha: str, now: datetime | None = None) -> None:
     rows = _manifest(root)
     prev = rows[-1]["satir"] if rows else GENESIS
-    when = _now().isoformat()
+    when = (now or _now()).isoformat()
     path = root / MANIFEST
     new = not path.exists()
     with open(path, "a", encoding="utf-8", newline="") as f:
@@ -81,39 +88,43 @@ def _append_manifest(root: Path, rel: str, sha: str) -> None:
         w.writerow([rel, sha, when, prev, _row_hash(prev, rel, sha, when)])
 
 
-def _append_counter(root: Path, name: str, n: int) -> None:
+def _append_counter(root: Path, name: str, n: int, now: datetime | None = None) -> None:
     path = root / COUNTER
     new = not path.exists()
     with open(path, "a", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         if new:
             w.writerow(["zaman", "deney", "n"])
-        w.writerow([_now().isoformat(), name, str(n)])
+        w.writerow([(now or _now()).isoformat(), name, str(n)])
 
 
-def _write_once(path: Path, data: dict, root: Path) -> None:
+def _write_once(path: Path, data: dict, root: Path, now: datetime | None = None) -> None:
     text = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"  # fails first
     try:
         with open(path, "x", encoding="utf-8", newline="\n") as f:
             f.write(text)
     except FileExistsError as exc:
         raise RecordExistsError(str(path)) from exc
-    _append_manifest(root, path.relative_to(root).as_posix(), _sha(path))
+    _append_manifest(root, path.relative_to(root).as_posix(), _sha(path), now)
 
 
 def register(name: str, preregistration: dict, code_version: str, data_digest: str, params: dict,
-             root: Path = ROOT) -> Path:
-    """Create the experiment folder with its record. Refuses a second registration of the same name."""
+             root: Path = ROOT, *, remeasurement: bool = False, when: datetime | None = None) -> Path:
+    """Create the experiment folder with its record. Refuses a second registration of the same name.
+    `remeasurement`: it re-measures registered rules (K-133 (5)); its runs never count as trials.
+    `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
 
     folder = root / _check_name(name)
     record = {"deney": name, "on_kayit": preregistration, "kod_surumu": code_version, "veri_ozeti": data_digest,
-              "parametreler": params, "kayit_zamani": _now().isoformat()}
+              "parametreler": params, "kayit_zamani": (when or _now()).isoformat()}
+    if remeasurement:  # only then: a record without the key reads as a trial, as every record before S103 does
+        record["yeniden_olcum"] = True
     json.dumps(record, allow_nan=False)  # refuse unstorable input before anything is created
     root.mkdir(parents=True, exist_ok=True)
     if folder.exists():
         raise RecordExistsError(str(folder))
     folder.mkdir()
-    _write_once(folder / RECORD, record, root)
+    _write_once(folder / RECORD, record, root, when)
     return folder
 
 
@@ -125,22 +136,61 @@ def _rows(root: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def is_remeasurement(name: str, root: Path = ROOT) -> bool:
+    """True when the experiment's record says it re-measures registered rules (K-133 (5)). A record that cannot be
+    read counts as a trial: its runs then raise the count, never lower it (verify reports the record)."""
+
+    try:
+        record = json.loads((root / name / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(record, dict) and record.get("yeniden_olcum") is True
+
+
+def _runs(root: Path, name: str | None, remeasured: bool) -> int:
+    marks: dict[str, bool] = {}
+    count = 0
+    for r in _rows(root):
+        if name is not None and r["deney"] != name:
+            continue
+        if r["deney"] not in marks:
+            marks[r["deney"]] = is_remeasurement(r["deney"], root)
+        count += marks[r["deney"]] == remeasured
+    return count
+
+
 def trial_count(name: str | None = None, root: Path = ROOT) -> int:
-    """How many runs were recorded (all experiments, or one)."""
+    """How many trials were recorded (all experiments, or one): every run, except the runs of an experiment
+    registered as a re-measurement (K-133 (5): they do not raise N)."""
 
-    return sum(1 for r in _rows(root) if name is None or r["deney"] == name)
+    return _runs(root, name, remeasured=False)
 
 
-def record_result(name: str, result: dict, root: Path = ROOT) -> int:
-    """Store one run's result and count it; returns this experiment's trial number."""
+def remeasurement_count(name: str | None = None, root: Path = ROOT) -> int:
+    """How many runs re-measured registered rules (all experiments, or one); never part of trial_count."""
+
+    return _runs(root, name, remeasured=True)
+
+
+def trial_counts(root: Path = ROOT) -> dict[str, int]:
+    """trial_count per experiment, for the experiments with at least one trial (re-measurements left out)."""
+
+    names = dict.fromkeys(r["deney"] for r in _rows(root))
+    counts = {name: trial_count(name, root) for name in names}
+    return {name: n for name, n in counts.items() if n}
+
+
+def record_result(name: str, result: dict, root: Path = ROOT, *, when: datetime | None = None) -> int:
+    """Store one run's result and count it; returns this experiment's run number (1, 2, ...).
+    `when`: the timestamp to write instead of now (a deterministic registry, kayitli_denemeler)."""
 
     folder = root / _check_name(name)
     if not (folder / RECORD).exists():
         raise FileNotFoundError(f"kayıtlı deney yok: {name}")
-    n = trial_count(name, root) + 1
+    n = sum(1 for r in _rows(root) if r["deney"] == name) + 1  # every run of it, re-measurement or not
     _write_once(folder / f"sonuc_{n:04d}.json", {"deney": name, "n": n, "sonuc": result,
-                                                 "zaman": _now().isoformat()}, root)
-    _append_counter(root, name, n)
+                                                 "zaman": (when or _now()).isoformat()}, root, when)
+    _append_counter(root, name, n, when)
     return n
 
 
@@ -196,10 +246,18 @@ def verify(root: Path = ROOT, expected_head: str | None = None) -> list[str]:
 
 
 def summary_line(root: Path = ROOT, now: datetime | None = None) -> str:
-    """The monthly report line (QB-ARS-1 §6). Validation status is added by the report, not here."""
+    """The monthly report line (QB-ARS-1 §6). Validation status is added by the report, not here. Runs of a
+    re-measurement are named apart (K-133 (5))."""
 
     now = now or _now()
     month = f"{now:%Y-%m}"
-    runs = sum(1 for r in _rows(root) if r["zaman"].startswith(month))
+    marks: dict[str, bool] = {}
+    runs = remeasured = 0
+    for r in _rows(root):
+        if r["zaman"].startswith(month):
+            marked = marks.setdefault(r["deney"], is_remeasurement(r["deney"], root))
+            remeasured += marked
+            runs += not marked
     experiments = sum(1 for p in root.glob(f"*/{RECORD}")) if root.exists() else 0
-    return f"Bu ay {runs} deneme, {experiments} deney kayıtlı."
+    return f"Bu ay {runs} deneme" + (f", {remeasured} yeniden ölçüm" if remeasured else "") + \
+        f", {experiments} deney kayıtlı."
