@@ -138,10 +138,15 @@ def _universe(universe: str, holdout_cut: bool = True):
     fewer than 300 candles before the holdout is left out even when holdout candles would make 300; a stock whose
     only unresolved jump lies in the holdout comes in. Scores, rules and thresholds do not change.
 
-    holdout_cut=False is the original universe (all stored candles judged, as before D1): the registered a3 and a4
-    results and the official /performans reference keep it, and the D1 universe is an extra row beside them
-    (S104 (a), merkez 03.12.2026; K-133 (4)). Run after 02.11.2026, that universe's choice of stocks reads holdout
-    candles (the B-009 finding itself); it is kept because the registrations were made with it."""
+    holdout_cut=False is the original universe (all stored candles judged, as before D1), the one a3 and a4 were
+    registered with. Run after 02.11.2026, its choice of stocks reads holdout candles (the B-009 finding itself).
+    Who uses which (second eye on b1ee9b5, items 7 and 8; second eye on c91bd5c, item 4):
+    - a4: the verdict comes from the D1-corrected universe (K-119 (1) Ç3: the corrected code counts); the original
+      universe is only an information row beside it, labelled as containing look-ahead, with no verdict (a4.py);
+    - a3 (H1): no official verdict until the owner decides, in the 18.12 package, whether the D1-corrected universe
+      counts for a3 too; both rows are shown, labelled, with the verdict pending (phase3.PENDING_VERDICT);
+    - the /performans reference (expectations.main) keeps the original universe as its official rows, the D1 rows
+      beside them (S104 (a), K-133 (4))."""
 
     before = HOLDOUT_START if holdout_cut else None
     if universe == "today":
