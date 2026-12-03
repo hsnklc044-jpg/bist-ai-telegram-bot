@@ -17,11 +17,11 @@ Success (all must hold):
   least 3 of the 4 calendar years 2023–2026;
 - gate 3: its maximum drawdown is not worse than XU100's.
 
-Side effect of D1 (audit B-009, 6c395fa; S93 (7)): H1's stocks come from research._universe("pit"),
-judged since D1 on candles before HOLDOUT_START only, so the a3 universe can differ from earlier runs
-(fewer than 300 candles before 02.11.2026: out; a jump only in the holdout: in). The criteria and
-thresholds above do not change (K-133 (4)); how an earlier a3 result is set beside the corrected one
-(K-119 (1)) is the owner's decision. H2 and H3 hold only XU100 and are not affected.
+D1 (audit B-009, 6c395fa) and S104 (a) (merkez, 03.12.2026; K-133 (4)): H1's official result is computed
+on the original universe, research._universe("pit", holdout_cut=False), the one a3 was registered with;
+the D1 universe (stocks judged on candles before HOLDOUT_START only: fewer than 300 such candles out, a
+jump only in the holdout in) gives an extra row beside it, named with D1_SUFFIX, with no verdict of its own
+(judge_h1). The criteria and thresholds above do not change. H2 and H3 hold only XU100 and are not affected.
 """
 
 from __future__ import annotations
@@ -49,6 +49,10 @@ POLICY_RATE = "data/cash/policy_rate.csv"
 WITHHOLDING = "data/cash/withholding.csv"
 STRICT_SPREAD = 0.03  # plan change 1: the verdict must also hold 3 points below the policy rate
 MIN_WINNING_YEARS = 3
+D1_SUFFIX = " [D1 evreni, ek satır]"  # S104 (a): the D1 universe's row beside the official one (K-133 (4))
+D1_NOTE = ("  Bu bir ek satırdır, resmî karar değil (K-133 (4); S104 (a)): hisseler yalnız holdout öncesi mumlarla "
+           "seçildi (D1, B-009).")
+D1_NO_VERDICT = "  Karar yok: resmî karar, özgün evrenle hesaplanan üstteki satırdır."
 
 
 @dataclass(frozen=True)
@@ -102,14 +106,43 @@ def evaluate(frames, bench, eligible, seed: int = 0) -> dict:
 
 
 def report(result: dict) -> str:
-    runs, xu, stats, gates = result["runs"], result["xu"], result["stats"], result["gates"]
-    mark = {True: "✓", False: "✗"}
+    """The official H1 block (original universe, K-133 (4)) with its verdict."""
+
+    gates = result["gates"]
     lines = [
         "Aşama 3 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md; H2/H3 nakdi: plan değişikliği 1).",
         f"Evren: geçmiş BIST 100 üyeliği | {POSITIONS} pozisyon | komisyon %0,10 + kayma %0,05 her yön",
         "",
         NAME,
+        *_h1_lines(result),
+        "",
+        "  KARAR: " + ("kabul – yalnız canlı ölçüme alınır (gerçek para yok)" if all(gates.values())
+                       else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır"),
     ]
+    return "\n".join(lines)
+
+
+def extra_report(result: dict) -> str:
+    """H1 on the D1 universe: the same figures and gates, labelled as an extra row, with no verdict (S104 (a))."""
+
+    return "\n".join(["", NAME + D1_SUFFIX, D1_NOTE, *_h1_lines(result), "", D1_NO_VERDICT])
+
+
+def judge_h1(bench) -> tuple[str, list[dict]]:
+    """H1 on the original universe, the one a3 was registered with (the official verdict, K-133 (4)), and on the D1
+    universe as an extra row beside it (S104 (a)): the report text and the history rows, official first."""
+
+    frames, _, eligible = _universe("pit", holdout_cut=False)
+    official = evaluate(frames, bench, eligible)
+    frames, _, eligible = _universe("pit")
+    corrected = evaluate(frames, bench, eligible)
+    return report(official) + "\n" + extra_report(corrected), records(official) + records(corrected, extra=True)
+
+
+def _h1_lines(result: dict) -> list[str]:
+    runs, xu, stats, gates = result["runs"], result["xu"], result["stats"], result["gates"]
+    mark = {True: "✓", False: "✗"}
+    lines = []
     for start in STARTS:
         m, x = runs[start].metrics, xu[start]
         lines.append(f"  {start}: yıllık {_pct(m['cagr'])} (XU100 {_pct(x['cagr'])}), MaxDD {_pct(m['max_drawdown'])} "
@@ -125,11 +158,8 @@ def report(result: dict) -> str:
         f"  {mark[gates['both_starts']]} kapı 1: iki başlangıçta da XU100'ün üstünde",
         f"  {mark[gates['without_best']]} kapı 2: en kârlı {TOP_EXCLUDED} hisse olmadan XU100'ün üstünde",
         f"  {mark[gates['drawdown']]} kapı 3: en büyük düşüş XU100'den kötü değil",
-        "",
-        "  KARAR: " + ("kabul – yalnız canlı ölçüme alınır (gerçek para yok)" if all(gates.values())
-                       else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır"),
     ]
-    return "\n".join(lines)
+    return lines
 
 
 def _judge_index(rule: IndexRule, bench, cash, seed: int) -> dict:
@@ -215,13 +245,15 @@ def index_records(result: dict) -> list[dict]:
     return rows
 
 
-def records(result: dict) -> list[dict]:
+def records(result: dict, extra: bool = False) -> list[dict]:
+    """The H1 history row; `extra`: the D1 universe's row, named with D1_SUFFIX (S104 (a))."""
+
     m, s = result["runs"][STARTS[0]].metrics, result["stats"]
     return [{
         "universe": "a3",
         "period_start": result["runs"][STARTS[0]].equity.index[0].date().isoformat(),
         "period_end": result["runs"][STARTS[0]].equity.index[-1].date().isoformat(),
-        "strategy": NAME, "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"), "sharpe": m.get("sharpe"),
+        "strategy": NAME + (D1_SUFFIX if extra else ""), "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"), "sharpe": m.get("sharpe"),
         "trades": m.get("trades", 0), "excess": s.mean if s else None, "excess_low": s.low if s else None,
         "excess_high": s.high if s else None, "level": result["level"], "verdict": s.verdict if s else "veri yetersiz",
         "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
@@ -239,11 +271,9 @@ def main(argv: list[str] | None = None) -> None:
 
     from core.backtest.cash import load_rate_series
 
-    frames, _, eligible = _universe("pit")
     bench = load_frames([BENCHMARK])[BENCHMARK]
-    result = evaluate(frames, bench, eligible)
-    rows = records(result)
-    print(report(result))
+    text, rows = judge_h1(bench)  # official on the original universe, D1 as an extra row (S104 (a))
+    print(text)
     cash = load_rate_series(POLICY_RATE, WITHHOLDING)
     strict = load_rate_series(POLICY_RATE, WITHHOLDING, spread=STRICT_SPREAD)
     for rule in (H2, H3):
@@ -261,4 +291,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["H2", "H3", "IndexRule", "evaluate", "evaluate_index", "index_records", "records", "report", "report_index"]
+__all__ = ["D1_SUFFIX", "H2", "H3", "IndexRule", "evaluate", "evaluate_index", "extra_report", "index_records", "judge_h1",
+           "records", "report", "report_index"]

@@ -17,11 +17,12 @@ TL turnover. Both rebalance monthly, Aşama 3 engine and costs. Success (all mus
 Budget rule (docs/RESEARCH_PROGRAM.md): the screening does not run before 27.04.2027; before
 that date `run` loads no prices and computes nothing.
 
-Side effect of D1 (audit B-009, 6c395fa; S93 (7)): H4 and H5 take their stocks from
-research._universe("pit"), judged since D1 on candles before HOLDOUT_START only (fewer than 300
-candles before 02.11.2026: out; a jump only in the holdout: in). The criteria above do not change
-(K-133 (4)); K-119 (1) Ç3 has the corrected code's result as the verdict with the old one reported
-beside it, and how that is done on 27.04.2027 is the owner's decision.
+D1 (audit B-009, 6c395fa) and S104 (a) (merkez, 03.12.2026; K-133 (4)): the official H4 and H5
+results are computed on the original universe, research._universe("pit", holdout_cut=False), the one
+a4 was registered with; the D1 universe (stocks judged on candles before HOLDOUT_START only: fewer than
+300 such candles out, a jump only in the holdout in) gives an extra row beside each, named with
+D1_SUFFIX, with no verdict of its own. The criteria above do not change. K-119 (1) Ç3 says the corrected
+code's result is the verdict for a4; whether that covers D1 is left to the owner before 27.04.2027.
 """
 
 from __future__ import annotations
@@ -45,6 +46,10 @@ STARTS = ("2023-08-01", "2024-01-02")
 HYPOTHESES = 2
 TOP_EXCLUDED = 5
 COST_MULTIPLIER = 2
+D1_SUFFIX = " [D1 evreni, ek satır]"  # S104 (a): the D1 universe's row beside the official one (K-133 (4))
+D1_NOTE = ("  Bu bir ek satırdır, resmî karar değil (K-133 (4); S104 (a)): hisseler yalnız holdout öncesi mumlarla "
+           "seçildi (D1, B-009).")
+D1_NO_VERDICT = "  Karar yok: resmî karar, özgün evrenle hesaplanan üstteki satırdır."
 
 
 @dataclass(frozen=True)
@@ -106,10 +111,26 @@ def evaluate(rule: Rule, frames, bench, eligible, seed: int = 0) -> dict:
 
 
 def report(result: dict) -> str:
-    rule, runs, xu, stats, gates = result["rule"], result["runs"], result["xu"], result["stats"], result["gates"]
+    """The official block (original universe, K-133 (4)) with its verdict."""
+
+    gates = result["gates"]
+    lines = ["", result["rule"].name, *_body(result)]
+    lines += ["", "  KARAR: " + ("kabul – holdout'a girer, yalnız canlı ölçüm ve sanal hesap (gerçek para yok)"
+                                 if all(gates.values()) else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")]
+    return "\n".join(lines)
+
+
+def extra_report(result: dict) -> str:
+    """The same rule on the D1 universe: the same figures and gates, labelled as an extra row, no verdict."""
+
+    return "\n".join(["", result["rule"].name + D1_SUFFIX, D1_NOTE, *_body(result), "", D1_NO_VERDICT])
+
+
+def _body(result: dict) -> list[str]:
+    runs, xu, stats, gates = result["runs"], result["xu"], result["stats"], result["gates"]
     mark = {True: "✓", False: "✗"}
     level = f"%{result['level'] * 100:.1f} GA"
-    lines = ["", rule.name]
+    lines = []
     for start in STARTS:
         m, x = runs[start].metrics, xu[start]
         lines.append(f"  {start}: yıllık {_pct(m['cagr'])} (XU100 {_pct(x['cagr'])}), MaxDD {_pct(m['max_drawdown'])} "
@@ -133,18 +154,18 @@ def report(result: dict) -> str:
     ]
     if "double_cost" in gates:
         lines.append(f"  {mark[gates['double_cost']]} kapı 4: iki kat maliyetle de birincil ölçüt tutuyor")
-    lines += ["", "  KARAR: " + ("kabul – holdout'a girer, yalnız canlı ölçüm ve sanal hesap (gerçek para yok)"
-                                 if all(gates.values()) else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")]
-    return "\n".join(lines)
+    return lines
 
 
-def records(result: dict) -> list[dict]:
+def records(result: dict, extra: bool = False) -> list[dict]:
+    """The rule's history row; `extra`: the D1 universe's row, named with D1_SUFFIX (S104 (a))."""
+
     m, s = result["runs"][STARTS[0]].metrics, result["stats"]
     return [{
         "universe": "a4",
         "period_start": result["runs"][STARTS[0]].equity.index[0].date().isoformat(),
         "period_end": result["runs"][STARTS[0]].equity.index[-1].date().isoformat(),
-        "strategy": result["rule"].name, "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"),
+        "strategy": result["rule"].name + (D1_SUFFIX if extra else ""), "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"),
         "sharpe": m.get("sharpe"), "trades": m.get("trades", 0), "excess": s.mean if s else None,
         "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
         "verdict": s.verdict if s else "veri yetersiz",
@@ -158,16 +179,18 @@ def run(today: date, rows: list | None = None) -> str:
     if today < OPEN_DATE:
         return (f"a4 taraması {OPEN_DATE:%d.%m.%Y}'den önce çalıştırılmadı (deneme bütçesi: 6 ayda bir döngü, "
                 "docs/RESEARCH_PROGRAM.md). Ön kayıt: docs/RESEARCH_LOG.md \"a4 ön kaydı\".")
-    frames, _, eligible = _universe("pit")
+    frames, _, eligible = _universe("pit", holdout_cut=False)  # the registered universe: official (K-133 (4))
+    d1_frames, _, d1_eligible = _universe("pit")  # D1: the extra row beside it (S104 (a))
     bench = load_frames([BENCHMARK])[BENCHMARK]
     prices_sha = store_digest()  # VD #10, K-133 (2): the raw price store before the holdout, for history.csv
     lines = ["a4 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md \"a4 ön kaydı\").",
              "Evren: geçmiş BIST 100 üyeliği | komisyon %0,10 + kayma %0,05 her yön | Bonferroni 2 hipotez"]
     for rule in (H4, H5):
         result = evaluate(rule, frames, bench, eligible)
-        lines.append(report(result))
+        extra = evaluate(rule, d1_frames, bench, d1_eligible)
+        lines += [report(result), extra_report(extra)]
         if rows is not None:
-            rows += [{**row, "data_digest": prices_sha} for row in records(result)]
+            rows += [{**row, "data_digest": prices_sha} for row in records(result) + records(extra, extra=True)]
     return "\n".join(lines)
 
 
@@ -192,4 +215,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["H4", "H5", "OPEN_DATE", "Rule", "evaluate", "records", "report", "run"]
+__all__ = ["D1_SUFFIX", "H4", "H5", "OPEN_DATE", "Rule", "evaluate", "extra_report", "records", "report", "run"]

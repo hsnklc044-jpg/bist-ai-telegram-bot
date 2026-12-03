@@ -15,15 +15,16 @@ The figures are a reference, not a test: holding periods overlap and the
 period is the one all research was done on. A live result close to the
 reference says nothing is broken; it does not prove the view works.
 
-Side effect of D1 (audit B-009, 6c395fa; S93 (7)): main() takes its
-stocks from research._universe("pit"), which since D1 judges them on
-candles before HOLDOUT_START only. Once that is live, the stock set
-behind data/view_expectations.csv (rewritten every Saturday by
-research.yml, read by /performans) changes: a stock with fewer than 300
-candles before 02.11.2026 drops out even if holdout candles would make
-300, and one whose only unresolved jump is in the holdout comes in. The
-scoring, the horizons and the period do not change; the next file after
-installation differs from the one before for that reason alone.
+D1 (audit B-009, 6c395fa) and S104 (a) (merkez, 03.12.2026; K-133 (4)):
+main() writes the official rows (universe "pit") on the original
+universe, research._universe("pit", holdout_cut=False), as the reference
+was made, and the D1 rows (universe "pit-d1": stocks judged on candles
+before HOLDOUT_START only) beside them in the same file
+(data/view_expectations.csv, rewritten every Saturday by research.yml).
+load() reads the official rows unless asked for the D1 ones, so the
+drift check of /performans and the S4 decision (K-30, K-93 (2)) keep the
+official reference; /performans shows both, labelled. The scoring, the
+horizons and the period do not change.
 """
 
 from __future__ import annotations
@@ -47,6 +48,8 @@ HORIZONS = (5, 20, 60)
 EXPECTATIONS_FILE = DATA_DIR / "view_expectations.csv"
 FIELDS = ("view", "horizon", "mean", "hit_rate", "days", "records", "period_start", "period_end",
           "universe", "generated")
+OFFICIAL = "pit"  # the original universe: the official reference (K-133 (4))
+CORRECTED = "pit-d1"  # the D1 universe (B-009): an extra row beside it (S104 (a))
 
 
 def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS) -> pd.DataFrame:
@@ -96,24 +99,27 @@ def expectations(frames, bench, eligible=None, start: str = DEFAULT_START, end=N
     return pd.DataFrame(table)
 
 
-def write(table: pd.DataFrame, path: Path, universe: str) -> None:
+def write(table: pd.DataFrame, path: Path, universe: str | None = None) -> None:
+    """One line per row; `universe` names every row, or (None) each row keeps its own `universe` column."""
+
     stamp = now_istanbul().date().isoformat()
     with open(path, "w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
         for row in table.to_dict("records"):
             writer.writerow({**row, "mean": f"{row['mean']:.6f}", "hit_rate": f"{row['hit_rate']:.4f}",
-                             "universe": universe, "generated": stamp})
+                             "universe": universe or row["universe"], "generated": stamp})
 
 
-def load(path: Path | str | None = None) -> dict[tuple[str, int], dict]:
-    """(view, horizon) -> row; empty when the file is missing or unreadable."""
+def load(path: Path | str | None = None, universe: str = OFFICIAL) -> dict[tuple[str, int], dict]:
+    """(view, horizon) -> row of one universe (default the official one); empty when the file is missing or
+    unreadable, or has no row of that universe."""
 
     path = Path(path or EXPECTATIONS_FILE)
     try:
         with open(path, encoding="utf-8", newline="") as fh:
             return {(r["view"], int(r["horizon"])): {**r, "mean": float(r["mean"]), "hit_rate": float(r["hit_rate"])}
-                    for r in csv.DictReader(fh)}
+                    for r in csv.DictReader(fh) if (r.get("universe") or OFFICIAL) == universe}
     except (OSError, ValueError, KeyError):
         return {}
 
@@ -124,18 +130,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    frames, _, eligible = _universe("pit")
     bench = load_frames([BENCHMARK])[BENCHMARK]
-    table = expectations(frames, bench, eligible, start=args.start)
     order = {v: i for i, v in enumerate(SIGNAL_VIEW_LABELS.values())}
-    table = table.sort_values(["horizon", "view"], key=lambda c: c.map(order) if c.name == "view" else c)
-    print(f"Teknik görünümlerin geçmişi (geçmiş BIST 100 üyeliği, {len(frames)} hisse, {args.start} – son)")
-    print("Sonraki seansın açılışında alıp h seans tutmak, XU100'e göre fark; gün ortalamalarının ortalaması")
-    for row in table.itertuples():
-        print(f"  {row.horizon:>2} seans  {row.view:<14} {row.mean * 100:+6.2f}%  isabet %{row.hit_rate * 100:.0f}  "
-              f"{row.days} gün, {row.records} kayıt")
+    tables = []
+    for universe, cut, label in ((OFFICIAL, False, "özgün evren, resmî referans"),
+                                 (CORRECTED, True, "D1 evreni: holdout öncesi mumlarla, ek satır (K-133 (4))")):
+        frames, _, eligible = _universe("pit", holdout_cut=cut)
+        table = expectations(frames, bench, eligible, start=args.start)
+        table = table.sort_values(["horizon", "view"], key=lambda c: c.map(order) if c.name == "view" else c)
+        tables.append(table.assign(universe=universe))
+        print(f"Teknik görünümlerin geçmişi ({label}; geçmiş BIST 100 üyeliği, {len(frames)} hisse, "
+              f"{args.start} – son)")
+        print("Sonraki seansın açılışında alıp h seans tutmak, XU100'e göre fark; gün ortalamalarının ortalaması")
+        for row in table.itertuples():
+            print(f"  {row.horizon:>2} seans  {row.view:<14} {row.mean * 100:+6.2f}%  isabet %{row.hit_rate * 100:.0f}  "
+                  f"{row.days} gün, {row.records} kayıt")
     if args.out:
-        write(table, args.out, "pit")
+        write(pd.concat(tables, ignore_index=True), args.out)
         print(f"Yazıldı: {args.out}")
 
 
@@ -143,4 +154,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["EXPECTATIONS_FILE", "expectations", "load", "view_excess", "write"]
+__all__ = ["CORRECTED", "EXPECTATIONS_FILE", "OFFICIAL", "expectations", "load", "view_excess", "write"]

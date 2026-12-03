@@ -454,10 +454,12 @@ def forward_report(
     bars=adjusted_bars,
     expectations_path: Path | str | None = None,
 ) -> str:
+    from core.backtest.expectations import CORRECTED
     from core.backtest.expectations import load as load_expectations
 
     scored = score_log(signal_path, bars=bars)
-    reference = load_expectations(expectations_path)
+    reference = load_expectations(expectations_path)  # official: the drift check uses it (K-30, K-93 (2))
+    d1_reference = load_expectations(expectations_path, universe=CORRECTED)  # S104 (a): shown beside it
     lines = ["📏 Canlı performans (kayıttan sonra olanlar)", ""]
 
     systematic = scored[scored["source"] == SYSTEMATIC]
@@ -476,6 +478,9 @@ def forward_report(
                 f"\"geçmiş\": aynı yöntemle {any_ref['period_start'][:7]} – {any_ref['period_end'][:7]} "
                 "(araştırma dönemi; referans, kanıt değil)"
             )
+            if d1_reference:
+                lines.append("\"geçmiş\": özgün evren (resmî referans); \"D1 evreni\": holdout öncesi mumlarla seçilen "
+                             "hisseler (ek satır, K-133 (4))")
         for h in sorted(systematic["horizon"].unique()):
             lines.append(f"{h} seans:")
             part = systematic[systematic["horizon"] == h]
@@ -484,6 +489,7 @@ def forward_report(
                 if stats is None:
                     continue
                 ref = reference.get((view, int(h)))
+                d1 = d1_reference.get((view, int(h)))
                 drifted = _drift(stats, ref)
                 lines.append(
                     f"  {view:<14} {pct(stats.mean)} [{pct(stats.low)}, {pct(stats.high)}] "
@@ -491,6 +497,8 @@ def forward_report(
                     f"isabet %{stats.hit_rate * 100:.0f} "
                     f"→ {_verdict(stats)}"
                     + (f" | geçmiş {pct(ref['mean'])}, isabet %{ref['hit_rate'] * 100:.0f}" if ref else "")
+                    + (f"{' ·' if ref else ' |'} D1 evreni {pct(d1['mean'])}, isabet %{d1['hit_rate'] * 100:.0f}"
+                       if d1 else "")
                     + drifted
                 )
                 if "sapma" in drifted:
