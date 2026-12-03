@@ -273,7 +273,8 @@ class OtherCallersTest(unittest.TestCase):
                 mock.patch.object(phase3, "load_frames", return_value={BENCHMARK: bench}), \
                 mock.patch.object(phase3, "evaluate", return_value={}), \
                 mock.patch.object(phase3, "report", return_value=""), \
-                mock.patch.object(phase3, "records", side_effect=lambda result: [_record("A3-H1")]), \
+                mock.patch.object(phase3, "extra_report", return_value=""), \
+                mock.patch.object(phase3, "records", side_effect=lambda result, extra=False: [_record("A3-H1")]), \
                 mock.patch("core.backtest.cash.load_rate_series", return_value=None), \
                 mock.patch.object(phase3, "evaluate_index", return_value={}), \
                 mock.patch.object(phase3, "report_index", return_value=""), \
@@ -282,7 +283,8 @@ class OtherCallersTest(unittest.TestCase):
             path = Path(tmp) / "history.csv"
             phase3.main(["--records", str(path), "--run-date", RUN])
             rows = _rows(path)
-        self.assertEqual([r.get("data_digest") for r in rows], [DIGEST] * 3)
+        # H1 official and its D1 extra row (S104 (a)), H2, H3
+        self.assertEqual([r.get("data_digest") for r in rows], [DIGEST] * 4)
 
     def test_a4(self):
         frames, bench, eligible = _market()
@@ -293,12 +295,13 @@ class OtherCallersTest(unittest.TestCase):
                 mock.patch.object(a4, "load_frames", return_value={BENCHMARK: bench}), \
                 mock.patch.object(a4, "evaluate", return_value={}), \
                 mock.patch.object(a4, "report", return_value=""), \
-                mock.patch.object(a4, "records", side_effect=lambda result: [_record("A4")]), \
+                mock.patch.object(a4, "extra_report", return_value=""), \
+                mock.patch.object(a4, "records", side_effect=lambda result, extra=False: [_record("A4")]), \
                 contextlib.redirect_stdout(io.StringIO()):
             path = Path(tmp) / "history.csv"
             a4.main(["--records", str(path), "--run-date", "2027-04-27 07:17"])
             rows = _rows(path)
-        self.assertEqual([r.get("data_digest") for r in rows], [DIGEST] * 2)
+        self.assertEqual([r.get("data_digest") for r in rows], [DIGEST] * 4)  # H4, H5, each with its D1 extra row
 
 
 if __name__ == "__main__":
