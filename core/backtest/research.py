@@ -406,7 +406,8 @@ def research_report(
 
 def _basis_lines(rows, xu: pd.Series, window) -> list[str]:
     """Talimat C: each total also against inflation, the dollar and cash. Extra information only:
-    the primary criterion (excess over XU100, RESEARCH_PROGRAM) does not change."""
+    the primary criterion (excess over XU100, RESEARCH_PROGRAM) does not change. `xu` is the price index XU100.IS
+    and its row says so (S93 second eye, 03.12.2026, finding 4)."""
 
     from core.market import macro
 
@@ -416,7 +417,8 @@ def _basis_lines(rows, xu: pd.Series, window) -> list[str]:
     except Exception as exc:  # noqa: BLE001 - the report itself still goes out
         return ["", f"Dört baz hesaplanamadı: {exc}"]
     lines = ["", f"Dört baz, toplam getiri {start:%d.%m.%Y} → {end:%d.%m.%Y} (ek bilgi; birincil ölçüt değişmez):"]
-    for name, equity, m in [*rows, ("XU100", xu, {"total_return": float(xu.iloc[-1] / xu.iloc[0] - 1)})]:
+    price_row = ("XU100 fiyat endeksi", xu, {"total_return": float(xu.iloc[-1] / xu.iloc[0] - 1)})
+    for name, equity, m in [*rows, price_row]:
         total = m.get("total_return")
         if total is None:
             continue

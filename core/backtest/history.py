@@ -55,6 +55,9 @@ UNMEASURED = "ölçülemedi"
 RETURN_INDEX = "XU100 getiri endeksi"  # research since D2 (B-007, K-134): official files, measured on this PC
 PRICE_INDEX = "XU100 fiyat endeksi"  # XU100.IS: phase3 and a4 (K-133 (4)), and every row before the column
 UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı"}
+# S104 (b): a renamed row's old name -> its name now. Rows are never rewritten, so compare() reads an old name as
+# the new one: S93 (4) named the research table's price-index hold row (XU100.IS, the same series as before).
+ALIASES = {"XU100 al-tut": "XU100 al-tut (fiyat endeksi)"}
 
 
 def _cell(value) -> str:
@@ -143,7 +146,8 @@ def _benchmark(value) -> str:
 
 def compare(path: Path | str) -> str:
     """This run against the previous one. A verdict against another benchmark is not a changed decision (S93 (5));
-    "anlamlı yüksek k/n" counts the runs against the row's own benchmark that were measured (not "ölçülemedi")."""
+    "anlamlı yüksek k/n" counts the runs against the row's own benchmark that were measured (not "ölçülemedi").
+    Rows are matched by name with ALIASES applied (S104 (b)); each row is shown under the name it was written with."""
 
     path = Path(path)
     if not path.exists():
@@ -151,6 +155,7 @@ def compare(path: Path | str) -> str:
 
     df = pd.read_csv(path)
     df["benchmark"] = df["benchmark"].map(_benchmark) if "benchmark" in df.columns else PRICE_INDEX
+    df["_name"] = df["strategy"].map(lambda name: ALIASES.get(name, name))  # the key rows are matched by
     runs = sorted(df["run_date"].unique())
     last = df[df["run_date"] == runs[-1]]
     previous = df[df["run_date"] == runs[-2]] if len(runs) > 1 else df.iloc[0:0]
@@ -164,7 +169,7 @@ def compare(path: Path | str) -> str:
         lines += ["", f"[{UNIVERSE_NAMES.get(universe, universe)}] dönem {part['period_start'].iloc[0]} – "
                       f"{part['period_end'].iloc[0]} · ölçüt {', '.join(dict.fromkeys(part['benchmark']))}"]
         for _, row in part.iterrows():
-            before = previous[(previous["universe"] == universe) & (previous["strategy"] == row["strategy"])]
+            before = previous[(previous["universe"] == universe) & (previous["_name"] == row["_name"])]
             change = ""
             if not before.empty:
                 b = before.iloc[0]
@@ -174,7 +179,7 @@ def compare(path: Path | str) -> str:
                 elif isinstance(b["verdict"], str) and isinstance(row["verdict"], str) and b["verdict"] != row["verdict"]:
                     change += f" ⚠️ karar değişti: {b['verdict']} → {row['verdict']}"
             verdict = row["verdict"] if isinstance(row["verdict"], str) else ""
-            history = tested[(tested["universe"] == universe) & (tested["strategy"] == row["strategy"])
+            history = tested[(tested["universe"] == universe) & (tested["_name"] == row["_name"])
                              & (tested["benchmark"] == row["benchmark"])]
             count = (f"; anlamlı yüksek {int((history['verdict'] == SIGNIFICANT).sum())}/{len(history)} çalışmada"
                      if verdict and len(history) else "")  # no count when no run against this benchmark was measured
