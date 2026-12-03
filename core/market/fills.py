@@ -12,6 +12,8 @@ scenarios skip it), and while there is none (the data ends locked) the position 
     buy_blocked(df)                  per signal day: the buy at the next open does not fill
     sell_exit(df, bench, horizon)    per signal day: the exit price, the benchmark's price at the same moment, and whether the
                                      planned exit day was locked
+    lock_counts(df, bench, horizon)  how many signals the rule touches: the one definition of K-138's "the number of locked exits
+                                     is the same in the three places"
 
 The book, the ML labels and the scenarios apply the rule in their own code (tests/test_limits.py). The three places that score a
 fixed horizon (core.reports.forward.forward_excess, core.backtest.expectations.view_excess, core.screen.card.history) use this
@@ -20,6 +22,8 @@ measure keeps its pre-registered scoring (K-133 (4)); on, the corrected figure c
 """
 
 from __future__ import annotations
+
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -77,4 +81,42 @@ def sell_exit(df: pd.DataFrame, bench: pd.DataFrame, horizon: int) -> pd.DataFra
     )
 
 
-__all__ = ["buy_blocked", "next_unlocked", "sell_exit"]
+class LockCounts(NamedTuple):
+    """What the rule does to one stock at one horizon. A signal day is counted when the registered scoring could score it (the
+    entry session and the planned exit session are in the data); the counts after `signals` are nested, none is counted twice."""
+
+    signals: int  # signal days (inside `mask`) the registered scoring can score
+    blocked_buys: int  # of them: the buy at the next open does not fill (upper limit), the event drops
+    stuck_exits: int  # of the others: the planned exit session is locked at the lower limit
+    unresolved: int  # of those: no free session with an open price follows yet, so there is no result until the data goes on
+
+    @property
+    def scored(self) -> int:
+        """Signal days the rule can score: every signal but the blocked buys and the unresolved exits."""
+
+        return self.signals - self.blocked_buys - self.unresolved
+
+    @property
+    def moved(self) -> int:
+        """Of the scored days, those whose exit the rule moved to a later open (the registered scoring read the locked close)."""
+
+        return self.stuck_exits - self.unresolved
+
+
+def lock_counts(df: pd.DataFrame, bench: pd.DataFrame, horizon: int, mask=None) -> LockCounts:
+    """Count what the rule touches among the signal days: all of them, or those where `mask` is True (a boolean array or Series
+    with one entry per row of `df`). The scorers that take `respect_limit_locks` must agree with these numbers on the same days
+    (tests/test_b031_kilitli_gun.py): what they drop is the blocked buys plus the unresolved exits, what they change is `moved`."""
+
+    n = len(df)
+    can = np.arange(n) + horizon < n
+    if mask is not None:
+        can &= np.asarray(mask, dtype=bool)
+    blocked = can & buy_blocked(df).to_numpy()
+    sold = sell_exit(df, bench, horizon)
+    stuck = can & ~blocked & sold["stuck"].to_numpy()
+    unresolved = stuck & sold["exit"].isna().to_numpy()
+    return LockCounts(int(can.sum()), int(blocked.sum()), int(stuck.sum()), int(unresolved.sum()))
+
+
+__all__ = ["LockCounts", "buy_blocked", "lock_counts", "next_unlocked", "sell_exit"]

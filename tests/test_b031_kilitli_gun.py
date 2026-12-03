@@ -36,7 +36,7 @@ import pytest
 from core.backtest import expectations
 from core.backtest.expectations import view_excess
 from core.market import fills
-from core.market.fills import buy_blocked, next_unlocked, sell_exit
+from core.market.fills import LockCounts, buy_blocked, lock_counts, next_unlocked, sell_exit
 from core.reports.forward import forward_excess
 from core.screen import card
 from core.screen.language import parse
@@ -444,6 +444,85 @@ def test_the_three_scorers_follow_core_market_fills_not_a_copy_of_the_rule(monke
     got = vectorized([normal(100, 100), normal(100, 100), normal(100, 100)])
     assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(150 / 100 - 1)
     assert card_stats(lambda frame: None).mean == pytest.approx(150 / 100 - 1 - card.ROUND_TRIP_COST)
+
+
+# ---- what the rule touches is counted the same in the three places (K-138) -----------------------------------------------
+#
+# K-138's criterion reads "the number of locked exits is the same in the three places". Each place has its own output (a number per
+# record, a table of rows, the card's statistics), so the one definition of the count is `fills.lock_counts`, and each place is held to
+# it on the same signal days: what it drops is the blocked buys plus the unresolved exits, what it changes is the moved exits.
+
+def test_lock_counts_on_a_small_case_by_hand():
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85),
+                  locked(94.35), normal(95, 95), normal(95, 95), locked(84.55), locked(75.25)])
+    # sessions 0..9, horizon 2: the signal days 0..7 have a planned session inside the data (8 signals).
+    # day 4: the buy at session 5 is locked at the upper limit (blocked). Days 0, 6, 7: the planned session (2, 8, 9) is locked at the
+    # lower limit (stuck). Day 0 gets out at session 3's open; session 9 is locked too and nothing follows it, so days 6 and 7 are
+    # unresolved.
+    got = lock_counts(df, flat_bench(len(df)), 2)
+
+    assert got == LockCounts(signals=8, blocked_buys=1, stuck_exits=3, unresolved=2)
+    assert got.scored == 5 and got.moved == 1
+
+
+def test_a_day_that_is_both_a_blocked_buy_and_a_stuck_exit_is_counted_once():
+    df = candles([normal(100, 100), locked(110.0), locked(97.9), normal(95, 95), normal(95, 95)])  # buy blocked at 1; day 0 exit: session 2
+    got = lock_counts(df, flat_bench(len(df)), 2)
+
+    assert got == LockCounts(signals=3, blocked_buys=1, stuck_exits=0, unresolved=0)
+
+
+def test_lock_counts_follow_the_mask_and_the_horizon():
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), normal(85, 85), normal(85, 85), normal(85, 85)])
+    bench = flat_bench(len(df))
+    first_day = np.array([True, False, False, False, False, False])
+
+    assert lock_counts(df, bench, 2, first_day) == LockCounts(signals=1, blocked_buys=0, stuck_exits=1, unresolved=0)
+    assert lock_counts(df, bench, 2, pd.Series(False, index=df.index)) == LockCounts(0, 0, 0, 0)
+    assert lock_counts(df, bench, 2) == lock_counts(df, bench, 2, np.ones(len(df), dtype=bool))
+    assert lock_counts(df, bench, 5) == LockCounts(signals=1, blocked_buys=0, stuck_exits=0, unresolved=0)  # only day 0 reaches 5
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("horizon", [1, 5, 20])
+def test_forward_and_view_drop_and_move_exactly_what_lock_counts_says(seed, horizon):
+    df, bench = market_with_locks(seed)
+    scores = score_frame(df)
+    scored_days = scores["score"].notna()
+    counts = lock_counts(df, bench, horizon, mask=scored_days)
+
+    dropped = moved = 0
+    for day in scores.index[scored_days]:
+        old = forward_excess(df, bench, day.date(), horizon)
+        new = forward_excess(df, bench, day.date(), horizon, respect_limit_locks=True)
+        if old is None:
+            assert new is None
+            continue
+        dropped += int(new is None)
+        moved += int(new is not None and abs(new - old) > 1e-12)
+
+    table_old = view_excess(df, bench, horizons=(horizon,)).set_index("day")["excess"]
+    table_new = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=True).set_index("day")["excess"]
+    shared = table_old.index.intersection(table_new.index)
+
+    assert counts.signals > 100 and counts.blocked_buys + counts.stuck_exits >= 2  # the locks are in play
+    assert dropped == len(table_old) - len(table_new) == counts.blocked_buys + counts.unresolved
+    assert moved == int(((table_old.loc[shared] - table_new.loc[shared]).abs() > 1e-12).sum()) == counts.moved
+    assert len(table_new) == counts.scored
+
+
+@pytest.mark.parametrize("horizon", [5, 20])
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_the_card_drops_the_unresolved_exits_and_always_the_blocked_buys(seed, horizon):
+    df, bench = market_with_locks(seed)
+    counts = lock_counts(df, bench, horizon)
+    query = parse("kapanis>0 ele=hayir")  # every day, none of the default eliminations (liquidity, corporate, move, data)
+    old = card.history(query, {"A.IS": df}, bench, horizons=(horizon,))[horizon]
+    new = card.history(query, {"A.IS": df}, bench, horizons=(horizon,), respect_limit_locks=True)[horizon]
+
+    assert old.n == counts.signals - counts.blocked_buys  # the entry rule (M5-3) is not behind the switch
+    assert new.n == old.n - counts.unresolved == counts.scored
+    assert counts.blocked_buys == 3 and counts.unresolved >= 1 and counts.moved >= 1  # the locks are in play
 
 
 # ---- card.history: the /tara card's exit -------------------------------------------------------------------------------
