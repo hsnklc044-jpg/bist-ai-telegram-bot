@@ -105,6 +105,20 @@ def store_digest() -> str:
     return provenance.describe(provenance.daily_frames(), HOLDOUT_START).sha256
 
 
+def data_options(price_fixes: str | None = None, exclude_suspects: str | None = None) -> str:
+    """The data options a run used, for its report line and history.csv's data_options column (S93 second eye,
+    03.12.2026): each option file by name and the first 12 characters of its SHA-256, "" without options."""
+
+    import hashlib
+    from pathlib import Path
+
+    parts = []
+    for label, path in (("fiyat_duzeltme", price_fixes), ("supheli_haric", exclude_suspects)):
+        if path:
+            parts.append(f"{label}={Path(path).name}@{hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]}")
+    return "; ".join(parts)
+
+
 def _index_digest(series: pd.Series) -> str:
     """SHA-256 of the official XU100 getiri endeksi a run read (before HOLDOUT_START): its own report line."""
 
@@ -186,9 +200,12 @@ def research_report(
     seed: int = 0,
     records: list[dict] | None = None,
     suspects: set[str] | None = None,
+    options: str = "",
 ) -> str:
     """The report text; with `records`, one dict per table row is appended (for history.csv).
     With `suspects`, those stocks (second source differs) are left out and named in the report.
+    `options` (data_options(): the option files the caller applied) is named on the data line and in every record,
+    next to the official return index's digest (S93 second eye, 03.12.2026).
     The corrected DSR line uses N = registered_trials() + len(GRID) (audit B-034, K-137): the registered number is
     counted from the experiment registry, never given by hand."""
 
@@ -295,9 +312,10 @@ def research_report(
             lines.append("  (işlemden kalkmış eski üyelerin verisi yoksa sonuçlar hâlâ biraz iyimserdir)")
 
     prices_sha = store_digest()  # VD #10, K-133 (2): the raw store before the holdout (S93 (3))
+    index_sha = _index_digest(total_index) if len(total_index) else ""  # history.csv's index_digest too
     lines.append(f"Veri özeti (K-133 (2): ham fiyat deposu, {HOLDOUT_START:%d.%m.%Y} öncesi): sha256 {prices_sha}"
-                 + (f" · resmî XU100 getiri endeksi ({len(total_index)} seans): sha256 {_index_digest(total_index)}"
-                    if len(total_index) else ""))
+                 + (f" · resmî XU100 getiri endeksi ({len(total_index)} seans): sha256 {index_sha}" if index_sha else "")
+                 + (f" · seçenekler: {options}" if options else ""))
     old_lines: list[str] = []
     uncovered = 0
     lines += [
@@ -339,6 +357,8 @@ def research_report(
                 "level": level if stats else None,
                 "verdict": stats.verdict if stats else "" if measured else UNMEASURED,
                 "data_digest": prices_sha,  # VD #10: the prices this table was measured on
+                "index_digest": index_sha,  # S93 second eye: the official return index read ("" when none)
+                "data_options": options,  # and the --price-fixes / --exclude-suspects files used
                 "benchmark": RETURN_INDEX,  # S93 (5): the ölçüt of excess and verdict (measured or not)
                 # the old measure, price index (not in history.csv, whose columns are fixed)
                 "excess_price": old.mean if old else None,
@@ -503,6 +523,7 @@ def main(argv: list[str] | None = None) -> None:
             universe=args.universe,
             records=records,
             suspects=load_suspects(args.exclude_suspects) if args.exclude_suspects else None,
+            options=data_options(args.price_fixes, args.exclude_suspects),
         )
     )
     if args.records:

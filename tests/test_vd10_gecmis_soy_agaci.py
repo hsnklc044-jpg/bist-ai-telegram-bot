@@ -37,7 +37,8 @@ from core.market.universe import BENCHMARK
 OLD_FIELDS = ("run_date", "universe", "period_start", "period_end", "strategy", "cagr", "max_drawdown",
               "sharpe", "trades", "excess", "excess_low", "excess_high", "level", "verdict")
 VD10_FIELDS = (*OLD_FIELDS, "code_version", "data_digest")  # the two go at the end; the old order stays
-NEW_FIELDS = (*VD10_FIELDS, "benchmark")  # S93 (5): the index the excess was measured against, at the end too
+NEW_FIELDS = (*VD10_FIELDS, "benchmark",  # S93 (5): the index the excess was measured against, at the end too
+              "index_digest", "data_options")  # S93 second eye (03.12.2026): after it, at the end
 # an old file exactly as the 14-column writer left it: "\n", 6 decimals, empty cells, a quoted comma, Turkish letters
 OLD_FILE = (
     ",".join(OLD_FIELDS) + "\n"

@@ -28,7 +28,7 @@ from core.backtest import a4, history, phase3, research
 OLD = ("run_date", "universe", "period_start", "period_end", "strategy", "cagr", "max_drawdown", "sharpe", "trades",
        "excess", "excess_low", "excess_high", "level", "verdict")
 VD10 = (*OLD, "code_version", "data_digest")
-NEW = (*VD10, "benchmark")
+NEW = (*VD10, "benchmark", "index_digest", "data_options")  # the last two: S93 second eye, 03.12.2026
 VD10_FILE = (
     ",".join(VD10) + "\n"
     "2026-12-02 15:00,pit,2023-08-01,2026-10-23,Trend kuralı,0.300000,-0.300000,0.500000,10,0.010000,-0.100000,"
@@ -58,7 +58,7 @@ class _TempFile(unittest.TestCase):
 
 
 class BenchmarkColumnTest(_TempFile):
-    def test_the_column_is_last_and_names_the_values(self):
+    def test_the_column_follows_the_vd10_columns_and_names_the_values(self):
         self.assertEqual(history.FIELDS, NEW)
         self.assertEqual((history.RETURN_INDEX, history.PRICE_INDEX), (RETURN, PRICE))
 
