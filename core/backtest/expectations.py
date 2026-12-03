@@ -141,7 +141,8 @@ def main(argv: list[str] | None = None) -> None:
         tables.append(table.assign(universe=universe))
         print(f"Teknik görünümlerin geçmişi ({label}; geçmiş BIST 100 üyeliği, {len(frames)} hisse, "
               f"{args.start} – son)")
-        print("Sonraki seansın açılışında alıp h seans tutmak, XU100'e göre fark; gün ortalamalarının ortalaması")
+        print("Sonraki seansın açılışında alıp h seans tutmak, XU100 fiyat endeksine göre fark; gün "
+              "ortalamalarının ortalaması")
         for row in table.itertuples():
             print(f"  {row.horizon:>2} seans  {row.view:<14} {row.mean * 100:+6.2f}%  isabet %{row.hit_rate * 100:.0f}  "
                   f"{row.days} gün, {row.records} kayıt")
