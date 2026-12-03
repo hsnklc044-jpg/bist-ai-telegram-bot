@@ -1,8 +1,9 @@
 """VD #10 (docs/VERI_DENETIMI_1911.md #10, D-4 veri soy ağacı; 18.12 G0 kapısı): every row of the research history
 (history.csv) says which code and which data it was measured with.
 
-- `code_version`: core.__version__, plus the first 12 characters of GITHUB_SHA when GitHub Actions runs it
-  ("0.99.178+abc123def456");
+- `code_version`: core.__version__ plus the commit `core` was imported from, as provenance.code_version() reads it
+  (12 characters) and "-kirli" when that checkout has uncommitted changes: "0.99.178+abc123def456", on this PC as on
+  GitHub Actions (S93 (2): the version alone named no commit locally). GITHUB_SHA only stands in without git;
 - `data_digest`: provenance.digest of the prices the run measured, given by the caller (research always gives it).
 
 The two columns go at the end of FIELDS. An existing file with the old 14-column header gets only its header line
@@ -48,6 +49,13 @@ DIGEST = "d" * 64
 RUN = "2026-12-02 15:00"
 
 
+def _code(commit: str = SHA, clean: bool | None = True):
+    """provenance.code_version() as a checkout at `commit` would answer (the real one reads this worktree's git)."""
+
+    return mock.patch("core.analytics.provenance.code_version",
+                      return_value=provenance.Code(core.__version__, commit, clean, "core", ""))
+
+
 def _record(strategy: str = "Trend kuralı", cagr: float = 0.35, verdict: str = history.SIGNIFICANT) -> dict:
     return {"universe": "pit", "period_start": "2023-08-01", "period_end": "2026-11-27", "strategy": strategy,
             "cagr": cagr, "max_drawdown": -0.3, "sharpe": 0.6, "trades": 12, "excess": 0.05, "excess_low": 0.01,
@@ -80,7 +88,7 @@ class _TempFile(unittest.TestCase):
 
 class NewFileTest(_TempFile):  # (a)
     def test_new_file_has_the_new_header_and_both_fields_on_every_row(self):
-        with mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}):
+        with _code():
             history.append_records([_record(), _record("XU100 al-tut", 0.14, "")], self.path, run_date=RUN,
                                    data_digest=DIGEST)
         self.assertEqual(history.FIELDS, NEW_FIELDS)
@@ -92,19 +100,44 @@ class NewFileTest(_TempFile):  # (a)
             self.assertEqual(row["data_digest"], DIGEST)
         self.assertNotIn(b"\r", self.path.read_bytes())  # lineterminator "\n" stays
 
-    def test_without_github_sha_the_code_version_is_the_package_version(self):
-        with mock.patch.dict(os.environ):
-            os.environ.pop("GITHUB_SHA", None)
-            history.append_records([_record()], self.path, run_date=RUN, data_digest=DIGEST)
-        (row,) = _rows(self.path)
-        self.assertEqual(row["code_version"], core.__version__)
+    def test_locally_the_code_version_names_the_commit_and_says_when_it_was_dirty(self):  # S93 (2)
+        local = {k: v for k, v in os.environ.items() if k != "GITHUB_SHA"}  # this PC, not GitHub Actions
+        cases = {
+            "temiz": (True, f"{core.__version__}+{SHA[:12]}"),
+            "kaydedilmemiş değişiklik": (False, f"{core.__version__}+{SHA[:12]}-kirli"),
+            "git durumu okunamadı": (None, f"{core.__version__}+{SHA[:12]}-durum-bilinmiyor"),
+        }
+        for name, (clean, expected) in cases.items():
+            with self.subTest(name), mock.patch.dict(os.environ, local, clear=True), _code(clean=clean):
+                self.assertEqual(history.current_code_version(), expected)
+                self.assertNotEqual(history.current_code_version(), core.__version__)
+
+    def test_the_commit_comes_from_the_checkout_not_from_github_sha(self):
+        other = "f" * 40
+        with mock.patch.dict(os.environ, {"GITHUB_SHA": other}), _code():
+            self.assertEqual(history.current_code_version(), f"{core.__version__}+{SHA[:12]}")
+
+    def test_without_git_github_sha_stands_in_and_otherwise_the_commit_is_unknown(self):
+        local = {k: v for k, v in os.environ.items() if k != "GITHUB_SHA"}
+        with mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}), _code(commit="bilinmiyor", clean=None):
+            self.assertEqual(history.current_code_version(), f"{core.__version__}+{SHA[:12]}-durum-bilinmiyor")
+        with mock.patch.dict(os.environ, local, clear=True), _code(commit="bilinmiyor", clean=None):
+            self.assertEqual(history.current_code_version(), f"{core.__version__}+commit-bilinmiyor")
+
+    def test_the_real_checkout_gives_its_own_commit(self):
+        """No mock: this worktree's HEAD, as `git rev-parse` reports it (the test is run from a git checkout)."""
+
+        code = provenance.code_version()
+        if code.commit == "bilinmiyor":
+            self.skipTest("git yok")
+        self.assertTrue(history.current_code_version().startswith(f"{core.__version__}+{code.commit[:12]}"))
 
 
 class OldFileTest(_TempFile):  # (b) and (c)
     def test_old_header_is_widened_in_place_and_the_old_rows_stay_byte_for_byte(self):
         self.path.write_bytes(OLD_FILE)
         old_rows = OLD_FILE.split(b"\n", 1)[1]
-        with mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}):
+        with _code():
             history.append_records([_record()], self.path, run_date=RUN)
 
         header, rest = self.path.read_bytes().split(b"\n", 1)
@@ -167,7 +200,7 @@ class ResearchRecordsTest(unittest.TestCase):  # (d)
                 mock.patch("core.market.membership.membership_panel",
                            side_effect=lambda index, names, **_: pd.DataFrame(True, index=index, columns=names)), \
                 mock.patch.object(research, "GRID", grid), \
-                mock.patch.dict(os.environ, {"GITHUB_SHA": SHA}), \
+                _code(), \
                 contextlib.redirect_stdout(io.StringIO()):
             store.update([BENCHMARK, *symbols])
             path = Path(tmp) / "history.csv"
