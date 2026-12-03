@@ -214,17 +214,19 @@ class ResearchSmokeTest(unittest.TestCase):
                     start="2025-06-01", positions=3, universe=universe, records=records
                 )
 
-        # 6 strategies + XU100 (pit); + equal weight (today)
+        # 6 strategies + XU100 (pit); + equal weight (today); no official return index here, so no row of its own
         self.assertEqual(len(records), 15)
         self.assertEqual({r["universe"] for r in records}, {"pit", "today"})
         self.assertTrue(all(r["verdict"] for r in records if r["strategy"].startswith("Momentum")))
-        self.assertEqual([r["verdict"] for r in records if r["strategy"] == "XU100 al-tut"], ["", ""])
+        # S93 (4): the hold row says it is the price index and is measured like every row (here: ölçülemedi)
+        self.assertEqual([r["verdict"] for r in records if r["strategy"] == "XU100 al-tut (fiyat endeksi)"],
+                         ["ölçülemedi", "ölçülemedi"])
 
         for text in texts.values():
             self.assertIn("walk-forward", text)
-            self.assertIn("XU100 al-tut", text)
+            self.assertIn("XU100 al-tut (fiyat endeksi)", text)
             self.assertIn("Bonferroni", text)
-            self.assertIn("XU100'ü geçen pencere", text)
+            self.assertIn("XU100 fiyat endeksini geçen pencere", text)
         self.assertIn("geçmiş BIST 100 üyeliği", texts["pit"])
         self.assertNotIn("Eşit ağırlık", texts["pit"])
         self.assertIn("BUGÜNKÜ liste", texts["today"])
@@ -286,7 +288,7 @@ class ResearchSmokeTest(unittest.TestCase):
             equity, 0.10,
         )
         text = "\n".join(lines)
-        self.assertIn("XU100'ün altında: A.", text)
+        self.assertIn("XU100 fiyat endeksinin altında: A.", text)  # S93 (4): it names the index it compares with
         self.assertNotIn("B.", text.split("altında:")[1])
         self.assertIn("2025", text)
         self.assertIn("2026", text)

@@ -6,6 +6,8 @@ Is a backtest result distinguishable from luck?
 - return_index(): the XU100 getiri endeksi (gross return index, official end-of-day files, K-86). Stocks come
   dividend-adjusted, so their excess return is measured against it; against the price index XU100.IS the
   dividend yield would count as excess (audit B-007).
+- inconsistent_sessions(): K-134's second "ölçülemedi" condition (U12): sessions where the return index falls
+  against the official price index (price_index()) by more than the data's rounding.
 - bootstrap_excess(): moving-block bootstrap of the mean daily excess,
   annualised. Blocks (default 21 sessions, about a month) keep the
   autocorrelation and volatility clusters that an ordinary bootstrap
@@ -74,6 +76,48 @@ def return_index(db: Path | str | None = None) -> pd.Series:
     return series[series > 0]
 
 
+def price_index(db: Path | str | None = None) -> pd.Series:
+    """The XU100 price index from the same official files (core.official.indices, column close): the other half of
+    K-134's consistency check. Empty when the official database is not there: it is read, never created."""
+
+    from core.official import indices, prices
+
+    path = Path(db) if db is not None else prices.OFFICIAL_DB
+    if not path.exists():
+        return pd.Series(dtype=float, name=RETURN_INDEX_CODE, index=pd.DatetimeIndex([]))
+    series = indices.series(RETURN_INDEX_CODE, column="close", db=path).dropna()
+    return series[series > 0]
+
+
+def decimals(value: float, most: int = 8) -> int:
+    """Decimal places a stored value shows: 1153.15 -> 2, 11.5315 -> 4, 1153.0 -> 0; `most` for a computed float."""
+
+    for places in range(most + 1):
+        if round(value, places) == value:
+            return places
+    return most
+
+
+def inconsistent_sessions(total: pd.Series, price: pd.Series) -> pd.DatetimeIndex:
+    """K-134's second "ölçülemedi" condition (the return index's daily return inconsistent with the price index's), as
+    the oversight session's U12 (03.12.2026) implements it. Dividends only ever add to a return index, so its ratio
+    to the price index (TR/P) never falls: a session t is inconsistent when ratio_t < ratio_(t-1) × (1 − e_t). e_t is
+    the rounding tolerance read from the data's decimal places: each series shows d decimals (the most any of its
+    values on these sessions shows), so each value may be off by 0.5 × 10^-d, and e_t is the sum of the four relative
+    half-units (both indices, t and t-1), a bound rounding alone cannot cross. Only sessions both series have are
+    compared. The rule is theoretical: it was not checked against BIST's index methodology documents."""
+
+    both = pd.concat({"tr": total, "p": price}, axis=1, sort=True).dropna()
+    if len(both) < 2:
+        return pd.DatetimeIndex([])
+    places = {c: max(decimals(float(v)) for v in both[c]) for c in both.columns}
+    rel = pd.DataFrame({c: 0.5 * 10.0 ** -places[c] / both[c] for c in both.columns})
+    ratio = both["tr"] / both["p"]
+    e = rel["tr"] + rel["p"] + rel["tr"].shift(1) + rel["p"].shift(1)
+    bad = (ratio < ratio.shift(1) * (1 - e)).fillna(False)
+    return pd.DatetimeIndex(both.index[bad.to_numpy(dtype=bool)])
+
+
 def uncovered_days(benchmark: pd.Series, days) -> int:
     """How many of `days` the benchmark has no value for; 0 means it covers the whole period."""
 
@@ -115,4 +159,5 @@ def bootstrap_excess(
     )
 
 
-__all__ = ["ExcessStats", "bonferroni_level", "bootstrap_excess", "excess_returns", "return_index", "uncovered_days"]
+__all__ = ["ExcessStats", "bonferroni_level", "bootstrap_excess", "decimals", "excess_returns", "inconsistent_sessions",
+           "price_index", "return_index", "uncovered_days"]

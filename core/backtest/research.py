@@ -18,12 +18,19 @@ only that day's members can be bought. Each strategy's daily excess
 return over the XU100 getiri endeksi (return index, official files;
 audit B-007) gets a block-bootstrap confidence interval, widened for
 the number of strategies tested (core/backtest/stats.py). The old
-figure against the price index XU100.IS stands beside it.
+figure against the price index XU100.IS stands beside it. Both are
+given for every row, the hold rows too; "XU100 al-tut (fiyat endeksi)"
+is the price index and "XU100 getiri endeksi al-tut" the return index.
+The excess is "ölçülemedi" when the return index does not cover the
+period (K-133 (7)) or falls against the official price index by more
+than the data's rounding on any session (K-134, U12;
+stats.inconsistent_sessions).
 
 Robustness, below the table: each fixed-rule strategy per calendar year
-against XU100, and the same strategy rerun without the TOP_EXCLUDED
-stocks that made it the most money. A result that disappears without a
-handful of stocks is a bet on those stocks, not a repeatable rule.
+against XU100 (price and return index, each named), and the same
+strategy rerun without the TOP_EXCLUDED stocks that made it the most
+money. A result that disappears without a handful of stocks is a bet on
+those stocks, not a repeatable rule.
 """
 
 from __future__ import annotations
@@ -43,6 +50,8 @@ from core.backtest.stats import (
     bonferroni_level,
     bootstrap_excess,
     excess_returns,
+    inconsistent_sessions,
+    price_index,
     return_index,
     uncovered_days,
 )
@@ -231,12 +240,25 @@ def research_report(
 
     window = wf.equity.index
     xu = bench["close"].loc[window[0]: window[-1]]
+    capital = base.initial_capital
+    # B-007 (K-86, K-134): stocks are dividend-adjusted, so the excess is measured against the XU100 getiri
+    # endeksi; the price-index figure stays beside it as the old one (K-133 (3)). Holdout values are not read in.
+    total_index = return_index()
+    total_index = total_index[total_index.index < HOLDOUT_START]
+    official_price = price_index()
+    official_price = official_price[official_price.index < HOLDOUT_START]
+    # K-134's second "ölçülemedi" condition (U12): the return index may not fall against the price index
+    broken = inconsistent_sessions(total_index.loc[window[0]: window[-1]], official_price.loc[window[0]: window[-1]])
+    tr = None if uncovered_days(total_index, window) or len(broken) else total_index.loc[window[0]: window[-1]]
     if eligible is None:
         # today's list only: an equal-weight hold of stocks that are members
         # *now* is itself survivorship-biased, so it is not shown for "pit"
         ew = buy_and_hold(frames, start=window[0], end=window[-1])
         rows.append(("Eşit ağırlık al-tut (aynı hisseler)", ew, compute_metrics(ew)))
-    rows.append(("XU100 al-tut", xu, compute_metrics(xu / xu.iloc[0] * base.initial_capital)))
+    # S93 (4): XU100.IS is the price index (no dividends); the row says so, the return index has its own row
+    rows.append(("XU100 al-tut (fiyat endeksi)", xu, compute_metrics(xu / xu.iloc[0] * capital)))
+    if tr is not None:
+        rows.append(("XU100 getiri endeksi al-tut", tr, compute_metrics(tr / tr.iloc[0] * capital)))
 
     level = bonferroni_level(tested)
     if eligible is not None:
@@ -263,10 +285,6 @@ def research_report(
         elif eligible is not None:
             lines.append("  (işlemden kalkmış eski üyelerin verisi yoksa sonuçlar hâlâ biraz iyimserdir)")
 
-    # B-007 (K-86, K-134): stocks are dividend-adjusted, so the excess is measured against the XU100 getiri
-    # endeksi; the price-index figure stays beside it as the old one (K-133 (3)). Holdout values are not read in.
-    total_index = return_index()
-    total_index = total_index[total_index.index < HOLDOUT_START]
     prices_sha = store_digest()  # VD #10, K-133 (2): the raw store before the holdout (S93 (3))
     lines.append(f"Veri özeti (K-133 (2): ham fiyat deposu, {HOLDOUT_START:%d.%m.%Y} öncesi): sha256 {prices_sha}"
                  + (f" · resmî XU100 getiri endeksi ({len(total_index)} seans): sha256 {_index_digest(total_index)}"
@@ -278,17 +296,15 @@ def research_report(
         f"{'Strateji':<42} {'Toplam':>9} {'Yıllık':>8} {'MaxDD':>8} {'Sharpe':>6} {'İşlem':>6}  "
         f"XU100 getiri endeksine göre fazla getiri (yıllık, %{level * 100:.1f} GA)",
     ]
-    for i, (name, equity, m) in enumerate(rows):
-        stats = old = None
-        measured = True
-        if i < tested:
-            old = bootstrap_excess(excess_returns(equity, bench["close"]), level=level, seed=seed)
-            missing = uncovered_days(total_index, equity.index)
-            uncovered, measured = max(uncovered, missing), not missing
-            if measured:
-                stats = bootstrap_excess(excess_returns(equity, total_index), level=level, seed=seed)
-            old_lines.append(f"  {name:<40} " + (
-                f"{_pct(old.mean)} [{_pct(old.low)}, {_pct(old.high)}] {old.verdict}" if old else "-"))
+    for name, equity, m in rows:  # every row, the hold rows too (S93 (4)); Bonferroni still counts `tested`
+        stats = None
+        old = bootstrap_excess(excess_returns(equity, bench["close"]), level=level, seed=seed)
+        missing = uncovered_days(total_index, equity.index)
+        uncovered, measured = max(uncovered, missing), not missing and not len(broken)
+        if measured:
+            stats = bootstrap_excess(excess_returns(equity, total_index), level=level, seed=seed)
+        old_lines.append(f"  {name:<40} " + (
+            f"{_pct(old.mean)} [{_pct(old.low)}, {_pct(old.high)}] {old.verdict}" if old else "-"))
         test = (
             f"{_pct(stats.mean)} [{_pct(stats.low)}, {_pct(stats.high)}] {stats.verdict}"
             if stats
@@ -324,6 +340,10 @@ def research_report(
         where = (f"dönemin {uncovered} seansında yok" if len(total_index)
                  else "yok (resmî gün sonu veri tabanı bulunamadı)")
         lines.append(f"Fazla getiri {UNMEASURED} (K-133 (7)): XU100 getiri endeksi (resmî, K-86) {where}.")
+    if len(broken):
+        lines.append(f"Fazla getiri {UNMEASURED} (K-134): XU100 getiri endeksinin fiyat endeksine oranı {len(broken)} "
+                     f"seansta yuvarlama payından fazla düştü (ilk {broken[0]:%d.%m.%Y}); temettü bu oranı yalnız "
+                     "artırır, seri fiyat endeksiyle tutarsız.")
     lines += [
         "",
         "Eski ölçüt, yan yana (K-133 (3)): XU100 fiyat endeksine göre fazla getiri. Hisseler temettü dahil, "
@@ -343,10 +363,11 @@ def research_report(
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
     ]
-    lines += _robustness_lines(robust, xu, compute_metrics(xu / xu.iloc[0] * base.initial_capital).get("cagr"))
+    lines += _robustness_lines(robust, xu, compute_metrics(xu / xu.iloc[0] * capital).get("cagr"), tr,
+                               compute_metrics(tr / tr.iloc[0] * capital).get("cagr") if tr is not None else None)
     lines += [
         "",
-        "Walk-forward adımları (24 ay eğitim → 6 ay test):",
+        "Walk-forward adımları (24 ay eğitim → 6 ay test; XU100 fiyat endeksi ve getiri endeksi):",
     ]
     for s in wf.steps:
         p = s.params
@@ -354,18 +375,19 @@ def research_report(
             f"  {s.test_start.date()} – {s.test_end.date()}: {p['lookback']} gün, "
             f"en iyi {p['top_n']}, rejim {'açık' if p['regime'] else 'kapalı'} "
             f"| eğitim Sharpe {s.train_sharpe:.2f} | test {_pct(s.test_return)} "
-            f"| XU100 {_pct(_window_return(bench['close'], s.test_start, s.test_end))}"
+            f"| XU100 fiyat {_pct(_window_return(bench['close'], s.test_start, s.test_end))} · getiri "
+            + (_pct(_window_return(tr, s.test_start, s.test_end)) if tr is not None else UNMEASURED)
         )
 
     tests = [s.test_return for s in wf.steps]
     if len(tests) > 1:
-        excess = [
-            s.test_return - _window_return(bench["close"], s.test_start, s.test_end) for s in wf.steps
-        ]
+        beat = sum(s.test_return > _window_return(bench["close"], s.test_start, s.test_end) for s in wf.steps)
+        beat_tr = (f"getiri endeksini geçen {sum(s.test_return > _window_return(tr, s.test_start, s.test_end) for s in wf.steps)}"
+                   f"/{len(tests)}" if tr is not None else f"getiri endeksine göre {UNMEASURED}")
         best = max(range(len(tests)), key=tests.__getitem__)
         without_best = float(np.prod([1 + r for i, r in enumerate(tests) if i != best]) - 1)
         lines.append(
-            f"  XU100'ü geçen pencere {sum(e > 0 for e in excess)}/{len(excess)} | "
+            f"  XU100 fiyat endeksini geçen pencere {beat}/{len(tests)} · {beat_tr} | "
             f"medyan test {_pct(float(np.median(tests)))} | en iyi pencere hariç toplam {_pct(without_best)}"
         )
 
@@ -393,30 +415,39 @@ def _basis_lines(rows, xu: pd.Series, window) -> list[str]:
     return lines
 
 
-def _robustness_lines(robust, xu: pd.Series, xu_cagr) -> list[str]:
+def _robustness_lines(robust, xu: pd.Series, xu_cagr, tr: pd.Series | None = None, tr_cagr=None) -> list[str]:
+    """`xu` is the price index XU100.IS; `tr` the XU100 getiri endeksi (None: not measurable). Both are named, and a
+    strategy below either one without its best stocks is flagged against that one (S93 (4), K-133 (3))."""
+
     xu_years = yearly_returns(xu)
     years = list(xu_years.index)
     lines = [
         f"Sağlamlık: yıllara göre getiri ve en kârlı {TOP_EXCLUDED} hisse olmadan yıllık getiri "
-        f"(XU100 yıllık {_pct(xu_cagr)})",
+        f"(XU100 fiyat endeksi yıllık {_pct(xu_cagr)}; getiri endeksi yıllık "
+        f"{_pct(tr_cagr) if tr is not None else UNMEASURED})",
         f"  {'Strateji':<40} " + " ".join(f"{y:>7}" for y in years) + f"  {'5 hisse hariç':>13}  en kârlı hisseler",
-        f"  {'XU100':<40} " + " ".join(f"{_pct(xu_years.get(y)):>7}" for y in years),
+        f"  {'XU100 fiyat':<40} " + " ".join(f"{_pct(xu_years.get(y)):>7}" for y in years),
     ]
-    fragile = []
+    if tr is not None:
+        tr_years = yearly_returns(tr)
+        lines.append(f"  {'XU100 getiri':<40} " + " ".join(f"{_pct(tr_years.get(y)):>7}" for y in years))
+    fragile: dict[str, list[str]] = {"fiyat endeksinin": [], "getiri endeksinin": []}
     for name, equity, best, without in robust:
         by_year = yearly_returns(equity)
         cagr = without.get("cagr") if without else None
-        if cagr is not None and xu_cagr is not None and cagr <= xu_cagr:
-            fragile.append(name)
+        for label, bar in (("fiyat endeksinin", xu_cagr), ("getiri endeksinin", tr_cagr if tr is not None else None)):
+            if cagr is not None and bar is not None and cagr <= bar:
+                fragile[label].append(name)
         lines.append(
             f"  {name:<40} " + " ".join(f"{_pct(by_year.get(y)):>7}" for y in years)
             + f"  {_pct(cagr):>13}  {', '.join(s.removesuffix('.IS') for s in best)}"
         )
-    if fragile:
-        lines.append(
-            f"  ⚠️ En kârlı {TOP_EXCLUDED} hisse olmadan XU100'ün altında: {', '.join(fragile)}. "
-            "Sonuç birkaç hisseye bağlı; tekrarlanabilir bir kural kanıtı değil."
-        )
+    for label, names in fragile.items():
+        if names:
+            lines.append(
+                f"  ⚠️ En kârlı {TOP_EXCLUDED} hisse olmadan XU100 {label} altında: {', '.join(names)}. "
+                "Sonuç birkaç hisseye bağlı; tekrarlanabilir bir kural kanıtı değil."
+            )
     return lines
 
 
