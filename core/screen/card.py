@@ -174,7 +174,10 @@ def history(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         # K-75 (M5-3): an entry day locked at the upper limit does not fill
         entry = entry.where(~fills.buy_blocked(df))  # always on; the same rule as the switch's, core.market.fills
         # Faz C M5-5: a stock whose data ends before the period (delisted) exits at its last close; its last
-        # events used to vanish (a −40% fall was not counted)
+        # events used to vanish (a −40% fall was not counted). This holds with `respect_limit_locks` too: such a stock
+        # still locked at the lower limit on its last day is scored at that last close, not left out, because leaving
+        # it out would hide the worst outcomes. (forward_excess and view_excess leave the same position unscored, because
+        # there the data may still go on.)
         ended = len(df) and df.index[-1] < bench.index[-1]
         for h in horizons:
             exit_, bench_exit = df["close"].shift(-h), b["close"].shift(-h)

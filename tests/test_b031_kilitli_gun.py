@@ -22,8 +22,16 @@ one-line change per function plus two things these tests mark: the default-pinni
 with a +20 % day are, rightly, a buy locked at the upper limit once the rule is on (shown in
 `test_flat_candles_with_a_twenty_percent_day_read_as_a_locked_buy`).
 
+THE SECOND LOOK (03.12.2026, on 0617711) found five things, each closed by its own commit and tested below: the rule has ONE copy,
+which every scorer asks ("one rule: the three scorers take it from core.market.fills"); a first free session without an open price is no
+place to sell into ("a session without an open price is no place to sell into"); what the rule touches is counted by one definition,
+`fills.lock_counts`, and the scorers agree with it ("what the rule touches is counted the same in the three places"); the card keeps its
+delisted-stock tail (M5-5) under the switch and reads the index at the moment the exit moved to (`test_card_a_delisted_stock_...`,
+`test_card_the_benchmark_leg_...`). The version and the CHANGELOG are not touched here: the chain installs a higher version only.
+
 Synthetic candles only; the benchmark is flat in most cases, so its leg is 0 whatever window a fix chooses for it (the
-benchmark's own moment is tested in `test_the_benchmark_leg_moves_with_the_exit`).
+benchmark's own moment is tested in `test_the_benchmark_leg_moves_with_the_exit` and, for the card,
+`test_card_the_benchmark_leg_is_read_at_the_moment_the_exit_moved_to`).
 """
 
 import inspect
@@ -37,6 +45,7 @@ from core.backtest import expectations
 from core.backtest.expectations import view_excess
 from core.market import fills
 from core.market.fills import LockCounts, buy_blocked, lock_counts, next_unlocked, sell_exit
+from core.market.limits import locked_down
 from core.market.universe import BENCHMARK
 from core.reports.forward import forward_excess, score_log
 from core.screen import card
@@ -418,7 +427,7 @@ def market_with_bad_opens(seed):
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_scalar_and_vectorized_scoring_agree_when_sessions_after_a_lock_have_no_open(seed):
     df, bench = market_with_bad_opens(seed)
-    down = fills.locked_down(df)
+    down = locked_down(df)
     after = next_unlocked(down)
     scores = score_frame(df)
     compared = naive_hits = 0
@@ -555,10 +564,12 @@ def test_the_card_drops_the_unresolved_exits_and_always_the_blocked_buys(seed, h
 
 # ---- card.history: the /tara card's exit -------------------------------------------------------------------------------
 
-def card_stats(mutate, n=300, locks=True):
-    stock, bench = flat(n), flat(n)
+def card_stats(mutate, n=300, locks=True, bench_n=None, mutate_bench=None):
+    stock, bench = flat(n), flat(bench_n or n)
     stock.loc[stock.index[100], "close"] = 101.0  # kapanis 100,5..105 holds on that day alone
     mutate(stock)
+    if mutate_bench is not None:
+        mutate_bench(bench)
     return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,), respect_limit_locks=locks)[5]
 
 
@@ -610,6 +621,36 @@ def test_card_a_stuck_seller_skips_a_session_without_an_open_price():
 def test_card_a_seller_still_stuck_at_the_end_of_the_data_has_no_event():
     assert card_stats(stuck_to_the_end, n=108).n == 0
     assert card_stats(stuck_to_the_end, n=108, locks=False).n == 1  # the registered scoring scores it at once
+
+
+def test_card_the_benchmark_leg_is_read_at_the_moment_the_exit_moved_to():
+    """With a flat XU100 the benchmark leg is 0 at any moment, so the other card tests cannot tell. Here the index has a different
+    open and close on the days that matter: its OPEN on the day the exit moved to (102), not its close that day (104) and not
+    its close on the planned, locked day (99)."""
+
+    def index_moves(bench):
+        bench.iloc[105, 3] = 99.0  # the close of the planned exit day, which is locked for the stock
+        bench.iloc[106, 0] = 102.0  # the open of the first free day: where the stock exits
+        bench.iloc[106, 3] = 104.0
+
+    assert card_stats(stuck, mutate_bench=index_moves).mean == pytest.approx((85 / 100 - 1) - (102 / 100 - 1) - card.ROUND_TRIP_COST)
+    assert card_stats(stuck, locks=False, mutate_bench=index_moves).mean == pytest.approx(
+        (89 / 100 - 1) - (99 / 100 - 1) - card.ROUND_TRIP_COST)  # the registered scoring: the close of the planned day
+
+
+def test_card_a_delisted_stock_still_locked_on_its_last_day_is_scored_at_its_last_close():
+    """The one place where the card and the other two scorers differ ON PURPOSE (M5-5, kept under the switch). A stock whose data
+    ends before the index's (delisted) and is still locked at the lower limit on its last day exits at that last close, so
+    the loss is counted; leaving it out would hide the worst outcomes. forward_excess and view_excess give no result for the same
+    position (tests above), because there the data may still go on. A stock that is alive, its data running to the end of the
+    index's, has no event yet."""
+
+    on = card_stats(stuck_to_the_end, n=108, bench_n=130)
+    off = card_stats(stuck_to_the_end, n=108, bench_n=130, locks=False)
+
+    assert on.n == 1 and on.mean == pytest.approx(72.09 / 100 - 1 - card.ROUND_TRIP_COST)  # the last, locked close
+    assert off.n == 1 and off.mean == pytest.approx(89 / 100 - 1 - card.ROUND_TRIP_COST)  # as registered: the planned day's close
+    assert card_stats(stuck_to_the_end, n=108).n == 0
 
 
 @pytest.mark.parametrize("locks", [False, True])
