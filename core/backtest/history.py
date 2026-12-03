@@ -176,7 +176,8 @@ def compare(path: Path | str) -> str:
             verdict = row["verdict"] if isinstance(row["verdict"], str) else ""
             history = tested[(tested["universe"] == universe) & (tested["strategy"] == row["strategy"])
                              & (tested["benchmark"] == row["benchmark"])]
-            count = f"; anlamlı yüksek {int((history['verdict'] == SIGNIFICANT).sum())}/{len(history)} çalışmada" if verdict else ""
+            count = (f"; anlamlı yüksek {int((history['verdict'] == SIGNIFICANT).sum())}/{len(history)} çalışmada"
+                     if verdict and len(history) else "")  # no count when no run against this benchmark was measured
             lines.append(f"  {row['strategy']}: yıllık {_pct(row['cagr'])}{change}" + (f" | {verdict}{count}" if verdict else ""))
 
     lines += [
