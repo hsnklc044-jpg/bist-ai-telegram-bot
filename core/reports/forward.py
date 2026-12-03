@@ -169,22 +169,17 @@ def forward_excess(
 
 def _excess_respecting_locks(stock: pd.DataFrame, bench: pd.DataFrame, entry: pd.Timestamp, horizon: int) -> float | None:
     """forward_excess with K-75 decision 2 (core.market.fills, which scores per signal day): the signal day is the session
-    before `entry`. None when the buy does not fill, when the exit cannot be told yet (still stuck, or the benchmark has no
-    price for that moment) and when the result is not a finite number (a zero or missing price)."""
+    before `entry`. None when the buy does not fill, when the exit cannot be told yet (still stuck) and when any of the four prices
+    (the buy's and the sell's, the stock's and the benchmark's, the benchmark's at the same session) is not a price: zero,
+    negative, infinite or missing, also a benchmark with no session there. A day is left out, not scored with such a price."""
 
     first = stock.index.get_loc(entry)
     if first == 0:
         return None  # no session before the entry: nothing to call the signal day
-    if fills.buy_blocked(stock).iloc[first - 1]:
-        return None  # a buy does not fill on a day locked at the upper limit
+    bought = fills.entry_prices(stock, bench).iloc[first - 1]
     sold = fills.sell_exit(stock, bench, horizon).iloc[first - 1]
-    entry_bench = bench["open"].loc[entry:]
-    if entry_bench.empty:
-        return None
-    with np.errstate(divide="ignore", invalid="ignore"):  # a zero or missing price is answered below, not warned about
-        own = sold["exit"] / stock.at[entry, "open"] - 1
-        market = sold["bench_exit"] / entry_bench.iloc[0] - 1
-        result = float(own - market)
+    with np.errstate(divide="ignore", invalid="ignore"):  # a missing price is NaN here, answered below, not warned about
+        result = float((sold["exit"] / bought["entry"] - 1) - (sold["bench_exit"] / bought["bench_entry"] - 1))
 
     return result if math.isfinite(result) else None
 

@@ -239,6 +239,12 @@ def test_score_log_leaves_out_a_record_that_is_still_stuck_and_one_whose_buy_did
 P = 380  # the signal day inside a long random walk (the scores need history before it)
 
 
+def switch(locks):
+    """The keyword argument for the switch; "default" leaves it out, as every caller did before the switch existed."""
+
+    return {} if isinstance(locks, str) else {"respect_limit_locks": locks}
+
+
 def vectorized(rows_after_signal, horizon=2, locks=True, mutate_bench=None):
     """`rows_after_signal` are the sessions P+1, P+2 ...: entry at P+1's open, exit planned at P+`horizon`'s close. The index is
     flat at 1000; `mutate_bench` may change it in place or hand back another frame (a session dropped)."""
@@ -251,7 +257,7 @@ def vectorized(rows_after_signal, horizon=2, locks=True, mutate_bench=None):
     if mutate_bench is not None:
         replacement = mutate_bench(bench)
         bench = bench if replacement is None else replacement
-    table = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=locks)
+    table = view_excess(df, bench, horizons=(horizon,), **switch(locks))
     return table[table["day"] == df.index[P]]
 
 
@@ -477,8 +483,8 @@ def test_the_three_scorers_follow_core_market_fills_not_a_copy_of_the_rule(monke
     assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) == pytest.approx(-0.15)
 
     def everyone_exits_at_150(df, bench, horizon):  # and the benchmark does not move from its entry open
-        return pd.DataFrame({"exit": 150.0, "bench_exit": bench["open"].reindex(df.index).shift(-1), "stuck": False},
-                            index=df.index)
+        return pd.DataFrame({"exit": 150.0, "bench_exit": bench["open"].reindex(df.index).shift(-1), "stuck": False,
+                             "pending": False}, index=df.index)
 
     monkeypatch.setattr(fills, "sell_exit", everyone_exits_at_150)
     assert forward_excess(stock, bench, day, 2, respect_limit_locks=True) == pytest.approx(150 / 100 - 1)
@@ -502,7 +508,7 @@ def test_lock_counts_on_a_small_case_by_hand():
     # unresolved.
     got = lock_counts(df, flat_bench(len(df)), 2)
 
-    assert got == LockCounts(signals=8, blocked_buys=1, stuck_exits=3, unresolved=2)
+    assert got == LockCounts(signals=8, blocked_buys=1, unpriced=0, stuck_exits=3, unresolved=2)
     assert got.scored == 5 and got.moved == 1
 
 
@@ -510,7 +516,7 @@ def test_a_day_that_is_both_a_blocked_buy_and_a_stuck_exit_is_counted_once():
     df = candles([normal(100, 100), locked(110.0), locked(97.9), normal(95, 95), normal(95, 95)])  # buy blocked at 1; day 0 exit: session 2
     got = lock_counts(df, flat_bench(len(df)), 2)
 
-    assert got == LockCounts(signals=3, blocked_buys=1, stuck_exits=0, unresolved=0)
+    assert got == LockCounts(signals=3, blocked_buys=1, unpriced=0, stuck_exits=0, unresolved=0)
 
 
 def test_lock_counts_follow_the_mask_and_the_horizon():
@@ -518,10 +524,10 @@ def test_lock_counts_follow_the_mask_and_the_horizon():
     bench = flat_bench(len(df))
     first_day = np.array([True, False, False, False, False, False])
 
-    assert lock_counts(df, bench, 2, first_day) == LockCounts(signals=1, blocked_buys=0, stuck_exits=1, unresolved=0)
-    assert lock_counts(df, bench, 2, pd.Series(False, index=df.index)) == LockCounts(0, 0, 0, 0)
+    assert lock_counts(df, bench, 2, first_day) == LockCounts(signals=1, blocked_buys=0, unpriced=0, stuck_exits=1, unresolved=0)
+    assert lock_counts(df, bench, 2, pd.Series(False, index=df.index)) == LockCounts(0, 0, 0, 0, 0)
     assert lock_counts(df, bench, 2) == lock_counts(df, bench, 2, np.ones(len(df), dtype=bool))
-    assert lock_counts(df, bench, 5) == LockCounts(signals=1, blocked_buys=0, stuck_exits=0, unresolved=0)  # only day 0 reaches 5
+    assert lock_counts(df, bench, 5) == LockCounts(signals=1, blocked_buys=0, unpriced=0, stuck_exits=0, unresolved=0)  # only day 0 reaches 5
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
@@ -575,7 +581,7 @@ def card_stats(mutate, n=300, locks=True, bench_n=None, mutate_bench=None):
     if mutate_bench is not None:
         replacement = mutate_bench(bench)  # in place, or another frame (a session dropped)
         bench = bench if replacement is None else replacement
-    return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,), respect_limit_locks=locks)[5]
+    return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,), **switch(locks))[5]
 
 
 def stuck(stock):

@@ -179,13 +179,19 @@ def history(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         # it out would hide the worst outcomes. (forward_excess and view_excess leave the same position unscored, because
         # there the data may still go on.)
         ended = len(df) and df.index[-1] < bench.index[-1]
+        if respect_limit_locks:  # K-138: the buy needs both prices to be prices (the exit's are checked in sell_exit)
+            bought = fills.entry_prices(df, b)
+            entry, bench_entry = bought["entry"], bought["bench_entry"]
         for h in horizons:
             exit_, bench_exit = df["close"].shift(-h), b["close"].shift(-h)
+            pending = exit_.isna()  # as registered: no exit price, the data ends (or a close is missing)
             if respect_limit_locks:  # K-75 decision 2, audit B-031, K-138: a locked-down exit day cannot be sold into
                 sold = fills.sell_exit(df, b, h)
-                exit_, bench_exit = sold["exit"], sold["bench_exit"]
+                exit_, bench_exit, pending = sold["exit"], sold["bench_exit"], sold["pending"]
             if ended:
-                tail = exit_.isna() & entry.notna()
+                tail = pending & entry.notna()  # under the switch: only exits that cannot be told yet, never a defective price
+                if respect_limit_locks and not fills.is_price([df["close"].iloc[-1], b["close"].iloc[-1]]).all():
+                    tail &= False  # the last close of the stock or of the benchmark is not a price: nothing to score the tail with
                 exit_, bench_exit = exit_.where(~tail, df["close"].iloc[-1]), bench_exit.where(~tail, b["close"].iloc[-1])
             gross = ((exit_ / entry - 1) - (bench_exit / bench_entry - 1)).to_numpy()
             excess = gross - ROUND_TRIP_COST

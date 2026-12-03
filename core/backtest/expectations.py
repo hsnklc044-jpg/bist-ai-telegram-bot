@@ -48,21 +48,22 @@ def view_excess(df: pd.DataFrame, bench: pd.DataFrame, horizons=HORIZONS, respec
 
     `respect_limit_locks` (K-75 decision 2, audit B-031, K-138; OFF by default, like forward_excess): a buy on a day locked
     at the upper limit has no row, a sell on a day locked at the lower limit exits at the open of the first unlocked session
-    after it, and while there is none the row is missing (core.market.fills).
+    after it, and while there is none the row is missing; a day whose result needs a price that is not a price (zero, negative,
+    infinite or missing: the stock's or the benchmark's) has no row either (core.market.fills).
     """
 
     scores = score_frame(df)
     views = scores["signal"].map(SIGNAL_VIEW_LABELS)
     b_open = bench["open"].reindex(df.index)
     b_close = bench["close"].reindex(df.index)
+    bought = fills.entry_prices(df, bench) if respect_limit_locks else None
     out = []
     for h in horizons:
         entry_open, entry_bench = df["open"].shift(-1), b_open.shift(-1)
         if respect_limit_locks:
             sold = fills.sell_exit(df, bench, h)
-            entry_open = entry_open.where(~fills.buy_blocked(df))
-            own = sold["exit"] / entry_open - 1
-            market = sold["bench_exit"] / entry_bench - 1
+            own = sold["exit"] / bought["entry"] - 1
+            market = sold["bench_exit"] / bought["bench_entry"] - 1
         else:
             own = df["close"].shift(-h) / entry_open - 1
             market = b_close.shift(-h) / entry_bench - 1
