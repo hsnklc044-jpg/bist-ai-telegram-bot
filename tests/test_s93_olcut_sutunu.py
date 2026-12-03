@@ -96,6 +96,13 @@ class BenchmarkColumnTest(_TempFile):
         self.append("2027-01-02 07:17", _record("ölçülemedi"))
         self.assertIn("anlamlı yüksek 1/1 çalışmada", history.compare(self.path))
 
+    def test_with_no_measured_run_there_is_no_count(self):  # GitHub Actions: no official data, every run unmeasured
+        self.append("2026-12-19 07:17", _record("ölçülemedi"))
+        self.append("2026-12-26 07:17", _record("ölçülemedi"))
+        text = history.compare(self.path)
+        self.assertIn("Trend kuralı: yıllık +30.0% (önceki +30.0%) | ölçülemedi", text)
+        self.assertNotIn("0/0", text)
+
 
 class WritersTest(unittest.TestCase):
     def test_research_rows_name_the_return_index_and_say_the_measurement_is_local(self):
