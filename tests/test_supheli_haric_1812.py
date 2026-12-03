@@ -1,0 +1,70 @@
+"""Second eye on b1ee9b5 (merkez, 03.12.2026), item 2: --exclude-suspects on the 18.12 path.
+
+The option drops the stocks a 30-day second-source summary (crosscheck --days 30) found different. Run in December,
+that summary compares closes inside the holdout (from 02.11.2026), so the choice of stocks would read holdout data.
+The merkez rule: if the 14.11 run used the option the 18.12 run uses it too, with its window ending before
+HOLDOUT_START; if not, the 18.12 run does not use it either.
+
+The repository says the 14.11 run did not use it: no workflow has ever passed --exclude-suspects
+(`git log -S exclude-suspects -- .github/workflows/` finds nothing), the research step in force on 14.11
+(research.yml at d77bc7b) ran `python -m core.backtest.research ${START:+--start "$START"} $RECORDS --run-date
+"$RUN_DATE"`, and that run's research.txt (research-results, runs/2026-11-14_14-26) has no "İkinci kaynakta
+şüpheli, dışarıda" line; docs/DATA_CORRECTIONS.md and K-12 say the default run excludes nothing. So the behaviour
+stays and this file pins that the 18.12 path does not turn the option on:
+- no command in the research workflow passes --exclude-suspects (continuation lines joined);
+- research.main without the option hands research_report no suspects and names no option file.
+No data is read; research_report is replaced by a recorder.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from core.backtest import research
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "research.yml"
+
+
+def _commands(text: str) -> list[str]:
+    """Every shell line of the workflow, with backslash continuations joined."""
+
+    return [line.strip() for line in re.sub(r"[ \t]*\\[ \t]*\r?\n\s*", " ", text).splitlines()]
+
+
+class TheEighteenthPathDoesNotExcludeSuspectsTest(unittest.TestCase):
+    def test_no_workflow_command_passes_the_option(self):
+        commands = [c for c in _commands(WORKFLOW.read_text(encoding="utf-8")) if "core.backtest.research" in c
+                    and c.lstrip("-# ").startswith(("run:", "python"))]
+        self.assertGreaterEqual(len(commands), 3)  # pit, today's list, the price-fix comparison
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertNotIn("--exclude-suspects", command)
+                self.assertNotIn("crosscheck/latest.json", command)
+
+    def test_the_continuation_lines_are_joined(self):
+        joined = _commands("run: |\n  python -m core.backtest.research \\\n    --exclude-suspects x.json\n")
+        self.assertIn("python -m core.backtest.research --exclude-suspects x.json", joined)
+
+    def test_main_without_the_option_excludes_nothing(self):
+        calls: list[dict] = []
+
+        def recorder(**kwargs):
+            calls.append(kwargs)
+            return "rapor"
+
+        with mock.patch.object(research, "research_report", side_effect=recorder), redirect_stdout(io.StringIO()):
+            research.main(["--run-date", "2026-12-18 10:00"])
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(calls[0]["suspects"])
+        self.assertEqual(calls[0]["options"], "")
+        self.assertEqual(calls[0]["universe"], "pit")
+        self.assertEqual(calls[0]["start"], research.DEFAULT_START)
+
+
+if __name__ == "__main__":
+    unittest.main()
