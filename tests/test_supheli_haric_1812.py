@@ -66,5 +66,42 @@ class TheEighteenthPathDoesNotExcludeSuspectsTest(unittest.TestCase):
         self.assertEqual(calls[0]["start"], research.DEFAULT_START)
 
 
+class TheEighteenthPathDefaultsTest(unittest.TestCase):
+    """Second eye on c91bd5c, item 2: the 18.12 command path is pinned to its registered settings, start 2023-08-01
+    and 10 positions, by value (not only by name: DEFAULT_START moving would otherwise move the run with it)."""
+
+    def test_main_without_options_measures_from_2023_08_01_with_10_positions(self):
+        calls: list[dict] = []
+
+        def recorder(**kwargs):
+            calls.append(kwargs)
+            return "rapor"
+
+        with mock.patch.object(research, "research_report", side_effect=recorder), redirect_stdout(io.StringIO()):
+            research.main(["--run-date", "2026-12-18 10:00"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["start"], "2023-08-01")
+        self.assertEqual(calls[0]["positions"], 10)
+        self.assertIsNone(calls[0]["end"])
+        self.assertEqual(research.DEFAULT_START, "2023-08-01")
+
+    def test_the_report_defaults_are_the_same(self):
+        import inspect
+
+        parameters = inspect.signature(research.research_report).parameters
+        self.assertEqual(parameters["start"].default, "2023-08-01")
+        self.assertEqual(parameters["positions"].default, 10)
+
+    def test_no_workflow_command_sets_other_positions_or_a_fixed_start(self):
+        commands = [c for c in _commands(WORKFLOW.read_text(encoding="utf-8")) if "core.backtest.research" in c
+                    and c.lstrip("-# ").startswith(("run:", "python"))]
+        self.assertGreaterEqual(len(commands), 3)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertNotIn("--positions", command)
+                # --start only from the manual input (empty on the scheduled run and on the 18.12 path)
+                self.assertEqual(command.count("--start"), command.count('${START:+--start "$START"}'))
+
+
 if __name__ == "__main__":
     unittest.main()
