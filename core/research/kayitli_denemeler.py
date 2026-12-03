@@ -15,6 +15,11 @@ registry: every listed trial as one experiment with one counted run and no resul
 every timestamp, so the same list gives the same bytes and the same head on every PC. It builds into a side folder
 and renames that into place only when its head equals the stored one; otherwise nothing is left behind.
 
+Where (second eye on b1ee9b5, merkez 03.12.2026, item 4): the registry is the measurement working copy's own
+data/deneyler, next to its code (experiments.ROOT). `kur` stops with a message and writes nothing when that folder,
+its data folder or a folder above them is a junction or symbolic link that resolves into the live install (LIVE):
+a working copy whose data folder is linked to the live one would otherwise build the registry there.
+
 registered_n() is what the research report's corrected DSR line uses (research.registered_trials): N = KAYITLI_N
 only when the registry contains the stored head (a tail cut from every file at once is caught) and its counted
 trials are exactly the listed ones, one run each (an unlisted trial or an unmarked second run is caught; a
@@ -26,7 +31,9 @@ registry.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import stat
 import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -36,6 +43,7 @@ from core.market.calendar import ISTANBUL
 from core.research import experiments
 
 REPO = Path(__file__).resolve().parents[2]
+LIVE = Path(r"C:\Projeler\QuantBIST-yeni")  # the live install (scripts/surum_kapisi.py): `kur` never builds there
 LIST_FILE = REPO / "docs" / "KAYITLI_DENEMELER.md"
 LIST_NAME = "docs/KAYITLI_DENEMELER.md"
 # K-93 (4), K-133 (5): Group B's registered trials. Changes only with a DECISIONS record written before a measurement,
@@ -119,13 +127,49 @@ def head_of(listed: Listed) -> str:
         return experiments.head(root)
 
 
-def install(root: Path | str | None = None, path: Path | str | None = None) -> str:
+class LiveFolderError(ValueError):
+    """The registry's folder, its data folder or a folder above them is a link into the live install."""
+
+
+def _is_link(path: Path) -> bool:
+    """A symbolic link, or a Windows junction (a mount-point reparse point; Path.is_junction is Python 3.12+)."""
+
+    if path.is_symlink():
+        return True
+    try:
+        tag = getattr(os.lstat(path), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+
+
+def live_link(root: Path | str, live: Path | str | None = None) -> str | None:
+    """Why the registry may not be built at `root`: `root`, its data folder or a folder above them is a junction or
+    symbolic link that resolves into the live install (`live`, default LIVE). None when there is no such link."""
+
+    live_real = Path(live or LIVE).resolve()
+    root = Path(os.path.abspath(root))
+    for folder in (root, *root.parents):
+        if not os.path.lexists(folder) or not _is_link(folder):
+            continue
+        real = folder.resolve()
+        if real == live_real or live_real in real.parents:
+            return f"{folder} canlı kuruluma bağlı ({real})"
+    return None
+
+
+def install(root: Path | str | None = None, path: Path | str | None = None, live: Path | str | None = None) -> str:
     """Build the registry from the list where there is none; returns its head. An existing registry is never written
     to (RecordExistsError). The registry is built in a side folder next to `root` and renamed into place only when its
-    head is the list's stored head (ValueError otherwise, nothing left behind)."""
+    head is the list's stored head (ValueError otherwise, nothing left behind). A `root` linked into the live install
+    (live_link) is refused first (LiveFolderError), before anything is read or written there."""
 
     listed = read(path)
     root = Path(root or experiments.ROOT)
+    linked = live_link(root, live)
+    if linked:
+        raise LiveFolderError(f"kayıt kurulmadı: {linked}. Kayıt ölçüm çalışma kopyasının kendi data klasörüne "
+                              "kurulur; canlı klasöre hiçbir şey yazılmadı.")
     if root.exists():
         raise experiments.RecordExistsError(f"{root} var: kayıt yalnız yokken kurulur, var olan kayda yazılmaz")
     root.parent.mkdir(parents=True, exist_ok=True)
@@ -188,8 +232,14 @@ def main(argv: list[str] | None = None) -> int:
         print(head_of(read()))
         return 0
     root = experiments.ROOT
+    if args.komut == "kur":
+        linked = live_link(root, LIVE)
+        if linked:  # stop before anything, even a read of a registry that is the live one
+            print(f"kayıt kurulmadı: {linked}. Kayıt ölçüm çalışma kopyasının kendi data klasörüne kurulur "
+                  "(bağlantı değil, gerçek bir klasör); canlı klasöre hiçbir şey yazılmadı.")
+            return 1
     if args.komut == "kur" and not root.exists():
-        print(f"kuruldu: {KAYITLI_N} kayıtlı deneme, baş {install(root)} ({root})")
+        print(f"kuruldu: {KAYITLI_N} kayıtlı deneme, baş {install(root, live=LIVE)} ({root})")
         return 0
     n, why = registered_n(root)
     if n is None:
