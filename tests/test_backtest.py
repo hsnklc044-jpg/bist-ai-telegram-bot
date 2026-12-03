@@ -269,7 +269,7 @@ class ResearchSmokeTest(unittest.TestCase):
         self.assertIn("Bot sinyali", section)
         # Talimat C: the same totals on four bases, as extra information
         bases = text.split("Dört baz")[1].split("GA:")[0]
-        self.assertIn("XU100: nominal", bases)
+        self.assertIn("XU100 fiyat endeksi: nominal", bases)  # S93 second eye finding 4: the index is named
         self.assertIn("reel", bases)
         self.assertIn("nakde göre", bases)
         # K-81: the overfitting line stands under the Bonferroni note, information only
