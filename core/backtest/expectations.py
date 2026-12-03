@@ -14,6 +14,16 @@ period showed.
 The figures are a reference, not a test: holding periods overlap and the
 period is the one all research was done on. A live result close to the
 reference says nothing is broken; it does not prove the view works.
+
+Side effect of D1 (audit B-009, 6c395fa; S93 (7)): main() takes its
+stocks from research._universe("pit"), which since D1 judges them on
+candles before HOLDOUT_START only. Once that is live, the stock set
+behind data/view_expectations.csv (rewritten every Saturday by
+research.yml, read by /performans) changes: a stock with fewer than 300
+candles before 02.11.2026 drops out even if holdout candles would make
+300, and one whose only unresolved jump is in the holdout comes in. The
+scoring, the horizons and the period do not change; the next file after
+installation differs from the one before for that reason alone.
 """
 
 from __future__ import annotations

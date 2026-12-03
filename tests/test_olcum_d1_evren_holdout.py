@@ -126,5 +126,43 @@ class D1UniverseBeforeHoldoutTest(unittest.TestCase):
         self.assert_cut(self.chosen(lambda: run.run_report(), "core.backtest.run.load_frames"))
 
 
+class D1BoundaryTest(unittest.TestCase):
+    """S93 (7): the boundary itself is pinned, not only the 250 + 60 example: 300 candles strictly before
+    HOLDOUT_START. A candle on 02.11.2026 or later never counts, one on the last session before always does."""
+
+    CASES = {  # symbol: (candles before the holdout, candles from it on), stays in?
+        "K299_60.IS": ((299, 60), False),
+        "K299_1.IS": ((299, 1), False),  # the 300th candle falls on HOLDOUT_START itself
+        "K300_0.IS": ((300, 0), True),
+        "K300_60.IS": ((300, 60), True),
+        "K250_60.IS": ((250, 60), False),  # the audit's example (B-009)
+    }
+
+    def setUp(self):
+        frames = {s: _candles(*counts) for s, (counts, _) in self.CASES.items()}
+        frames[BENCHMARK] = _candles(400, 60)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        for target, kwargs in (
+            ("core.market.store.read", {"side_effect": lambda symbol, *a, **k: frames[symbol].copy()}),
+            ("core.market.quality.clean", {"side_effect": lambda df, symbol: df}),
+            ("core.market.quality.drop_open_candle", {"side_effect": lambda df: df}),
+        ):
+            stack.enter_context(mock.patch(target, **kwargs))
+
+    def test_300_candles_before_holdout_start_and_no_candle_from_it(self):
+        reasons: dict[str, str] = {}
+        kept, _ = run.tradable_symbols(list(self.CASES), reasons, before=HOLDOUT)
+        for symbol, ((before, _), stays) in self.CASES.items():
+            with self.subTest(symbol):
+                self.assertEqual(symbol in kept, stays)
+                if not stays:
+                    self.assertEqual(reasons[symbol], f"kısa geçmiş ({before} mum)")
+
+    def test_without_the_cut_the_holdout_candles_would_fill_the_rule(self):
+        kept, _ = run.tradable_symbols(list(self.CASES))
+        self.assertLessEqual({"K299_60.IS", "K299_1.IS", "K250_60.IS"}, set(kept))
+
+
 if __name__ == "__main__":
     unittest.main()

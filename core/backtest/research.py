@@ -113,7 +113,14 @@ def _index_digest(series: pd.Series) -> str:
 
 def _universe(universe: str):
     """Symbols, skipped symbols, and the eligibility panel (None for today's list). Which stocks qualify is
-    judged on candles before HOLDOUT_START only (K-22; audit B-009)."""
+    judged on candles before HOLDOUT_START only (K-22; audit B-009): 300 candles before 02.11.2026, and the ±20% jump
+    check on those candles alone.
+
+    Side effects of that cut (D1, 6c395fa; S93 (7)): every caller gets the same universe, so the change reaches
+    expectations.main (data/view_expectations.csv, the /performans reference research.yml rewrites every
+    Saturday), scenarios (run_scenarios, the candle check), phase3 (a3) and a4 as well as this report. A stock with
+    fewer than 300 candles before the holdout is left out even when holdout candles would make 300; a stock whose
+    only unresolved jump lies in the holdout comes in. Scores, rules and thresholds do not change."""
 
     if universe == "today":
         symbols, skipped = tradable_symbols(before=HOLDOUT_START)

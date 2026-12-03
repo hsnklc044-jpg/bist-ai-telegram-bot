@@ -16,6 +16,12 @@ Success (all must hold):
 - gate 2: H1 still beats XU100 without its 5 most profitable stocks; H2/H3 beat XU100 in at
   least 3 of the 4 calendar years 2023–2026;
 - gate 3: its maximum drawdown is not worse than XU100's.
+
+Side effect of D1 (audit B-009, 6c395fa; S93 (7)): H1's stocks come from research._universe("pit"),
+judged since D1 on candles before HOLDOUT_START only, so the a3 universe can differ from earlier runs
+(fewer than 300 candles before 02.11.2026: out; a jump only in the holdout: in). The criteria and
+thresholds above do not change (K-133 (4)); how an earlier a3 result is set beside the corrected one
+(K-119 (1)) is the owner's decision. H2 and H3 hold only XU100 and are not affected.
 """
 
 from __future__ import annotations
