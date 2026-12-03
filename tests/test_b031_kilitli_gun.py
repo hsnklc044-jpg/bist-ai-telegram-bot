@@ -58,7 +58,7 @@ from tests.test_screen_card import flat
 
 def candles(rows, start="2026-03-02"):
     index = pd.bdate_range(start, periods=len(rows))
-    return pd.DataFrame(rows, index=index, columns=["open", "high", "low", "close"]).assign(volume=1e6)
+    return pd.DataFrame(rows, index=index, columns=["open", "high", "low", "close"], dtype=float).assign(volume=1e6)  # float: any defect fits
 
 
 def normal(open_, close):
@@ -239,14 +239,18 @@ def test_score_log_leaves_out_a_record_that_is_still_stuck_and_one_whose_buy_did
 P = 380  # the signal day inside a long random walk (the scores need history before it)
 
 
-def vectorized(rows_after_signal, horizon=2, locks=True):
-    """`rows_after_signal` are the sessions P+1, P+2 ...: entry at P+1's open, exit planned at P+`horizon`'s close."""
+def vectorized(rows_after_signal, horizon=2, locks=True, mutate_bench=None):
+    """`rows_after_signal` are the sessions P+1, P+2 ...: entry at P+1's open, exit planned at P+`horizon`'s close. The index is
+    flat at 1000; `mutate_bench` may change it in place or hand back another frame (a session dropped)."""
 
     df = make_ohlcv(rows=400, seed=3)
     for k, row in enumerate(rows_after_signal, start=1):
         df.iloc[P + k, :4] = row
     bench = candles([normal(1000.0, 1000.0)] * 400)
     bench.index = df.index
+    if mutate_bench is not None:
+        replacement = mutate_bench(bench)
+        bench = bench if replacement is None else replacement
     table = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=locks)
     return table[table["day"] == df.index[P]]
 
@@ -569,7 +573,8 @@ def card_stats(mutate, n=300, locks=True, bench_n=None, mutate_bench=None):
     stock.loc[stock.index[100], "close"] = 101.0  # kapanis 100,5..105 holds on that day alone
     mutate(stock)
     if mutate_bench is not None:
-        mutate_bench(bench)
+        replacement = mutate_bench(bench)  # in place, or another frame (a session dropped)
+        bench = bench if replacement is None else replacement
     return card.history(parse("kapanis 100,5..105"), {"A.IS": stock}, bench, horizons=(5,), respect_limit_locks=locks)[5]
 
 
