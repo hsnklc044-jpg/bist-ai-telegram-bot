@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from core.config.paths import EQUITY_LOG_FILE, SIGNAL_LOG_FILE
@@ -180,9 +181,10 @@ def _excess_respecting_locks(stock: pd.DataFrame, bench: pd.DataFrame, entry: pd
     entry_bench = bench["open"].loc[entry:]
     if entry_bench.empty:
         return None
-    own = sold["exit"] / stock.at[entry, "open"] - 1
-    market = sold["bench_exit"] / entry_bench.iloc[0] - 1
-    result = float(own - market)
+    with np.errstate(divide="ignore", invalid="ignore"):  # a zero or missing price is answered below, not warned about
+        own = sold["exit"] / stock.at[entry, "open"] - 1
+        market = sold["bench_exit"] / entry_bench.iloc[0] - 1
+        result = float(own - market)
 
     return result if math.isfinite(result) else None
 

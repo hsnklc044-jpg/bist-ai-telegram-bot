@@ -27,6 +27,7 @@ benchmark's own moment is tested in `test_the_benchmark_leg_moves_with_the_exit`
 """
 
 import inspect
+import math
 
 import numpy as np
 import pandas as pd
@@ -310,6 +311,109 @@ def test_expectations_passes_the_switch_through():
     assert not np.allclose(old["mean"].to_numpy(), new["mean"].to_numpy())  # the locks in the data change a mean
 
 
+# ---- a session without an open price is no place to sell into (second look at 0617711, finding 4) -------------------------
+#
+# The ML labels and the scenarios skip a first unlocked session whose open is not above zero (`not locked[d] and o[d] > 0`). The
+# switch did not: a zero open became an exit at 0 (-100 %), a missing one a NaN, and a zero ENTRY open an infinity.
+
+BAD_OPENS = [0.0, np.nan, -1.0]
+
+
+def bad(open_):
+    return (open_, 86.0, 84.0, 85.0)  # not locked (high > low), but there is no open price to sell at
+
+
+@pytest.mark.parametrize("bad_open", BAD_OPENS)
+def test_sell_exit_skips_a_session_without_an_open_price(bad_open):
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), bad(bad_open), normal(85, 85), normal(85, 85)])
+    got = sell_exit(df, flat_bench(len(df)), horizon=2)
+
+    assert got["stuck"].iloc[0] and got["exit"].iloc[0] == pytest.approx(85.0)  # session 4's open, not session 3's
+    assert not got["stuck"].iloc[1] and got["exit"].iloc[1] == pytest.approx(85.0)  # planned session 3 is not locked: its close
+
+
+@pytest.mark.parametrize("bad_open", BAD_OPENS)
+def test_sell_exit_is_still_stuck_when_only_sessions_without_an_open_follow_the_lock(bad_open):
+    df = candles([normal(100, 100), normal(100, 100), locked(89.0), bad(bad_open), bad(bad_open)])
+    got = sell_exit(df, flat_bench(len(df)), horizon=2)
+
+    assert got["stuck"].iloc[0] and np.isnan(got["exit"].iloc[0]) and np.isnan(got["bench_exit"].iloc[0])
+
+
+@pytest.mark.parametrize("bad_open", BAD_OPENS)
+def test_forward_exits_at_the_first_session_that_has_an_open_price(bad_open):
+    rows = [normal(100, 100), normal(100, 100), locked(89.0), bad(bad_open), normal(85, 85), normal(85, 85)]
+
+    assert scored(rows) == pytest.approx(85 / 100 - 1)  # not -100 % (a zero open), not NaN
+    assert scored(rows, locks=False) == pytest.approx(-0.11)  # the registered scoring is the locked close, as always
+
+
+def test_forward_returns_none_not_infinity_or_nan_when_a_price_is_missing_under_the_rule():
+    """Under the rule a result that is not a finite number is None, as view_excess and the card already drop it (np.isfinite).
+    The registered scoring is not touched (K-133 (4)); what it gives is written down, not endorsed."""
+
+    zero_entry = [normal(100, 100), (0.0, 101.0, 0.0, 100.0), normal(100, 100), normal(100, 100)]
+    no_exit_close = [normal(100, 100), normal(100, 100), (100.0, 101.0, 99.0, np.nan), normal(100, 100)]
+
+    assert scored(zero_entry) is None and scored(no_exit_close) is None
+    with np.errstate(all="ignore"):  # the registered scoring divides by the zero
+        assert math.isinf(scored(zero_entry, locks=False)) and math.isnan(scored(no_exit_close, locks=False))
+
+    stock = candles([normal(100, 100), normal(100, 100), normal(100, 105), normal(105, 105)])
+    bench = candles([normal(1000, 1000), (0.0, 1001.0, 0.0, 1000.0), normal(1000, 1000), normal(1000, 1000)])
+    assert forward_excess(stock, bench, stock.index[0].date(), 2, respect_limit_locks=True) is None  # the index has no open
+
+
+@pytest.mark.parametrize("locks", [False, True])
+def test_forward_without_benchmark_sessions_from_the_entry_on_is_none(locks):
+    stock = candles([normal(100, 100), normal(100, 100), normal(100, 105), normal(105, 105)])
+    bench = flat_bench(4).iloc[:1]  # it ends the day of the signal: no benchmark price for the entry, or for the exit
+
+    assert forward_excess(stock, bench, stock.index[0].date(), 2, respect_limit_locks=locks) is None
+
+
+def test_vectorized_exits_at_the_first_session_that_has_an_open_price():
+    got = vectorized([normal(100, 100), locked(89.0), bad(0.0), normal(85, 85), normal(85, 85)])
+
+    assert len(got) == 1 and got["excess"].iloc[0] == pytest.approx(85 / 100 - 1)
+
+
+def market_with_bad_opens(seed):
+    """`market_with_locks` with the first free session after three of the four lower-lock runs left without an open price."""
+
+    df, bench = market_with_locks(seed)
+    for position, value in ((211, 0.0), (233, np.nan), (252, 0.0)):
+        df.iloc[position, 0] = value
+    return df, bench
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_scalar_and_vectorized_scoring_agree_when_sessions_after_a_lock_have_no_open(seed):
+    df, bench = market_with_bad_opens(seed)
+    down = fills.locked_down(df)
+    after = next_unlocked(down)
+    scores = score_frame(df)
+    compared = naive_hits = 0
+    for horizon in (1, 5, 20):
+        got = sell_exit(df, bench, horizon)
+        assert (got["exit"].dropna() > 0).all()  # no exit price is zero or missing
+        table = view_excess(df, bench, horizons=(horizon,), respect_limit_locks=True).set_index("day")["excess"]
+        assert np.isfinite(table).all()
+        for position, day in enumerate(df.index):
+            planned = position + horizon
+            naive_hits += int(planned < len(df) and down[planned] and after[planned + 1] in (211, 233, 252))
+            if scores["score"].notna().loc[day]:
+                one = forward_excess(df, bench, day.date(), horizon, respect_limit_locks=True)
+                assert one is None or math.isfinite(one), (day, horizon)
+                if one is None:
+                    assert day not in table.index, (day, horizon)
+                else:
+                    assert table.loc[day] == pytest.approx(one), (day, horizon)
+                    compared += 1
+
+    assert naive_hits >= 3 and compared > 100  # the bad sessions are where a plain "first unlocked" would have sold
+
+
 # ---- one rule: the three scorers take it from core.market.fills ------------------------------------------------------
 
 def test_the_three_scorers_follow_core_market_fills_not_a_copy_of_the_rule(monkeypatch):
@@ -381,6 +485,19 @@ def test_card_a_stuck_seller_exits_at_the_first_unlocked_open():
     stats = card_stats(stuck)
 
     assert stats.n == 1 and stats.mean == pytest.approx(85 / 100 - 1 - card.ROUND_TRIP_COST)
+
+
+def stuck_without_an_open(stock):
+    stock.iloc[105, :4] = 89.0  # locked at the lower limit
+    stock.iloc[106, :4] = [0.0, 86.0, 84.0, 85.0]  # the first day after it: not locked, but no open price
+    stock.iloc[107:, :4] = 85.0  # a real open to sell into
+
+
+def test_card_a_stuck_seller_skips_a_session_without_an_open_price():
+    stats = card_stats(stuck_without_an_open)
+
+    assert stats.n == 1 and stats.mean == pytest.approx(85 / 100 - 1 - card.ROUND_TRIP_COST)  # not -100 %
+    assert card_stats(stuck_without_an_open, locks=False).mean == pytest.approx(89 / 100 - 1 - card.ROUND_TRIP_COST)
 
 
 def test_card_a_seller_still_stuck_at_the_end_of_the_data_has_no_event():

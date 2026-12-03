@@ -5,8 +5,8 @@ One fill rule for scoring a fixed holding period (DECISIONS K-75 decision 2, aud
 A view is scored as "buy at the open of the next session, sell at the close `horizon` sessions after the signal day". K-75
 decision 2 says two things about a day locked at a price limit (core.market.limits): a buy does not fill on a day locked at
 the UPPER limit (the event drops), and a sell does not fill on a day locked at the LOWER limit: that exit is the open of the
-first unlocked session after it, and while there is none (the data ends locked) the position is still stuck and cannot be
-scored yet.
+first unlocked session after it (one that has an open price: a zero or missing open is skipped, as the ML labels and the
+scenarios skip it), and while there is none (the data ends locked) the position is still stuck and cannot be scored yet.
 
     next_unlocked(locked)            the first session at or after each position that is not locked
     buy_blocked(df)                  per signal day: the buy at the next open does not fill
@@ -48,15 +48,18 @@ def sell_exit(df: pd.DataFrame, bench: pd.DataFrame, horizon: int) -> pd.DataFra
     """Per signal day t (the index of `df`): where a holder who sells `horizon` sessions after t gets out.
 
     exit        the close of session t + horizon; when that session is locked at the lower limit, the open of the first
-                unlocked session after it. NaN when the data ends before the planned session, or while the position is still
-                stuck at the end of the data.
+                unlocked session after it that has an open price (a session whose open is zero or missing is skipped, as the
+                ML labels and the scenarios skip it: it cannot be sold into). NaN when the data ends before the planned
+                session, or while the position is still stuck at the end of the data.
     bench_exit  the benchmark at the same moment (its close, or its open on the day the exit moved to). NaN where `exit` is.
     stuck       the planned session was locked at the lower limit (also when no unlocked session follows).
     """
 
     n = len(df)
     down = np.asarray(locked_down(df), dtype=bool)
-    after = next_unlocked(down)
+    with np.errstate(invalid="ignore"):
+        no_open = ~(df["open"].to_numpy(float) > 0)  # zero, negative or missing: not a price a sell can be filled at
+    after = next_unlocked(down | no_open)
     planned = np.arange(n) + horizon
     inside = planned < n
     at = np.where(inside, planned, 0)
