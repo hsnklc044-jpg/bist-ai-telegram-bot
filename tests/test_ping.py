@@ -5,6 +5,8 @@ address never appears in a log or in verify_report.txt.
 """
 
 import logging
+import socket
+import ssl
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -296,3 +298,153 @@ class RetryTest(unittest.TestCase):
             self.assertFalse(ping.ping(URL, get=get))
         self.assertEqual(get.call_count, 1)
         slept.assert_not_called()
+
+
+class FailureLayerTest(unittest.TestCase):
+    """B-038 (audit 28.11.2026, CAN-5): 228 of 5030 pings failed, none between 01 and 07, 10-16 % between 18 and 23, and the
+    log held only the exception's class, so a TLS failure, a name that did not resolve and a socket that did not answer
+    looked alike, and the attempts that took 70-100 s did not show it. The line now also says the layer (TLS, DNS, TCP,
+    other) and the seconds the attempt took. It reads CLASSES, never the exception's text: httpx puts the address there."""
+
+    @staticmethod
+    def chained(outer, inner):
+        """`outer` raised from `inner`, the way httpx raises ConnectError from httpcore's, from the socket's own error."""
+
+        try:
+            try:
+                raise inner
+            except BaseException as caught:
+                raise outer from caught
+        except BaseException as raised:
+            return raised
+
+    def run_ping(self, attempts):
+        """attempts: [(seconds the attempt took, the error it ended in)]; returns (what ping gave, the log text)."""
+
+        clock = SimpleNamespace(now=1000.0)
+        outcomes = iter(attempts)
+
+        def get(url, timeout=None):
+            seconds, error = next(outcomes)
+            clock.now += seconds
+            raise error
+
+        with mock.patch("time.monotonic", side_effect=lambda: clock.now), mock.patch("time.sleep"), \
+                self.assertLogs("core.infrastructure.ping", level=logging.WARNING) as logs:
+            result = ping.ping(URL, get=get)
+        return result, "\n".join(logs.output)
+
+    def test_the_layer_is_read_from_the_classes_of_the_chain(self):
+        cases = {
+            "TLS": [ssl.SSLError(), ssl.SSLEOFError(), ssl.SSLCertVerificationError()],
+            "DNS": [socket.gaierror(-2, "Name or service not known")],
+            "TCP": [ConnectionRefusedError(), ConnectionResetError(), TimeoutError(), OSError(101, "unreachable")],
+            "other": [ValueError("x"), RuntimeError("x")],
+        }
+        for layer, errors in cases.items():
+            for error in errors:
+                with self.subTest(layer=layer, error=type(error).__name__):
+                    self.assertEqual(ping.failure_layer(error), layer)
+                    # httpx wraps the socket's error twice: httpx.ConnectError <- httpcore.ConnectError <- the socket's
+                    wrapped = self.chained(RuntimeError("outer"), self.chained(RuntimeError("middle"), error))
+                    self.assertEqual(ping.failure_layer(wrapped), layer)
+
+    def test_the_chain_real_httpx_raises(self):
+        """Measured 04.12.2026 with httpx 0.28.1 on local sockets (a closed port, an unresolvable name, a server that answers
+        the TLS hello with text or hangs up): ConnectError <- httpcore.ConnectError <- ConnectionRefusedError | gaierror |
+        SSLError | SSLEOFError; a silent server: ReadTimeout <- httpcore.ReadTimeout <- TimeoutError."""
+
+        import httpcore
+        import httpx
+
+        cases = [
+            (httpx.ConnectError, httpcore.ConnectError, ConnectionRefusedError(), "TCP"),
+            (httpx.ConnectError, httpcore.ConnectError, socket.gaierror(-2, "x"), "DNS"),
+            (httpx.ConnectError, httpcore.ConnectError, ssl.SSLError(), "TLS"),
+            (httpx.ConnectError, httpcore.ConnectError, ssl.SSLEOFError(), "TLS"),
+            (httpx.ReadTimeout, httpcore.ReadTimeout, TimeoutError(), "TCP"),
+            (httpx.ConnectTimeout, httpcore.ConnectTimeout, TimeoutError(), "TCP"),
+        ]
+        for outer, middle, root, layer in cases:
+            with self.subTest(outer=outer.__name__, root=type(root).__name__):
+                error = self.chained(outer("m"), self.chained(middle("m"), root))
+                self.assertEqual(ping.failure_layer(error), layer)
+
+    def test_an_error_raised_while_another_was_handled_counts_too(self):
+        try:
+            try:
+                raise socket.gaierror(-2, "x")
+            except OSError:
+                raise RuntimeError("while handling")  # a __context__ only, no `from`
+        except RuntimeError as error:
+            self.assertEqual(ping.failure_layer(error), "DNS")
+
+    def test_a_cause_set_by_hand_counts_and_wins_over_the_context(self):
+        """`raise X from Y` outside an except block sets only __cause__; with both set Python itself shows the cause."""
+
+        outer = RuntimeError("outer")
+        outer.__cause__ = socket.gaierror(-2, "x")  # no __context__ at all
+        self.assertEqual(ping.failure_layer(outer), "DNS")
+        both = RuntimeError("both")
+        both.__cause__ = ssl.SSLError()
+        both.__context__ = socket.gaierror(-2, "x")
+        self.assertEqual(ping.failure_layer(both), "TLS")
+
+    def test_the_specific_layer_beats_the_generic_one(self):
+        """SSLError and gaierror are OSErrors: asked as plain OSErrors they would all be TCP."""
+
+        self.assertEqual(ping.failure_layer(self.chained(OSError("outer"), ssl.SSLError())), "TLS")
+        self.assertEqual(ping.failure_layer(self.chained(OSError("outer"), socket.gaierror(-2, "x"))), "DNS")
+        self.assertEqual(ping.failure_layer(self.chained(ssl.SSLError(), TimeoutError())), "TLS")
+        self.assertEqual(ping.failure_layer(self.chained(socket.gaierror(-2, "x"), TimeoutError())), "DNS")
+        self.assertEqual(ping.failure_layer(self.chained(OSError("outer"), TimeoutError())), "TCP")
+
+    def test_a_chain_that_loops_ends(self):
+        loop = RuntimeError("x")
+        loop.__cause__ = loop
+        self.assertEqual(ping.failure_layer(loop), "other")
+        first, second = RuntimeError("a"), RuntimeError("b")
+        first.__context__, second.__context__ = second, first
+        self.assertEqual(ping.failure_layer(first), "other")
+        ring = socket.gaierror(-2, "x")
+        ring.__context__ = RuntimeError("y")
+        ring.__context__.__context__ = ring  # a loop that still holds a DNS error
+        self.assertEqual(ping.failure_layer(ring.__context__), "DNS")
+
+    def test_the_log_line_names_the_class_the_layer_and_the_seconds(self):
+        dns = self.chained(RuntimeError("connect failed " + URL), socket.gaierror(-3, "Temporary failure " + URL))
+        result, text = self.run_ping([(71.6, dns), (0.4, ssl.SSLError("handshake " + URL))])
+        self.assertFalse(result)
+        self.assertIn("Monitoring ping failed (RuntimeError): layer DNS, 72 s", text)
+        self.assertIn("Monitoring ping failed (SSLError): layer TLS, 0 s", text)
+
+    def test_the_old_text_stays_the_beginning_of_the_line(self):
+        _, text = self.run_ping([(0.0, OSError("x")), (0.0, OSError("x"))])
+        self.assertIn("Monitoring ping failed (OSError)", text)  # docs/OPERATIONS.md and any search for the old line
+
+    def test_neither_the_address_nor_the_text_of_the_error_is_logged(self):
+        secret = "ÖZEL-METİN"
+        error = self.chained(RuntimeError(secret + URL), socket.gaierror(-2, secret + URL))
+        _, text = self.run_ping([(1.0, error), (1.0, error)])
+        for piece in (secret, "1234abcd", "gizli", "hc-ping.com"):
+            self.assertNotIn(piece, text)
+
+    def test_a_diagnosis_that_fails_leaves_the_old_line_and_a_failed_ping(self):
+        """Anything going wrong while the layer or the seconds are worked out: the line is the old one (the class alone) and
+        ping still answers False; it never raises (docs: monitoring must never stop the report or the bot)."""
+
+        get = mock.Mock(side_effect=OSError("x"))
+        with mock.patch("time.sleep"), mock.patch.object(ping, "failure_layer", side_effect=RuntimeError("the diagnosis broke")), \
+                self.assertLogs("core.infrastructure.ping", level=logging.WARNING) as logs:
+            self.assertFalse(ping.ping(URL, get=get))
+        text = "\n".join(logs.output)
+        self.assertIn("Monitoring ping failed (OSError)", text)
+        self.assertNotIn("layer", text)
+
+    def test_the_other_outcomes_are_as_before(self):
+        """A delivered ping and a server error (503) write nothing to the log; the retry still happens once."""
+
+        get = mock.Mock(side_effect=[SimpleNamespace(status_code=503), SimpleNamespace(status_code=200)])
+        with mock.patch("time.sleep") as slept, self.assertNoLogs("core.infrastructure.ping", level=logging.WARNING):
+            self.assertTrue(ping.ping(URL, get=get))
+        self.assertEqual((get.call_count, slept.call_count), (2, 1))

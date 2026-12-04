@@ -219,7 +219,7 @@ Bilgisayar kapalıysa ya da internet kesikse 18:30 raporu ve 20:00 kontrolü kim
 - Log dosyasına adresler yazılmaz.
 - Testler gerçek servise asla sinyal göndermez.
 
-**Arıza:** servise ulaşılamazsa rapor ve bot normal çalışmaya devam eder; log'a yalnız "Monitoring ping failed" yazılır.
+**Arıza:** servise ulaşılamazsa rapor ve bot normal çalışmaya devam eder; log'a yalnız "Monitoring ping failed (hata sınıfı): layer TLS|DNS|TCP|other, N s" yazılır (B-038: hangi katmanda koptuğu ve denemenin kaç saniye sürdüğü; adres ve hata metni asla). `DNS`: ad çözülmedi; `TLS`: el sıkışma ya da sertifika; `TCP`: bağlantı reddedildi, sıfırlandı, ulaşılamadı ya da zaman aşımı; `other`: soket hatası yok.
 
 **Yarım gün ve tatil:**
 - Yarım günlerde rapor yine 18:30'da çalışır.
