@@ -30,7 +30,7 @@ SEED = 20261118
 DAYS = 46  # the earliest mature length at the 5-session horizon (10 independent periods)
 SYMBOLS = ("AAA.IS", "BBB.IS", "CCC.IS", "DDD.IS")
 STRONG = VIEW_ORDER[0]  # the one fake view with a clear excess, so the drift and S5 paths run too
-FAKE_CASH = 0.006  # K-141: fake TL cash over 5 sessions (36% policy rate, 15% withholding: about 0.6%)
+FAKE_CASH = 0.0047  # K-141 EK: fake TL cash over 5 sessions, the real average (36% policy rate, 17.5% withholding)
 
 
 def fake_inputs():

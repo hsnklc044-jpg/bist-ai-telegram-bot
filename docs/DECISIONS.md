@@ -17,6 +17,7 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 - **Reddedilen:** (b)'yi sonuca bakarak gevşetmek; nakit yerine mevduat, TÜFE ya da dolar ölçütünü sonuca göre seçmek; S4 kararını nakde göre vermek.
 - **Bakım:** `policy_rate.csv` her PPK kararından sonra güncellenmezse son bilinen faiz kullanılır (`cash._as_of`); dosyanın son satırı 23.10.2026 (%36).
 - **Uygulama:** v0.99.179, `core/reports/s4_decision.py` (`cash_bars`, `with_cash`, `s5_passing`), `tests/test_s4_decision.py`. Davranış değiştirir; kapıdan geçer.
+- **EK (05.12.2026, düzeltme; kural ve eşik değişmedi):** Yukarıdaki beklenti satırı yanlış hesaplanmıştı. Stopaj 09.07.2025'ten beri %17,5'tir (`data/cash/withholding.csv`), %15 değil. Kuralın kendi tanımıyla (giriş ile çıkış arasındaki geceler, gerçek faiz serisi, Kasım 2026 – Şubat 2027 seansları) 5 seanslık dönemde nakit ortalama %0,47 kazandırır (en az %0,33, en çok %0,57), yaklaşık %0,6 değil; bu, maliyetin (%0,30) 1,6 katıdır, iki katı değil. Hesap: `s4_decision.cash_bars` + `forward.forward_excess`, düz fiyatlı sahte hisse. Aynı hata 04.12 dış değerlendirmesinde de vardı. Ön kayıt metni geriye dönük değiştirilmedi; bu satır eklendi.
 
 ## 29.11.2026
 
