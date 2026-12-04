@@ -2,6 +2,22 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 04.12.2026
+
+**K-141. S5 bildiriminde TL nakdi ek şartı (ön kayıt, veri görülmeden, 04.12.2026; sahibin yazıları 04.12.2026 19:00 "Tespit ettiklerinin hepsini düzelt" ve 19:05 "Bütün herşeye izin veriyorum"; kaynak: aynı gün dış değerlendirme bulgu 3; K-93 (4)'ü yalnız daraltır, K-93 (1)'e dokunmaz; K-106 (2)'deki "K-93'ü etkileyen bulgu düzeltilmez, karar talebi olur" kuralının bu madde için sahip kararıyla istisnası).**
+- **Soru / hipotez:** K-93 (4) eşiği yalnız XU100'e göre fazla getiriye bakıyor. 01.08.2023 – 30.10.2026 araştırma döneminde XU100 al-tut yıllık %13,3 (research-results `history.csv`, 14.11 çalışması), stopajlı politika faizi nakdi yıllık %45,0 (`data/cash`, `core.backtest.cash.RateSeries`, eksik gün 0), TÜFE yıllık %40,7 (`data/macro/cpi.csv`, 2023-08 – 2026-09). XU100'ü geçip TL nakdi geçemeyen bir görünüm S5 bildirimine yol açmamalı.
+- **Veri:** K-93 ile aynı canlı kayıt (`data/signal_log.csv`, kaynak `daily`, 5 seans), aynı giriş ve çıkış (`forward.forward_excess`: kayıttan sonraki ilk açılış, 5. seans kapanışı). Nakit: `data/cash/policy_rate.csv` ve `withholding.csv` (`macro.policy_cash`, araştırmayla aynı seri); giriş seansından çıkış seansına kadar takvim günleri, `cash.py` kuralıyla (giriş, çıkış]. Holdout'a dokunulmaz.
+- **Ölçüt:** Bir görünüm S5 bildirimine ancak iki şartı birlikte sağlarsa girer:
+  - (a) K-93 (4), değişmeden: XU100'e göre ortalama fazla getirinin maliyet (%0,30 gidiş-dönüş) sonrası %99 alt ucu > 0.
+  - (b) Yeni: aynı kayıtlarda "hisse getirisi − aynı sürede nakit getirisi" ortalamasının maliyet sonrası %99 alt ucu > 0; aynı bağımsız dönemler, aynı t tablosu, aynı Bonferroni (5 görünüm).
+  - Geçti: (a) ve (b). Geçmedi: biri ya da ikisi ≤ 0. Ölçülemedi: (b) olgun değil ya da nakit serisi yok; bildirim gitmez.
+- **Değişmeyen:** K-93 (1) ilk karar ve `forward._verdict` yalnız XU100'e göre verilir; nakit satırı karara bilgi olarak eklenir. Ufuk, görünümler, olgunluk şartı (20 gün, 10 dönem), maliyet ve deneme sayısı (14) aynı.
+- **Neden şimdi:** İlk olgun karar en erken 06.01.2027 (MATURITY S4). Yeni şart yalnız bildirimi engelleyebilir; hiçbir sonucu olduğundan iyi gösteremez.
+- **Beklenti (yazarın tahmini):** %36 politika faizi ve %15 stopajla nakit 5 seanslık bir dönemde yaklaşık %0,6 kazandırır, yani maliyetin iki katı. (b), (a)'dan zordur; S5 bildirimi büyük olasılıkla gelmez.
+- **Reddedilen:** (b)'yi sonuca bakarak gevşetmek; nakit yerine mevduat, TÜFE ya da dolar ölçütünü sonuca göre seçmek; S4 kararını nakde göre vermek.
+- **Bakım:** `policy_rate.csv` her PPK kararından sonra güncellenmezse son bilinen faiz kullanılır (`cash._as_of`); dosyanın son satırı 23.10.2026 (%36).
+- **Uygulama:** v0.99.179, `core/reports/s4_decision.py` (`cash_bars`, `with_cash`, `s5_passing`), `tests/test_s4_decision.py`. Davranış değiştirir; kapıdan geçer.
+
 ## 29.11.2026
 
 **K-140. K-139 eşiği: hesaplanamayan hisse oranı %5 (29.11.2026; sahibin kararı: "eşik değeri %5 olsun"; K-139'daki [SAHİP: eşik] yerini doldurur).**
