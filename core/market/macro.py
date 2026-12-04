@@ -11,7 +11,9 @@ DECISIONS K-51). Extra columns only: no primary criterion and no live series cha
 - USD/TRY: TCMB's indicative rate bulletin (ForexBuying), one XML per working day at about
   15:30, before the BIST close. A day without a bulletin (holiday, half day) uses the previous
   bulletin. Bulletins are cached in data/macro/usdtry.csv (local, not in git), each day asked once.
-- Cash: the policy rate net of withholding, the same series as the research (data/cash).
+- Cash: the policy rate net of withholding, the same series as the research (data/cash). /durum warns when a
+  PPK meeting in data/cash/ppk_takvimi.csv is more than PPK_GRACE_DAYS old and not marked "girildi" (its
+  decision checked into policy_rate.csv), or when the calendar has no meeting ahead (05.12.2026).
 
 real  = (1 + nominal) / (CPI_end / CPI_start) - 1
 usd   = (1 + nominal) * (USD_start / USD_end) - 1
@@ -45,6 +47,8 @@ CPI_PAGE = ("https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Istati
 USD_FILE = MACRO_DIR / "usdtry.csv"
 POLICY_RATE = DATA_DIR / "cash" / "policy_rate.csv"
 WITHHOLDING = DATA_DIR / "cash" / "withholding.csv"
+PPK_CALENDAR = DATA_DIR / "cash" / "ppk_takvimi.csv"
+PPK_GRACE_DAYS = 3  # the decision is out at 14:00 on the meeting day and in force the next session
 BULLETIN_URL = "https://www.tcmb.gov.tr/kurlar/{d:%Y%m}/{d:%d%m%Y}.xml"
 TIMEOUT = 15
 PAUSE = 0.3  # seconds between bulletin requests
@@ -426,6 +430,36 @@ def policy_cash():
     return load_rate_series(POLICY_RATE, WITHHOLDING if WITHHOLDING.exists() else None)
 
 
+def load_meetings(path: Path | str | None = None) -> list[tuple[date, bool]]:
+    """TCMB's PPK meeting days (data/cash/ppk_takvimi.csv), oldest first, with whether the decision was checked
+    into policy_rate.csv ("girildi" = evet; that file keeps only changes, so an unchanged decision is only marked)."""
+
+    path = Path(path or PPK_CALENDAR)
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8", newline="") as fh:
+        return sorted((date.fromisoformat(r["date"]), (r.get("girildi") or "").strip() == "evet")
+                      for r in csv.DictReader(fh) if (r.get("date") or "").strip())
+
+
+def policy_rate_notes(now: date, meetings: list[tuple[date, bool]] | None = None) -> tuple[bool, list[str]]:
+    """(stale, notes) for /durum: the cash series must follow every PPK decision (K-141, research cash)."""
+
+    meetings = load_meetings() if meetings is None else meetings
+    if not meetings or not POLICY_RATE.exists():
+        return True, ["PPK takvimi ya da faiz dosyası yok (data/cash)"]
+    checked = [m for m, done in meetings if done]
+    notes, stale = [f"faiz: son girilen PPK {checked[-1]:%d.%m.%Y}" if checked else "faiz: girilen PPK yok"], False
+    due = [m for m, done in meetings if m + timedelta(days=PPK_GRACE_DAYS) < now and not done]
+    if due:
+        stale = True
+        notes.append(f"PPK {due[0]:%d.%m.%Y} kararı girilmedi (data/cash/policy_rate.csv, ppk_takvimi.csv)")
+    if meetings[-1][0] < now:
+        stale = True
+        notes.append("PPK takvimi bitti (data/cash/ppk_takvimi.csv)")
+    return stale, notes
+
+
 @dataclass(frozen=True)
 class FourBasis:
     nominal: float
@@ -478,7 +512,8 @@ def four_basis(nominal: float, start: date, end: date, cpi=_DEFAULT, usd=_DEFAUL
 
 def freshness(now: date, cpi: pd.DataFrame | None = None, usd: pd.Series | None = None,
               second: dict | None | object = None, fetch: dict | None = None,
-              empty: list[date] | None = None) -> tuple[str, str]:
+              empty: list[date] | None = None,
+              meetings: list[tuple[date, bool]] | None = None) -> tuple[str, str]:
     """(state, text) for /durum: state 'ok', 'warn' or 'unknown'."""
 
     cpi = load_cpi() if cpi is None else cpi
@@ -493,6 +528,10 @@ def freshness(now: date, cpi: pd.DataFrame | None = None, usd: pd.Series | None 
     if now > due:
         state = "warn"
         notes.append(f"{last + 1:%m.%Y} verisi eklenmedi (data/macro/cpi.csv)")
+    stale, policy_notes = policy_rate_notes(now, meetings)
+    notes += policy_notes
+    if stale:
+        state = "warn"
     if usd.empty:
         notes.append("kur önbelleği boş")
         state = "warn" if state == "ok" else state

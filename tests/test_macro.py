@@ -5,7 +5,7 @@ checked by hand, and a CPI value is never visible before the day after TÜİK pu
 
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -372,6 +372,53 @@ class SecondSourceTest(Files):
         state, text = macro.freshness(date(2026, 10, 28), cpi, rates, second={**ok, "max_diff_pct": 1.4})
         self.assertEqual(state, "warn")
         self.assertIn("%1,4", text)
+
+
+class PolicyRateFreshnessTest(unittest.TestCase):
+    """05.12.2026 finding 4: nothing warned when data/cash/policy_rate.csv missed a PPK decision (K-141 cash)."""
+
+    MEETINGS = [(date(2026, 10, 22), True), (date(2026, 12, 10), False), (date(2027, 1, 21), False)]
+
+    def test_up_to_date_shows_the_last_checked_meeting(self):
+        stale, notes = macro.policy_rate_notes(date(2026, 12, 5), self.MEETINGS)
+        self.assertFalse(stale)
+        self.assertEqual(notes, ["faiz: son girilen PPK 22.10.2026"])
+
+    def test_meeting_not_checked_warns_after_the_grace_days(self):
+        self.assertFalse(macro.policy_rate_notes(date(2026, 12, 13), self.MEETINGS)[0])  # 10.12 + 3 days
+        stale, notes = macro.policy_rate_notes(date(2026, 12, 14), self.MEETINGS)
+        self.assertTrue(stale)
+        self.assertIn("PPK 10.12.2026 kararı girilmedi (data/cash/policy_rate.csv, ppk_takvimi.csv)", notes)
+        done = [(date(2026, 10, 22), True), (date(2026, 12, 10), True), (date(2027, 1, 21), False)]
+        self.assertFalse(macro.policy_rate_notes(date(2026, 12, 14), done)[0])  # unchanged decision: only marked
+
+    def test_calendar_must_reach_ahead(self):
+        done = [(m, True) for m, _ in self.MEETINGS]
+        stale, notes = macro.policy_rate_notes(date(2027, 1, 22), done)
+        self.assertTrue(stale)
+        self.assertEqual(notes[-1], "PPK takvimi bitti (data/cash/ppk_takvimi.csv)")
+
+    def test_freshness_carries_it(self):
+        cpi = macro.load_cpi()
+        usd = pd.Series([42.0], index=pd.to_datetime(["2026-12-11"]))
+        state, text = macro.freshness(date(2026, 12, 14), cpi, usd, second={}, meetings=self.MEETINGS)
+        self.assertEqual(state, "warn")
+        self.assertIn("PPK 10.12.2026 kararı girilmedi", text)
+
+    def test_missing_calendar_warns(self):
+        self.assertTrue(macro.policy_rate_notes(date(2026, 12, 5), [])[0])
+
+    def test_repository_calendar_matches_the_rate_file(self):
+        meetings = macro.load_meetings()
+        self.assertIn((date(2026, 12, 10), False), meetings)
+        self.assertEqual(meetings, sorted(meetings))
+        rates = pd.read_csv(macro.POLICY_RATE, comment="#", parse_dates=["effective_date"])
+        last_checked = max(m for m, done in meetings if done)
+        # every rate change sits the session after a checked meeting
+        for day in rates["effective_date"].dt.date:
+            if day.year >= 2026:
+                self.assertTrue(any(m < day <= m + timedelta(days=4) for m, done in meetings if done), day)
+        self.assertLess(last_checked, rates["effective_date"].dt.date.max() + timedelta(days=1))
 
 
 class FreshnessTest(Files):

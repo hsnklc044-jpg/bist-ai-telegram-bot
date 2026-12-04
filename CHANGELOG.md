@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.180 – 05.12.2026 (faiz dosyası bir PPK kararını kaçırırsa /durum uyarır)
+- 05.12 dış değerlendirme bulgu 4: `data/cash/policy_rate.csv`'nin güncelliğine hiçbir kod bakmıyordu; dosya yalnız değişen kararları tutuyor ve elle güncelleniyor. K-141 nakit şartı, araştırmanın "nakde göre" satırı ve a3 aynı seriyi kullanıyor.
+- Yeni `data/cash/ppk_takvimi.csv`: TCMB'nin 2026 ve 2027 ilk yarı PPK günleri (TCMB takvim sayfası). `girildi` = `evet`: karar faiz dosyasına işlendi ya da değişmediği kontrol edildi. 22.10.2026'ya kadarki toplantılar işaretli (Mart–Eylül 2026 sabit, dosyanın kendi notu).
+- `macro.policy_rate_notes` ve `/durum` makro satırı: toplantıdan 3 gün sonra işaretsiz kalan karar ya da ileri tarihi kalmamış takvim uyarı verir; sağlıklıyken "faiz: son girilen PPK 22.10.2026" yazar. Sıradaki toplantı 10.12.2026; işaretlenmezse 14.12'de uyarır.
+- Test: `tests/test_macro.py` PolicyRateFreshnessTest (6 test, düzeltmeden önce kırmızı); takvim ile faiz dosyasının 2026 değişikliklerinin uyumu da denetleniyor.
+
 ## v0.99.179 – 04.12.2026 (K-141: S5 bildirimi TL nakdini de geçmeli)
 - K-93 (4) eşiği yalnız XU100'e göre fazla getiriye bakıyordu. 2023-08 – 2026-10'da XU100 yıllık %13,3, stopajlı politika faizi nakdi %45,0 kazandırdı; XU100'ü geçip mevduatı geçemeyen bir görünüm S5 bildirimine yol açabiliyordu.
 - Artık bir görünüm S5 bildirimine ancak aynı kayıtlarda "hisse getirisi − aynı sürede TL nakit" ortalamasının maliyet (%0,30) sonrası %99 alt ucu da 0'ın üstündeyse girer (K-141, ön kayıt 04.12.2026, ilk olgun karardan önce). Nakit ölçülemezse bildirim gitmez.
