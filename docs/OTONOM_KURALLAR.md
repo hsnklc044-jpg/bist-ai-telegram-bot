@@ -165,7 +165,7 @@ Bu dosya iki zamanlanmış görevin tek kaynağıdır: `quantbist-gunluk-bakim` 
 ## Birleştirme kapısı (haftalık tur; hepsi sağlanmalı, biri eksikse dal bırakılır)
 1. Yerel tam test geçti ve ruff temiz.
 2. Değişiklik yalnız bilgi komutu, rapor metni, test, belge ya da hata düzeltmesi; yukarıdaki yasak dosyalara dokunmuyor (`git diff --name-only origin/<bot dalı>...HEAD` ile denetle).
-3. Sürüm numarası artırıldı, `CHANGELOG.md` ve `docs/DURUM_NOTU.md` güncellendi, yeni davranış testli.
+3. Sürüm numarası artırıldı, `CHANGELOG.md` güncellendi, yeni davranış testli (`docs/DURUM_NOTU.md` 10.11.2026'dan beri tarihsel, güncellenmez; 04.12.2026).
 4. Aynı commit için CI'ın dört işi (test, windows, docker, slow-machine) yeşil.
 5. Bot dalının ucu değişmedi (ileri sarma mümkün); değiştiyse yeniden temellen ve testleri yinele.
 6. Bir turda en fazla bir iş, en fazla bir birleştirme.
@@ -180,7 +180,7 @@ Hazır iş yoksa tur salt okunur çalışır: son commit'leri gözden geçir, be
 
 ## Rapor
 - Günlük bakım: `C:\Projeler\QuantBIST-araclar\cikti\GUNLUK_DURUM.md` (en yeni üstte, son 14 gün; sorun varsa ilk satır `SORUN:`).
-- Haftalık tur: `docs/DURUM_NOTU.md` içine "Otonom tur (tarih)" bölümü (ne yapıldı, kanıt, dal ve SHA, CI, birleşti mi, onay bekleyenler) ve `cikti\OTONOM_RAPOR.md`.
+- Haftalık tur: `cikti\OTONOM_RAPOR.md` içine "Otonom tur (tarih)" bölümü (ne yapıldı, kanıt, dal ve SHA, CI, birleşti mi, onay bekleyenler). `docs/DURUM_NOTU.md` 10.11.2026'dan beri tarihseldir; başındaki 04.12.2026 bölümü güncel durumun nerede olduğunu söyler.
 - Bir tur yarıda kalırsa durumu, açık işi ve sıradaki somut adımı aynı yere yaz.
 - Dürüst raporla: çalıştırılmayan kontrol NOT_RUN, erişimle engellenen iş BLOCKED yazılır; başarı yalnız çalıştırılmış kanıtla belirtilir.
 
