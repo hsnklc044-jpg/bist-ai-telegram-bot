@@ -1,0 +1,2 @@
+DR drill 2026-12-05_01-37 (0512b319463e5f511ba38c8105b8072edd960ca6): failure
+run: https://github.com/hsnklc044-jpg/bist-ai-telegram-bot/actions/runs/47438753119
