@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.181 – 05.12.2026 (paket güvenliği: haftalık taramanın bulduğu iki açık kapandı)
+- Haftalık `security.yml` (pip-audit) 16.11, 23.11 ve 30.11'de kırmızıydı, kimse görmedi (05.12 dış değerlendirme bulgu 2): `opentelemetry-api` 1.45.1 (GHSA-mf5v-w3w3-f6cg, traceparent ayrıştırmada ReDoS) ve `soupsieve` 3.0.4 (GHSA-mmhr-3c5m-f64f, seçici eşleştirmede yavaşlık). Kodda `.select()` ve traceparent kullanımı yok; pratik risk düşüktü, ama CHARTER "açık varsa test edilmiş yükseltme" diyor.
+- `requirements.lock`: `opentelemetry-api` 1.45.2, `soupsieve` 4.0.0 (pip-audit'in önerdiği düzeltme sürümleri). Başka paket değişmedi.
+- `requirements.lock` kapının TEK BAŞINA listesinde: hafta sonu, aynı SHA'da dr-drill başarılı (bu push onu kendisi başlatır), son komut sahipte. Güncelleyici yeni paketleri önce atılabilir bir venv'de dener.
+
 ## v0.99.180 – 05.12.2026 (faiz dosyası bir PPK kararını kaçırırsa /durum uyarır)
 - 05.12 dış değerlendirme bulgu 4: `data/cash/policy_rate.csv`'nin güncelliğine hiçbir kod bakmıyordu; dosya yalnız değişen kararları tutuyor ve elle güncelleniyor. K-141 nakit şartı, araştırmanın "nakde göre" satırı ve a3 aynı seriyi kullanıyor.
 - Yeni `data/cash/ppk_takvimi.csv`: TCMB'nin 2026 ve 2027 ilk yarı PPK günleri (TCMB takvim sayfası). `girildi` = `evet`: karar faiz dosyasına işlendi ya da değişmediği kontrol edildi. 22.10.2026'ya kadarki toplantılar işaretli (Mart–Eylül 2026 sabit, dosyanın kendi notu).
