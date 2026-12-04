@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.179 – 04.12.2026 (K-141: S5 bildirimi TL nakdini de geçmeli)
+- K-93 (4) eşiği yalnız XU100'e göre fazla getiriye bakıyordu. 2023-08 – 2026-10'da XU100 yıllık %13,3, stopajlı politika faizi nakdi %45,0 kazandırdı; XU100'ü geçip mevduatı geçemeyen bir görünüm S5 bildirimine yol açabiliyordu.
+- Artık bir görünüm S5 bildirimine ancak aynı kayıtlarda "hisse getirisi − aynı sürede TL nakit" ortalamasının maliyet (%0,30) sonrası %99 alt ucu da 0'ın üstündeyse girer (K-141, ön kayıt 04.12.2026, ilk olgun karardan önce). Nakit ölçülemezse bildirim gitmez.
+- Nakit, `forward.score_log`'un kendi giriş/çıkış kuralıyla ölçülür: XU100 yerine nakit seviye serisi (`s4_decision.cash_bars`, `macro.policy_cash`, araştırmayla aynı seri). Hisse verisi bir kez okunur.
+- Değişmeyen: S4 ilk kararı ve `forward._verdict` yalnız XU100'e göre; görünümler, ufuk, olgunluk şartı, maliyet ve deneme sayısı (14). Araştırma taslağına görünüm başına nakde göre ortalama ve "XU100'ü geçip nakdi geçemeyen" satırı eklendi.
+- Test: `tests/test_s4_decision.py` (S5CashTest, CashBarsTest; düzeltmeden önce 7 test kırmızıydı). Eski iki S5 testi yeni kurala göre nakit sütunu taşıyor; `test_xu100_alone_sends_no_notice` eski davranışın artık olmadığını gösteriyor.
+
 ## v0.99.178 – 02.12.2026 (zincir birim 11: S3 sayacı ve olgunluk başlığı, onarım haftası, ders defteri aktarımı, haftalık özet testi)
 - K-116 EK (02.12.2026): /tara şablon karneleri sahibin kararıyla K-116'dan muaf; 2023-08 – 30.10.2026 sonuçları görülmüş sayılır (merkez denetimi 01.12 bulgu 1). Yalnız belge; sürüm değişmedi.
 - Zincir birim 11; kapsam Z23, Z24, S76. İçerik `cherry-pick -x 9d9442d..531ed2d` ile .171 üstüne alındı; 4 commit: ders defteri satır 45–77 ve kapı kontrol maddeleri (S22, yalnız belge), MATURITY S2 satırları (yalnız belge), S3 sayacı 20.11'den ve olgunluk başlığı (Z23) ile OPERATIONS 0a onarım haftası 30.11–06.12 (Z24), B-001'in Pazar haftalık özetini de yeniden denediğini gösteren test.

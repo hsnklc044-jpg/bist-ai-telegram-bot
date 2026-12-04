@@ -51,6 +51,8 @@ Yalnız S4'te bir kural istatistiksel ve maliyet sonrası anlamlı çıkarsa aç
 
 **Açılış koşulu (K-93 (4), 18.11.2026, veri görülmeden):** S4 tamamen kapanmış (seviye atlanmaz) ve en az bir kural şu eşiği geçmiş: olgun ölçümde (canlı: 5 seans, 10 bağımsız dönem; araştırma: kendi ön kaydı) **gidiş-dönüş maliyeti %0,30 düşüldükten sonra %99 güven aralığının alt ucu > 0** (Bonferroni: canlıda 5 görünüm; DSR için N = 14). Eşik geçilirse bot Telegram'a kanıtıyla bir kez yazar (`s4_decision`, `logs/s5_bildirim.json`) ve hiçbir şeyi açmaz; S5'i açmak kullanıcı kararıdır.
 
+**Ek şart (K-141, 04.12.2026, ön kayıt, ilk olgun karardan önce):** aynı görünüm aynı kayıtlarda TL nakdi de geçmeli: "hisse getirisi − aynı sürede nakit (TCMB politika faizi, stopajlı; `macro.policy_cash`)" ortalamasının maliyet sonrası %99 alt ucu > 0. Nakit ölçülemezse bildirim gitmez. Gerekçe: 2023-08 – 2026-10'da XU100 yıllık %13,3, nakit %45,0; XU100'ü geçen bir kural mevduatın gerisinde kalabilir. S4 kararı XU100'e göre kalır (`s4_decision.s5_passing`, `test_s4_decision.S5CashTest`).
+
 | Çıkış kanıtı (taslak, 18.11.2026) | Ölçülen | Eşik | Sayılan kanıt |
 |---|---|---|---|
 | Kâğıt üzerinde işlem defteri 3 ay boyunca kesintisiz | Her seans günü bir defter satırı ([PAPER_TRADING](PAPER_TRADING.md)) | ≥ 60 seans, eksik gün 0 (kaçan gün ertesi gün "kayıt yok" olarak işaretlenir, doldurulmaz) | `logs/kagit_defter/` günlük dosyaları + haftalık özet |

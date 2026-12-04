@@ -30,6 +30,7 @@ SEED = 20261118
 DAYS = 46  # the earliest mature length at the 5-session horizon (10 independent periods)
 SYMBOLS = ("AAA.IS", "BBB.IS", "CCC.IS", "DDD.IS")
 STRONG = VIEW_ORDER[0]  # the one fake view with a clear excess, so the drift and S5 paths run too
+FAKE_CASH = 0.006  # K-141: fake TL cash over 5 sessions (36% policy rate, 15% withholding: about 0.6%)
 
 
 def fake_inputs():
@@ -40,8 +41,10 @@ def fake_inputs():
         mean = 0.015 if v == STRONG else 0.0
         for d in days:
             for s in SYMBOLS:
+                excess = float(rng.normal(mean, 0.01))
+                # K-141: return minus TL cash; taking the fake XU100 level with cash, the excess minus FAKE_CASH
                 rows.append({"source": "daily", "view": v, "day": d, "horizon": 5, "symbol": s,
-                             "excess": float(rng.normal(mean, 0.01))})
+                             "excess": excess, "vs_cash": excess - FAKE_CASH})
     scored = pd.DataFrame(rows)
     reference = {(v, 5): {"mean": 0.0, "period_start": "2025-01-02", "period_end": "2025-12-31"} for v in VIEW_ORDER}
     index = pd.bdate_range("2025-01-01", "2027-02-26")
@@ -82,6 +85,7 @@ def markdown(result: dict) -> str:
         f"{result['last_day']:%d.%m.%Y}), 5 seans ufku. Bir görünüm ({STRONG}) bilerek +%1,5 ortalamayla üretildi "
         "ki sapma ve S5 bildirimi yolları da çalışsın; diğer dördünün ortalaması 0.\n"
         "- Geçmiş (backtest) referansı her görünüm için 0; sahte XU100 serisi; sahte bir kurumsal işlem (BBB).\n"
+        f"- K-141: nakde göre sonuç = XU100'e göre sonuç − %{FAKE_CASH * 100:.1f} (sahte 5 seanslık nakit).\n"
         "- Aynı yol: `s4_decision.check` → `first_decision` (değişmeyen `forward._verdict`) → "
         "`research_log_draft` → `drift.reasons` → S5 bildirimi.\n\n"
         "## Sonuç\n"

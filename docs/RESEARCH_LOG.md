@@ -19,7 +19,7 @@ Haftalık otomatik çalışmaların tam metni ve özet tablosu GitHub'da `resear
 - **Soru** (5 görünüm, 5 seans, XU100'e göre), **Veri** (kayıt günleri, giriş/çıkış kuralı, holdout'a dokunulmadı), **Ölçüt** (K-93 (1), `forward._verdict`, değişmedi).
 - **Sonuç:** görünüm başına ortalama, %95 aralık, gün, bağımsız dönem, isabet ve karar.
 - **Backtest–canlı sapması (K-30):** geçmiş değer, "uyumlu" ya da "sapma" ve sınanan nedenler.
-- **S5 eşiği (K-93 (4)):** maliyet sonrası %99 alt ucu sıfırın üstünde olan görünümler; yoksa "geçen görünüm yok".
+- **S5 eşiği (K-93 (4) ve K-141, 04.12.2026):** maliyet sonrası %99 alt ucu hem XU100'e hem TL nakde göre sıfırın üstünde olan görünümler; yoksa "geçen görünüm yok". Yalnız XU100'ü geçenler "XU100'ü geçip nakdi geçemeyen" diye ayrıca yazılır. **Sonuç** satırında görünüm başına nakde göre ortalama da yer alır (bilgi).
 - **Deneme sayısı:** 14 (9 önceki kural ve 5 canlı görünüm).
 
 ---
