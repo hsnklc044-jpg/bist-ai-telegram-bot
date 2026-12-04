@@ -2,6 +2,19 @@
 
 Bağlam sıkıştırılınca ilk iş bu dosya okunur ve buna göre devam edilir (kullanıcı talimatı, 04.11.2026).
 
+## 04.12.2026 – Bu dosya tarihseldir; güncel durum nerede
+
+Aşağıdaki bölümler 10.11.2026'da (v0.99.114) kaldı. O gün haftalık otonom tur durduruldu (aşağıda "Üst alım fiyatı" maddesi); yerini robot aldı ve robot bu dosyayı yazmıyor. Kod bugün dallarda v0.99.179'a vardı. Bu yüzden bağlam sıkıştırılınca güncel durum sırayla buradan okunur:
+1. `docs/MATURITY.md` başlığı: resmî seviye, son ölçüm, açık tarihler.
+2. `docs/DECISIONS.md` en üstteki kayıtlar (yürürlükteki kurallar ve bekleyen sahip kararları).
+3. Canlının izlediği bot dalının ucu: `git log -1 origin/claude/borsa-bot-creation-n7nmc9` (`scripts/guncelle.py` `BRANCH`); dallardaki en yeni sürüm `CHANGELOG.md`'nin en üstünde.
+4. PC'de robot günlüğü `C:\Projeler\QuantBIST-araclar\cikti\OTONOM_RAPOR.md` ve günlük bakım `cikti\GUNLUK_DURUM.md`.
+
+**Kurulum zinciri (04.12.2026, uzak depodan okundu; kanıt: commit mesajları ve DECISIONS K-116 EK):**
+- Kullanılan zincir `claude/zincir-0212lf-b4` … `claude/zincir-0212lf-b11k` (v0.99.169–178). v0.99.171 yedek dosyasına dokunduğu için TEK BAŞINA, hafta sonu kurulur (CHANGELOG v0.99.171, K-128 (2)); zincirin geri kalanı onun üstünde.
+- Aynı birimlerin iki kopyası kullanılmaz: `claude/zincir-0212-*` (ilk kopya; satır sonları CRLF'e dönmüş, `0212lf` "LF" düzeltmesiyle yerine geçti) ve `claude/zincir-0212t-*` (emekli 5559c0c üstünde; sahip 02.12'de "Yayım sürsün" dedi, K-116 EK). Dallar silinmez (K-106 (3)).
+- `0212lf-b11k` üstünde bekleyen dallar: `claude/olcum-d1d4-0212` (D1–D4, Grup B), `claude/b050-b052-0212` (denetim test boşlukları), `claude/s5-nakit-olcutu-0412` (K-141, v0.99.179). Üçü ikişer ikişer metin çakışması olmadan birleşiyor (`git merge-tree`, 04.12); birleşik ağaç ayrıca test edilmedi.
+
 ## 10.11.2026 – Geri yükleme testi ve çalışma süresi (v0.99.108)
 - **Geri yükleme hatası (09.11.2026 18:31), kök neden:** `core/backup.py::_check_file` yalnız `market.db` için SQLite dalına sahipti. `signals.db` (v0.99.14'ten beri günlük yedekte) genel dala düşüp CSV gibi `utf-8` ile okunuyordu; hata mesajındaki `0xb9`, SQLite başlığından sonraki ilk ikili baytlardan biri. Arşiv sağlamdı. Gerçek 09.11 arşivinde (OneDrive kopyası, 3124a4ec…, geçici dizinde): `testzip` temiz, 9 dosya doğrulandı, `signals.db` 24.576 bayt, başlık `SQLite format 3`, `PRAGMA integrity_check` ok, tablolar `signals` (0 satır), `breaker` (0), `sqlite_sequence`.
 - **Düzeltme (dal `claude/geri-yukleme-duzeltme`):** `signals.db` salt okunur açılıyor (kopya değişmiyor, onarılmıyor); bütünlük, `signals` ve `breaker` tabloları ve uygulamanın okuma sorguları denetleniyor. Veritabanı olmayan, bozuk ya da tablosu eksik dosya açık nedenle reddediliyor. Kodlama hatası yutulmuyor.
