@@ -590,7 +590,8 @@ def test_k129ek_19a_kadar_evrenin_yuzde_98i_taze_degilse_kacak_sayilir(tmp_path)
 
 def test_k129ek_fiyat_veritabani_okunamazsa_hicbir_gun_paydadan_cikmaz(tmp_path, monkeypatch):
     """XU100'ün yokluğu ölçüm anında kanıtlanamazsa (fiyat veritabanı okunamıyor) hiçbir gün dışarıda kalmaz:
-    25.12 kaçak sayılır. Karşılaştırma: okunabilince paydadan çıkar."""
+    25.12 kaçak sayılır ve metin 'K-129 denetlenemedi (fiyat veritabanı okunamadı)' der (K-129 EK eki; cumartesi
+    satırı için tests/test_k129ek_okunamadi.py). Karşılaştırma: okunabilince paydadan çıkar."""
 
     market(DAY, BEFORE)
     _freshness_rows(slo.FRESHNESS_FILE, WEEK_OF_25)
@@ -603,7 +604,8 @@ def test_k129ek_fiyat_veritabani_okunamazsa_hicbir_gun_paydadan_cikmaz(tmp_path,
     blind = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
 
     assert (readable.state, readable.value) == (health.OK, 1.0)
-    assert (blind.state, blind.value) == (health.WARN, 0.8) and "K-129" not in blind.text
+    assert (blind.state, blind.value) == (health.WARN, 0.8) and "(K-129, sayılmadı)" not in blind.text
+    assert "K-129 denetlenemedi (fiyat veritabanı okunamadı)" in blind.text
 
 
 # ---------------------------------------------------------------------------------------------------------------

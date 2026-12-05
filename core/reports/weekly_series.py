@@ -19,13 +19,23 @@ from pathlib import Path
 from core.config.paths import LOG_DIR
 from core.market.calendar import ISTANBUL
 from core.reports.health import CRIT, OK, UNKNOWN, WARN
-from core.reports.slo import BRANCH, CI_API, HEARTBEATS_FILE, TARGETS, WINDOW, SloResult
+from core.reports.slo import (
+    BRANCH,
+    CI_API,
+    HEARTBEATS_FILE,
+    K129_UNCHECKED,
+    TARGETS,
+    WINDOW,
+    SloResult,
+)
 
 SERIES_FILE = LOG_DIR / "haftalik_slo" / "seri.csv"
 NEEDED = 4  # K-88 (3) for S2, K-93 (3) for two sources
 ACCURACY = "Veri doğruluğu"
 QUALITY = "Kalite (CI, kapsam)"
-FIELDS = ["hafta", *TARGETS, "dogruluk_degeri", "dogruluk_metni", "kayit_basi", "not", "not_k92"]
+FRESHNESS = "Veri tazeliği"
+# K-129 EK eki: "not_k129" holds K129_UNCHECKED while the row waits for its same-day repeat (pending in the S2 series)
+FIELDS = ["hafta", *TARGETS, "dogruluk_degeri", "dogruluk_metni", "kayit_basi", "not", "not_k92", "not_k129"]
 WEEKLY_DIR = LOG_DIR / "haftalik_slo"
 SAVED_LINE = re.compile(rf"^\s*({OK}|{WARN}|{CRIT}|{UNKNOWN}) ([^:]+): (—|%([0-9.]+)) \(hedef [^)]*\) · (.*)$")
 
@@ -101,9 +111,11 @@ def record(now: datetime, results: list[SloResult], beats: Path = HEARTBEATS_FIL
     elif datetime.fromisoformat(first) > start:
         note = f"kayıt eksik: bot kaydı {datetime.fromisoformat(first):%d.%m %H:%M}'de başlıyor, hafta {start:%d.%m %H:%M}"
     acc = by_name.get(ACCURACY)
+    fresh = by_name.get(FRESHNESS)
     row = {"hafta": now.date().isoformat(), **{n: (by_name[n].state if n in by_name else "") for n in TARGETS},
            "dogruluk_degeri": "" if acc is None or acc.value is None else f"{acc.value:.4f}",
-           "dogruluk_metni": acc.text if acc else "", "kayit_basi": first, "not": note, "not_k92": k92}
+           "dogruluk_metni": acc.text if acc else "", "kayit_basi": first, "not": note, "not_k92": k92,
+           "not_k129": K129_UNCHECKED if fresh is not None and K129_UNCHECKED in fresh.text else ""}
     rows = [r for r in read(path) if r["hafta"] != row["hafta"]] + [row]
     rows.sort(key=lambda r: r["hafta"])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -155,9 +167,10 @@ def _streak(rows: list[dict], names) -> int:
 
 
 def slo_streak(rows: list[dict]) -> int:
-    """Consecutive latest weeks with all seven SLOs on target and complete records (K-88 (3))."""
+    """Consecutive latest weeks with all seven SLOs on target and complete records (K-88 (3)). K-129 EK eki: a row
+    that waits for its same-day repeat ("not_k129") is pending, neither passed nor failed: the series skips it."""
 
-    return _streak(rows, TARGETS)
+    return _streak([r for r in rows if not r.get("not_k129")], TARGETS)
 
 
 def two_source(rows: list[dict]) -> tuple[int, bool, str]:
@@ -174,6 +187,9 @@ def summary_lines(rows: list[dict]) -> list[str]:
              two_source(rows)[2]]
     if rows and rows[-1].get("not"):
         lines.append(f"⚠️ {rows[-1]['not']}")
+    if rows and rows[-1].get("not_k129"):
+        lines.append(f"⏳ {rows[-1]['hafta']} satırı beklemede: {rows[-1]['not_k129']}; ölçüm bugün, veritabanı okununca "
+                     "bir kez tekrarlanır (seri bu satırla ilerlemez de sıfırlanmaz da)")
     return lines
 
 
