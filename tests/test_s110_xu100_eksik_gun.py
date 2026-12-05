@@ -699,9 +699,14 @@ def test_k129ek_fiyat_veritabani_okunamazsa_hicbir_gun_paydadan_cikmaz(tmp_path,
 # ---------------------------------------------------------------------------------------------------------------
 
 
+K129_NOTE = ("⚠️ XU100 eksik: 25.12.2026 mumu gelmedi; önceki kapanış (24.12.2026) kullanıldı, XU100 değişimi ve "
+             "göreli güç buna göre.")  # /tara's line (core/screen/command.py), the same in every message
+
+
 def test_sabah_tablosu_28_12_25_12_kapanisiyla_gelir_filtre_kaydi_25_12(caplog):
     """28.12 09:30: beklenen seans 25.12; K-129 dolgusuyla bütün hisseler taranır, tablo 'son kapanış 25.12.2026'.
-    Filtre kayıtlarının referans günü 25.12. XU100 notu mesajda yok (K-129 uygulama notu: bilerek eklenmedi). ERROR yok."""
+    Filtre kayıtlarının referans günü 25.12. S110 X6: mesaj /tara'daki 'XU100 eksik' notunu taşır (7b98f4b'de yoktu).
+    ERROR yok."""
 
     from core.screen import filtre_kayitlari as fk
 
@@ -714,15 +719,16 @@ def test_sabah_tablosu_28_12_25_12_kapanisiyla_gelir_filtre_kaydi_25_12(caplog):
         asyncio.run(scheduler.morning_screens_job(context(sent)))
 
     text = "\n".join(sent)
-    assert "son kapanış 25.12.2026 · 100 hisse" in text
-    assert "hazırlanamadı" not in text and "XU100 eksik" not in text
+    assert "son kapanış 25.12.2026 · 100 hisse" in text and "hazırlanamadı" not in text
+    assert text.count(K129_NOTE) == 1
     records = read_csv(fk.RECORDS)
     assert len(records) == 100 and {r["referans_tarihi"] for r in records} == {DAY.isoformat()}
     assert errors(caplog) == []
 
 
 def test_abonelik_25_12_aksami_hisseleri_25_12_ile_tarar(caplog):
-    """Raporun ardından abonelik (daily._screen_subscriptions): 100 hisse 25.12 verisiyle listelenir; XU100 notu yok."""
+    """Raporun ardından abonelik (daily._screen_subscriptions): 100 hisse 25.12 verisiyle listelenir. S110 X6: mesaj
+    /tara'daki 'XU100 eksik' notunu taşır (7b98f4b'de yoktu)."""
 
     caplog.set_level(logging.INFO)
     market(DAY, BEFORE)
@@ -733,14 +739,13 @@ def test_abonelik_25_12_aksami_hisseleri_25_12_ile_tarar(caplog):
         daily._screen_subscriptions(DAY, sent.append)
 
     assert len(sent) == 1 and "veri 25.12.2026" in sent[0] and "İlk liste: 100 hisse" in sent[0]
-    assert "XU100 eksik" not in sent[0]
+    assert K129_NOTE in sent[0].splitlines()
     assert errors(caplog) == []
 
 
-@pytest.mark.xfail(**XFAIL, reason="S110: abonelik ve sabah mesajı XU100 dolgusunu söylemez; gg_20 gibi XU100'e göre "
-                                   "ölçütler 24.12 kapanışıyla hesaplanır (K-129'da bilerek eklenmedi)")
 def test_abonelik_mesaji_xu100_dolgusunu_soyler():
-    """Güvenli beklenti: ölçüt XU100'e göre (gg_20) ve XU100 doldurulmuşsa mesaj bunu söyler."""
+    """S110 X6: ölçüt XU100'e göre (gg_20) ve XU100 doldurulmuşken abonelik mesajı /tara'daki notun aynısını taşır.
+    7b98f4b'de not yoktu (K-129 uygulama notu: abonelik ve sabah mesajına eklenmemişti)."""
 
     market(DAY, BEFORE)
     subscribe("s110_gg", "gg_20>0 ele=hayir", when(DAY, 12))
@@ -748,7 +753,28 @@ def test_abonelik_mesaji_xu100_dolgusunu_soyler():
     with at(when(DAY, 18, 40)):
         daily._screen_subscriptions(DAY, sent.append)
     assert len(sent) == 1 and "veri 25.12.2026" in sent[0]
-    assert "XU100 eksik" in sent[0]
+    assert K129_NOTE in sent[0].splitlines()
+
+
+def test_dolgusuz_gunde_abonelik_ve_sabah_mesaji_degismez():
+    """Koruma: XU100'ün de 25.12 mumu varsa dolgu yoktur. Abonelik mesajı, notsuz biçimlendiricinin
+    (subscriptions._message, note="") verdiğiyle bayt bayt aynıdır; sabah mesajında not yoktur."""
+
+    from core.screen import universe as scan_universe
+
+    market(DAY, DAY, xu_has_day=True)
+    subscribe("s110_hepsi", "kapanis>0 ele=hayir", when(DAY, 12))
+    evening: list[str] = []
+    with at(when(DAY, 18, 40)):
+        daily._screen_subscriptions(DAY, evening.append)
+        frames = {s: daily.adjusted_bars(s) for s in scan_universe.symbols("bist100", today=DAY)}
+    expected = subscriptions._message("s110_hepsi", "kapanis>0 ele=hayir", DAY, sorted(frames), None, "", frames)
+    morning: list[str] = []
+    with at(when(NEXT, 9, 30)):
+        asyncio.run(scheduler.morning_screens_job(context(morning)))
+
+    assert evening == [expected]
+    assert morning and not any("XU100 eksik" in text for text in morning)
 
 
 # ---------------------------------------------------------------------------------------------------------------

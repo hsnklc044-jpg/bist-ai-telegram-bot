@@ -147,6 +147,13 @@ def fill_benchmark(bench: pd.DataFrame, frames: dict[str, pd.DataFrame]) -> tupl
     return pd.concat([bench, row]), note
 
 
+def bench_line(result: Result) -> str:
+    """The K-129 note as every message shows it (/tara, subscriptions, the morning table; S110 X6); "" without a fill."""
+
+    note = getattr(result, "bench_note", "")
+    return f"⚠️ {note}" if note else ""
+
+
 def run(query: Query, frames: dict[str, pd.DataFrame], bench: pd.DataFrame,
         suspects: set[str] | None = None, actions=None) -> Result:
     from core.screen import elimination as E

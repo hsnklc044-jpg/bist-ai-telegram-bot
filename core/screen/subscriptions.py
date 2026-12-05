@@ -225,6 +225,7 @@ def run(day: date, live=None, path: Path | None = None, saved_path: Path | None 
         before = previous.get("symbols") if previous and previous.get("criteria") == criteria else None
         note = (f"(bugünkü rejim {result.regime}; rejim={query.regime} filtresi bugün listeyi boş bırakır, /piyasa)"
                 if result.regime_blocked else "")
+        note = "\n".join(part for part in (engine.bench_line(result), note) if part)  # S110 X6: /tara's K-129 line
         message = _message(name, criteria, day, symbols, before, note, frames)
         if message:
             out.messages.append(message)
@@ -258,7 +259,7 @@ def morning(day: date, live=None, path: Path | None = None, saved_path: Path | N
     results: dict[str, list[str]] = {}
     frames_all: dict = {}
     gg: dict[str, float] = {}
-    problems, empty, criteria_of_name = [], [], {}
+    problems, empty, criteria_of_name, filled = [], [], {}, []
     for name, chat in subscribed:
         criteria = criteria_of(name, saved_path)
         if criteria is None:
@@ -268,7 +269,11 @@ def morning(day: date, live=None, path: Path | None = None, saved_path: Path | N
             chat_id = int(chat) if str(chat).lstrip("-").isdigit() else None
             frames, bench = (live or _live)((universe_of or universe.symbols)(query.universe, chat_id))
             found = universe.suspects() if suspects is None else suspects
-            matches = engine.run(query, frames, bench, found).matches
+            result = engine.run(query, frames, bench, found)
+            matches = result.matches
+            line = engine.bench_line(result)
+            if line and line not in filled:  # S110 X6: /tara's K-129 line, once per message
+                filled.append(line)
         except Exception as exc:  # noqa: BLE001 - one screen never stops the others
             logger.exception("Morning list %s failed", name)
             problems.append(f"⚠️ Sabah listesi {name} hazırlanamadı: {type(exc).__name__}: {exc}")
@@ -322,7 +327,7 @@ def morning(day: date, live=None, path: Path | None = None, saved_path: Path | N
     code_of = mt.codes(criteria_of_name)
     last = max((df.index.max() for df in frames_all.values() if df is not None and len(df)), default=None)
     head = "🌅 Sabah filtre tablosu" + (f" · son kapanış {last:%d.%m.%Y}" if last is not None else "")
-    blocks = []
+    blocks = [html.escape(line) for line in filled]  # S110 X6: /tara's K-129 line, only when a scan used the fill
     if rows:
         try:
             blocks += mt.table_parts(rows, code_of)

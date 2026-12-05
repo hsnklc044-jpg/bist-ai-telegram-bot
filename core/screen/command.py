@@ -70,7 +70,7 @@ def format_result(result: engine.Result, card: dict | None, note: str = "", rows
                  f"{result.scanned} hisse tarandı · "
                  f"{len(result.matches)} hisse koşulları sağlıyor · sıra: {ORDER_TEXT[q.order]}")
     if result.bench_note:
-        lines.append(f"⚠️ {result.bench_note}")
+        lines.append(engine.bench_line(result))
     if result.ml_note:
         lines.append(f"🤖 {result.ml_note}")
     if result.regime:
