@@ -29,7 +29,15 @@ import pandas as pd
 
 from core.config.paths import LOG_DIR
 from core.config.trading import COMMISSION, SLIPPAGE
-from core.reports.forward import SYSTEMATIC, T95, VIEW_ORDER, _drift, _verdict, summarize
+from core.reports.forward import (
+    SYSTEMATIC,
+    T95,
+    VIEW_ORDER,
+    _drift,
+    _verdict,
+    not_finite_lines,
+    summarize,
+)
 
 PRIMARY_HORIZON = 5
 ROUND_TRIP_COST = 2 * (COMMISSION + SLIPPAGE)  # 0.30%
@@ -80,6 +88,8 @@ def first_decision(scored: pd.DataFrame, reference: dict,
             "low99_after_cost": _low99_after_cost(stats), "reference": ref["mean"] if ref else None,
             "drift": drift, "reasons": (reasons(rows, ref) if reasons and ref and "sapma" in drift else []),
         })
+        if stats.not_finite:  # S105: nothing was computed for this view; every such row is kept
+            views[-1]["not_finite"] = list(stats.not_finite)
     return {"rule": RULE, "horizon": PRIMARY_HORIZON, "views": views,
             "first_day": str(part["day"].min()), "last_day": str(part["day"].max())}
 
@@ -117,11 +127,15 @@ def research_log_draft(day: date, decision: dict) -> str:
     from core.reports.forward import MIN_DAYS, MIN_PERIODS
 
     results = "\n".join(
+        f"  - {v['view']}: {v['verdict']}, {v['days']} gün, {v['periods']} bağımsız dönem"  # S105: no number
+        + "".join(f"\n    - sonlu değil: {r}" for r in v["not_finite"])
+        if v.get("not_finite") else
         f"  - {v['view']}: {_p(v['mean'])} [{_p(v['low'])}, {_p(v['high'])}], {v['days']} gün, "
         f"{v['periods']} bağımsız dönem, isabet %{v['hit_rate'] * 100:.0f} → {v['verdict']}"
         for v in decision["views"])
     drift = "\n".join(
-        f"  - {v['view']}: geçmiş {_p(v['reference'])} → {v['drift'] or 'referans yok'}"
+        f"  - {v['view']}: geçmiş {_p(v['reference'])} → "
+        f"{v['drift'] or ('ölçülemedi' if v.get('not_finite') else 'referans yok')}"
         + "".join(f"\n    - neden? {r}" for r in v["reasons"])
         for v in decision["views"])
     passing = s5_passing(decision)
@@ -137,8 +151,9 @@ def research_log_draft(day: date, decision: dict) -> str:
 
 def _decision_text(day: date, decision: dict) -> str:
     lines = [f"📏 S4 canlı ölçüm: ilk karar ({day:%d.%m.%Y}, K-93, 5 seans, maliyet öncesi)"]
-    lines += [f"• {v['view']}: {_p(v['mean'])} [{_p(v['low'])}, {_p(v['high'])}] → {v['verdict']}"
-              for v in decision["views"]]
+    for v in decision["views"]:
+        lines.append(f"• {v['view']}: {_p(v['mean'])} [{_p(v['low'])}, {_p(v['high'])}] → {v['verdict']}")
+        lines += not_finite_lines(v.get("not_finite", []), "  ")  # S105
     lines.append("Karar bir kez yazıldı (logs/s4_ilk_karar.json); RESEARCH_LOG taslağı hazır. "
                  "Ölçümdür, yatırım önerisi değildir.")
     return "\n".join(lines)
