@@ -76,7 +76,9 @@ def _pct(x) -> str:
 
 
 def _label(part: dict) -> str:
-    """research.seen_label on the window of the run from the first start (the one the history row gives)."""
+    """research.seen_label on the window of the run from the first start (the one the history row gives). Only for a
+    row with no official verdict (PENDING_VERDICT or the information row): an official screening verdict, H2's and
+    H3's included, gets no label, so a rejection stays binding (merkez, 05.12.2026, task 6)."""
 
     return seen_label(part["runs"][STARTS[0]].equity.index[-1])
 
@@ -125,7 +127,7 @@ def report(result: dict, pending: bool = False) -> str:
     verdict = PENDING_VERDICT if pending else (
         "kabul – yalnız canlı ölçüme alınır (gerçek para yok)" if all(gates.values())
         else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")
-    label = _label(result)  # merkez (05.12.2026): describes the measured period only; the verdict is untouched
+    label = _label(result) if pending else ""  # merkez (05.12.2026): only with no official verdict (task 6)
     lines = [
         "Aşama 3 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md; H2/H3 nakdi: plan değişikliği 1).",
         f"Evren: geçmiş BIST 100 üyeliği | {POSITIONS} pozisyon | komisyon %0,10 + kayma %0,05 her yön",
@@ -263,7 +265,7 @@ def index_records(result: dict) -> list[dict]:
             "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
             "verdict": s.verdict if s else "veri yetersiz",
             "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
-            "label": _label(part),  # merkez (05.12.2026): research.seen_label on this row's window
+            # no label: the official screening verdict stays binding (merkez, 05.12.2026, task 6)
         })
     return rows
 
@@ -282,7 +284,7 @@ def records(result: dict, extra: bool = False, pending: bool = False) -> list[di
         "excess_high": s.high if s else None, "level": result["level"],
         "verdict": PENDING_VERDICT if extra or pending else (s.verdict if s else "veri yetersiz"),
         "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
-        "label": _label(result),  # merkez (05.12.2026): the measured period only; the verdict above is untouched
+        "label": _label(result) if extra or pending else "",  # only with no official verdict (task 6)
     }]
 
 

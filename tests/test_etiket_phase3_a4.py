@@ -1,9 +1,10 @@
 """merkez (05.12.2026, K-118), task 5: the window rule of research.seen_label for phase3 (a3) and a4.
 
 - phase3 (a3): every run measures candles up to SCREEN_END (load_frames, K-22), so before HOLDOUT_START. Its report
-  says "Sonuç türü: bilgi (görülmüş dönem): ..." under its "Evren:" line, and every history row it writes carries the
-  label (research.seen_label on the row's own window). The label only describes the measured period: H1 still gives
-  no official verdict (PENDING_VERDICT in the text and in both H1 rows, madde 8), H2 and H3 are judged as before.
+  says "Sonuç türü: bilgi (görülmüş dönem): ..." under its "Evren:" line, and the H1 history rows carry the label
+  (research.seen_label on the row's own window). The label only describes the measured period: H1 still gives no
+  official verdict (PENDING_VERDICT in the text and in both H1 rows, madde 8). Task 6 (merkez, 05.12.2026): the H2
+  and H3 rows carry the official screening verdict and so no label (tests/test_a3_etiket_daralt.py).
 - a4 stays unlabelled, its official run on 27.04.2027 (OPEN_DATE) included. That run's window does not end after
   HOLDOUT_START, though: the screening window is 2023-08-01 – 30.10.2026 (docs/RESEARCH_PROGRAM.md §2) and load_frames
   cuts at SCREEN_END whenever it runs, so the window rule would label it too. Labelling a4 needs merkez's decision; the
@@ -59,13 +60,13 @@ class Phase3Test(_Phase3Run):
         self.assertNotIn("KARAR: kabul", text)
         self.assertNotIn("KARAR: red", text)
 
-    def test_a_run_writes_the_label_on_every_history_row(self):
+    def test_a_run_writes_the_label_on_the_h1_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             text = self.main(Path(tmp) / "history.csv")
             rows = _rows(Path(tmp) / "history.csv")
         self.assertIn(LINE, text)
         self.assertEqual(len(rows), 6)  # H1 on both universes, H2 and H3 each with its strict-cash row
-        self.assertEqual({r["label"] for r in rows}, {SEEN})
+        self.assertEqual([r["label"] for r in rows], [SEEN] * 2 + [""] * 4)  # H1 pending; H2/H3 official (task 6)
         self.assertEqual([r["verdict"] for r in rows[:2]], [phase3.PENDING_VERDICT] * 2)
 
 
@@ -81,7 +82,7 @@ class OldRowsTest(_Phase3Run):
         self.assertEqual(header.decode("utf-8"), ",".join(history.FIELDS))  # only the header line is widened
         self.assertTrue(rest.startswith(OLD_A3.encode("utf-8")))  # the old row, byte for byte
         self.assertIsNone(rows[0]["label"])  # it reads as a row without a label
-        self.assertEqual({r["label"] for r in rows[1:]}, {SEEN})
+        self.assertEqual([r["label"] for r in rows[1:]], [SEEN] * 2 + [""] * 4)  # H1 pending; H2/H3 (task 6)
 
 
 class A4Test(_Market):

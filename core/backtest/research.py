@@ -125,8 +125,9 @@ def seen_label(last_day) -> str:
     """merkez (05.12.2026, K-118): a result measured only on sessions before HOLDOUT_START is on the period already seen,
     so it is information only: SEEN_PERIOD ("bilgi (görülmüş dönem)"), on the report and on every history.csv row of
     the run. research_report cuts every run there, so every research run carries it; "" for a window reaching the
-    holdout. phase3 (a3) uses the same rule. a4 does not: its screening window also ends at SCREEN_END, so the rule
-    would label its official 27.04.2027 run too; that is merkez's decision (task 5, 05.12.2026)."""
+    holdout. phase3 (a3) uses the same rule, only for rows with no official verdict (task 6). a4 does not: its
+    screening window also ends at SCREEN_END, so the rule would label its official 27.04.2027 run too; merkez left a4
+    unlabelled (task 5, 05.12.2026)."""
 
     return SEEN_PERIOD if pd.Timestamp(last_day) < HOLDOUT_START else ""
 
