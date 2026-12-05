@@ -1,0 +1,754 @@
+"""
+S110 (KUSURLAR): 25.12.2026 Cuma, BIST açık. Yahoo bütün hisselerin günlük mumunu verir, XU100.IS'in mumunu vermez
+(2023, 2024 ve 2025'te de 25 Aralık XU100 satırı yok). baaaf21'de günlük canlı çalışmanın işleri (bot/scheduler.py)
+o gün ve ertesi seans 28.12'de ne yapar?
+
+Her iş için üç soru: (a) çöker ya da durur mu, (b) `| ERROR |` satırı yazar mı, (c) sessizce bayat ya da yanlış veri
+kullanır mı. Gözlenen güvenli davranış normal testle sabitlenir. Güvensiz davranışın testi güvenli beklentiyi yazar ve
+xfail(strict=True, raises=AssertionError) ile işaretlidir; üretim kodu değişmedi.
+
+Merkez kararı (03.12): kayıtlı canlı S4 yolu kodda ve veride değişmez, eksik XU100 satırı elle doldurulmaz. S4 / ileri
+ölçüm testleri yalnız bugünkü davranışı sabitler, değişiklik önermez.
+
+Veri sentetiktir (tests/helpers.make_ohlcv, testin geçici market.db'si); ağ, gerçek data/*.db ve gerçek Telegram yok.
+Hisse adları gerçek listelerden (data/universe.csv ve 25.12.2026 BIST 100 üyeliği), fiyatları sentetik.
+Bulgular: QuantBIST-araclar/cikti/koordinator/s110_0612/bulgular.md
+"""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import logging
+from collections import Counter
+from contextlib import ExitStack, contextmanager
+from datetime import date, datetime
+from types import SimpleNamespace
+from unittest import mock
+
+import pandas as pd
+import pytest
+
+from bot import scheduler
+from core.market import store
+from core.market.calendar import ISTANBUL, is_session_day
+from core.market.universe import BENCHMARK, load_universe
+from core.reports import daily, forward, health, runs, slo
+from core.screen import command, subscriptions
+from core.screen import universe as screen_universe
+from tests.helpers import make_ohlcv
+
+DAY, BEFORE, NEXT = date(2026, 12, 25), date(2026, 12, 24), date(2026, 12, 28)
+UNIVERSE = load_universe()
+STOCK = UNIVERSE[0]
+SYMBOLS = sorted(set(UNIVERSE) | set(screen_universe.symbols("bist100", today=DAY)))
+# every module that imported now_istanbul by name (the calendar's own one covers drop_open_candle and the rest)
+CLOCK = ("core.market.calendar", "core.reports.daily", "core.reports.health", "core.reports.runs", "core.signals_log",
+         "core.ledger.paper", "core.alerts.log", "bot.scheduler")
+XFAIL = {"strict": True, "raises": AssertionError}
+
+
+def _sessions(df: pd.DataFrame) -> pd.DataFrame:
+    return df[[is_session_day(t.date()) for t in df.index]]
+
+
+FRAMES = {s: _sessions(make_ohlcv(rows=400, seed=i, end="2027-02-26")) for i, s in enumerate(SYMBOLS)}
+XU100 = _sessions(make_ohlcv(rows=400, seed=999, end="2027-02-26"))
+
+
+def _rows(symbol: str, df: pd.DataFrame) -> list[tuple]:
+    return [(symbol, t.date().isoformat(), float(o), float(h), float(lo), float(c), float(v))
+            for t, o, h, lo, c, v in zip(df.index, df["open"], df["high"], df["low"], df["close"], df["volume"],
+                                         strict=True)]
+
+
+ROWS = {s: _rows(s, df) for s, df in FRAMES.items()}
+XU100_ROWS = _rows(BENCHMARK, XU100)
+
+
+def market(until: date = DAY, bench_until: date = BEFORE, xu_has_day: bool = False) -> None:
+    """The test's market.db as Yahoo leaves it: the stocks up to `until`, XU100 up to `bench_until` and, unless
+    `xu_has_day`, never a 25.12 row (it does not come later either)."""
+
+    end, bench_end = until.isoformat(), bench_until.isoformat()
+    rows = [r for s in SYMBOLS for r in ROWS[s] if r[1] <= end]
+    rows += [r for r in XU100_ROWS if r[1] <= bench_end and (xu_has_day or r[1] != DAY.isoformat())]
+    with store._connect() as conn:
+        conn.executemany("INSERT OR REPLACE INTO prices VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
+
+def close(symbol: str, day: date, column: str = "close") -> float:
+    df = XU100 if symbol == BENCHMARK else FRAMES[symbol]
+    return float(df.loc[pd.Timestamp(day), column])
+
+
+@contextmanager
+def at(now: datetime):
+    with ExitStack() as stack:
+        for name in CLOCK:
+            stack.enter_context(mock.patch(f"{name}.now_istanbul", return_value=now))
+        yield
+
+
+def when(day: date, hour: int, minute: int = 0) -> datetime:
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=ISTANBUL)
+
+
+def errors(caplog) -> list[str]:
+    return [f"{r.name}: {r.getMessage()[:300]}" for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def context(sent: list, name: str | None = None):
+    async def send_message(chat_id, text, **kwargs):
+        sent.append(text)
+
+    return SimpleNamespace(bot=SimpleNamespace(send_message=send_message),
+                           job=SimpleNamespace(chat_id=7, name=name), job_queue=mock.Mock())
+
+
+def subscribe(name: str, criteria: str, now: datetime) -> None:
+    command._append_saved(command.SCREENS_FILE, name, criteria, now)
+    answer = subscriptions.subscribe_text([name], 7, now=now)
+    assert answer.startswith("🔔 Abone olundu"), answer
+
+
+def read_csv(path) -> list[dict]:
+    with open(path, encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# daily_report_job (and the Windows task: the same daily.main --send)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def daily_run(tmp_path, monkeypatch):
+    """daily.main through scheduler.daily_report_job with the test's files. Left out, because they never read XU100:
+    the backup line (disk), the macro update (network), the Friday model refit (core/ml/signal_filter.py has no XU100)
+    and scenario cards (research data up to SCREEN_END 30.10.2026), and the first-source notice."""
+
+    real_paths, real_main = daily.Paths, daily.main
+    monkeypatch.setattr(daily, "Paths", lambda *a, **k: real_paths(tmp_path / "ledger.csv", tmp_path / "orders.csv",
+                                                                   tmp_path / "alerts.csv", tmp_path / "equity.csv"))
+    monkeypatch.setattr(forward, "EQUITY_LOG_FILE", tmp_path / "equity.csv")
+    monkeypatch.setattr(daily, "main", lambda argv: real_main(
+        [str(tmp_path / "logs") if a == "logs" else a for a in argv]))
+    sent: list[str] = []
+    monkeypatch.setattr(daily, "send_telegram", lambda text, *a, **k: sent.append(text))
+    monkeypatch.setattr("core.infrastructure.settings.require_bot_settings",
+                        lambda: SimpleNamespace(bot_token="x", chat_id=1))
+    for name in ("_update_macro", "_refit_signal_model", "_refresh_scenario_cards", "_first_source_connection"):
+        monkeypatch.setattr(daily, name, lambda *a, **k: None)
+    monkeypatch.setattr(daily, "_with_backup_line", lambda text: text)
+
+    def run(until: date, bench_until: date, now: datetime) -> list[str]:
+        def yahoo(symbols, update=None, sleep=None):  # store.update's statuses for an answer without new XU100 row
+            market(until, bench_until)
+            return dict.fromkeys(symbols, "incremental")
+
+        monkeypatch.setattr(daily, "update_prices", yahoo)
+        sent.clear()
+        with at(now):
+            asyncio.run(scheduler.daily_report_job(SimpleNamespace()))
+        return list(sent)
+
+    return run
+
+
+def test_gunluk_rapor_isi_25_12_gonderir_error_yazmaz_ve_28_12_kendiliginden_duzelir(daily_run, tmp_path, caplog):
+    """25.12 18:30: rapor gider, veri günü 25.12, K-129 notu var (B-006 doğrulandı); sanal hesap değeri, canlı ölçüm
+    ('daily') ve eleme kayıtları 25.12 tarihli. Tazelik kaydı xu100=0 (Veri tazeliği SLO'su o günü kaçırır). ERROR yok.
+    28.12 18:30: XU100'ün 28.12 mumu gelir; not kalkar, rapor normal."""
+
+    caplog.set_level(logging.INFO)
+    sent = daily_run(DAY, BEFORE, when(DAY, 18, 30))
+
+    last = runs.read_runs()[-1]
+    assert (last.status, last.data_day) == ("sent", DAY.isoformat())
+    assert "25.12.2026 kapanışı" in sent[0]
+    assert "XU100 eksik: 25.12.2026 mumu gelmedi; önceki kapanış (24.12.2026) kullanıldı" in sent[0]
+    assert errors(caplog) == []
+    fresh = read_csv(slo.FRESHNESS_FILE)[-1]
+    assert (fresh["date"], fresh["have"], fresh["total"], fresh["xu100"]) == (DAY.isoformat(), "117", "117", "0")
+    logged = Counter((r["source"], r["data_date"]) for r in read_csv(tmp_path / "signal_log.csv"))
+    assert logged[("daily", DAY.isoformat())] == len(UNIVERSE)
+    assert logged[("eleme", DAY.isoformat())] == 100
+    assert [r["date"] for r in read_csv(tmp_path / "equity.csv")] == [DAY.isoformat()]
+
+    sent = daily_run(NEXT, NEXT, when(NEXT, 18, 30))
+
+    last = runs.read_runs()[-1]
+    assert (last.status, last.data_day) == ("sent", NEXT.isoformat())
+    assert "28.12.2026 kapanışı" in sent[0] and "XU100 eksik" not in sent[0]
+    assert errors(caplog) == []
+    assert read_csv(slo.FRESHNESS_FILE)[-1]["xu100"] == "1"
+
+
+def test_yahoo_xu100_icin_yeni_satir_vermeyince_guncelleme_basarisiz_sayilmaz(monkeypatch):
+    """Yahoo XU100'e 24.12'ye kadar veri verir: store.update 'incremental' der, 'failed' ya da 'empty' değil. Bu yüzden
+    Ö56'nın 'Yahoo yok' yolu (10 dakika bekleyip yeniden deneme, ikinci kaynak mesajı) açılmaz; gün K-129 ile 25.12."""
+
+    from core.market import provider as provider_module
+    from tests.helpers import FakeProvider
+
+    fake = FakeProvider()
+    monkeypatch.setattr(provider_module, "_provider", fake)
+    symbols = [BENCHMARK, *UNIVERSE[:3]]
+    market(BEFORE, BEFORE)
+    for s in UNIVERSE[:3]:
+        fake.overrides[s] = FRAMES[s].loc[:str(DAY)]
+    fake.overrides[BENCHMARK] = XU100.loc[:str(BEFORE)]
+
+    status = daily.update_prices(symbols, sleep=lambda seconds: pytest.fail("ağ beklemesine girmemeli"))
+
+    assert set(status.values()) == {"incremental"}
+    assert (store.last_date(BENCHMARK), store.last_date(UNIVERSE[0])) == (BEFORE, DAY)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# signal_track_job (hourly, during the session)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def test_saatlik_sinyal_takibi_25_12_xu100_okumaz(tmp_path, monkeypatch, caplog):
+    """K-65 saatlik takip yalnız açık sinyallerin hisselerinin saatlik mumlarını ister; XU100 eksikliği bu işi etkilemez."""
+
+    from core.signals import live
+    from core.signals import store as book
+
+    path = tmp_path / "signals.db"
+    monkeypatch.setattr(live, "SIGNALS_DB", path)
+    conn = book.connect(path)
+    try:
+        book.add(conn, BEFORE, STOCK, 10.0)
+    finally:
+        conn.close()
+    asked = []
+    monkeypatch.setattr("core.market.hourly.load_hourly",
+                        lambda tickers, **kw: asked.append(list(tickers)) or SimpleNamespace(frames={}))
+    sent: list[str] = []
+    caplog.set_level(logging.INFO)
+
+    with at(when(DAY, 11, 5)):
+        asyncio.run(scheduler.signal_track_job(context(sent)))
+
+    assert asked == [[STOCK]]
+    assert sent == [] and errors(caplog) == []
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# report_watch_job (20:00) and the health checks it calls
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def watch(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.config.paths.LOG_DIR", tmp_path / "logs")  # the alert state file
+
+    def run(day: date) -> list[str]:
+        runs.record_run(when(day, 18, 30), "sent", day)
+        sent: list[str] = []
+        with at(when(day, 20)):
+            asyncio.run(scheduler.report_watch_job(context(sent, scheduler.WATCH_JOB)))
+        return sent
+
+    return run
+
+
+def _alert(sent: list[str], name: str) -> str | None:
+    return next((t for t in sent if f"· {name} ·" in t), None)
+
+
+def test_20_kontrolu_25_12_iki_uyari_gonderir_28_12_fiyat_uyarisi_kalkar(watch, caplog):
+    """25.12 20:00: 'Fiyat verisi' (XU100 1 seans geride) ve 'Veri kalitesi' (XU100 bayat son mum) UYARI'sı gider.
+    'Fiyat verisi'nin etkisi ve yapılacağı yanlış yönlendirir: hisseler güncel, sorun internet değil. ERROR yok.
+    28.12 20:00: 'Fiyat verisi' düzelir; 'Veri kalitesi' bu kez 'eksik seans: XU100 25.12' ile yeniden gider."""
+
+    caplog.set_level(logging.INFO)
+    market(DAY, BEFORE)
+    sent = watch(DAY)
+
+    price, quality = _alert(sent, "Fiyat verisi"), _alert(sent, "Veri kalitesi")
+    assert "XU100 son kapanış 24.12.2026; 1 seans geride" in price
+    assert "Etkisi: rapor ve uyarılar eski fiyatlarla hesaplanır" in price
+    assert "Yapılacak: internet bağlantısı; ertesi gün kendiliğinden düzelir" in price
+    assert "bayat son mum/veri yok (1): XU100 24.12.2026 (1 seans geride)" in quality
+    assert errors(caplog) == []
+
+    market(NEXT, NEXT)
+    sent = watch(NEXT)
+
+    assert _alert(sent, "Fiyat verisi") is None
+    assert "eksik seans (1): XU100 25.12" in _alert(sent, "Veri kalitesi")
+    assert errors(caplog) == []
+
+
+def test_veri_kalitesi_uyarisi_otuz_seans_surer_ve_uc_gunde_bir_yinelenir():
+    """'Veri kalitesi' son 30 seansa bakar; XU100'ün 25.12 boşluğu 05.02.2027 akşamına kadar pencerededir ve kontrol
+    UYARI kalır (yapılacak: KAP, corporate_actions/candle_exceptions; eksik endeks seansı için uygulanamaz).
+    08.02.2027'de pencereden çıkar. Aynı uyarı 25.12'den 04.02'ye 13 kez gider (REPEAT_AFTER_DAYS=3, hafta içi 20:00)."""
+
+    from core.market import quality
+
+    market(date(2027, 2, 8), date(2027, 2, 8))
+    assert quality.recent_sessions(date(2027, 2, 5))[0] == DAY
+    assert quality.recent_sessions(date(2027, 2, 8))[0] == NEXT
+
+    with at(when(date(2027, 2, 5), 20)):
+        inside = health.data_quality_check(when(date(2027, 2, 5), 20))
+    with at(when(date(2027, 2, 8), 20)):
+        after = health.data_quality_check(when(date(2027, 2, 8), 20))
+
+    assert inside.state == health.WARN and "eksik seans (1): XU100 25.12" in inside.text
+    assert "XU100" not in after.text
+
+
+def test_veri_kalitesi_uyarisinin_yinelenme_sayisi(tmp_path):
+    """REPEAT_AFTER_DAYS=3 ile aynı 'Veri kalitesi|⚠️' anahtarı 25.12–05.02 arasında 13 akşam gönderilir."""
+
+    check = health.Check("Veri kalitesi", health.WARN, "eksik seans (1): XU100 25.12")
+    state, count = tmp_path / "alerts_sent.json", 0
+    for day in pd.date_range("2026-12-25", "2027-02-05").date:
+        if day.weekday() < 5:  # the 20:00 job runs Monday to Friday, holidays too
+            count += len(scheduler.due_alerts([check], when(day, 20), state))
+    assert count == 13
+
+
+def _quality_alerts_on_29_12(watch, xu_has_day: bool) -> list[str]:
+    """28.12 akşamı kontrol bir kez çalışır; 29.12'de bir hissede yeni, gerçek bir veri sorunu (sıfır kapanış) çıkar."""
+
+    market(NEXT, NEXT, xu_has_day=xu_has_day)
+    watch(NEXT)
+    market(date(2026, 12, 29), date(2026, 12, 29), xu_has_day=xu_has_day)
+    with store._connect() as conn:
+        conn.execute("UPDATE prices SET open = 0, high = 0, low = 0, close = 0 WHERE symbol = ? AND date = ?",
+                     (STOCK, "2026-12-29"))
+    return watch(date(2026, 12, 29))
+
+
+def test_xu100_tamken_yeni_veri_sorunu_ayni_aksam_bildirilir(watch):
+    """Karşılaştırma: XU100'de 25.12 varken 29.12'deki yeni sorun 29.12 20:00'de bildirilir."""
+
+    quality = _alert(_quality_alerts_on_29_12(watch, xu_has_day=True), "Veri kalitesi")
+    assert quality is not None and STOCK.removesuffix(".IS") in quality
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: XU100 25.12 boşluğu 'Veri kalitesi'ni 30 seans UYARI'da tutar; aynı uyarı "
+                                   "anahtarı yüzünden yeni bir veri sorunu 3 güne kadar bildirilmez")
+def test_xu100_boslugu_varken_yeni_veri_sorunu_ayni_aksam_bildirilir(watch):
+    """Güvenli beklenti: 29.12'de çıkan yeni sorun, XU100 boşluğu pencerede olsa da 29.12 20:00'de bildirilir.
+    Bugün: 28.12'de gönderilen 'Veri kalitesi|⚠️' anahtarı 31.12'ye kadar yeni sorunu da susturur."""
+
+    quality = _alert(_quality_alerts_on_29_12(watch, xu_has_day=False), "Veri kalitesi")
+    assert quality is not None and STOCK.removesuffix(".IS") in quality
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# prediction_ledger_job (19:15): the prediction ledger (K-110/K-112) and the filter record's 20-session results
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ledger(tmp_path, monkeypatch):
+    """Geçici tahmin defteri: bir hisse satırı ve bir XU100 satırı, ikisi de 18.12'de yazılmış, son tarih 25.12,
+    hedef hiç gelmez. baaaf21'in docs/TAHMIN_DEFTERI.csv'sinde bu aralıkta otomatik satır yok; risk yeni satırdadır."""
+
+    from core.research import tahmin_defteri as td
+
+    def row(**values):
+        out = dict.fromkeys(td.COLUMNS, "")
+        out.update(tarih="2026-12-18", kayit_turu="tahmin", kaynak="s110", yon="yukari", tetik_turu="hemen",
+                   son_tarih=DAY.isoformat(), isaretleme="otomatik", cozum_kurali="K-110", **values)
+        return out
+
+    path, results = tmp_path / "TAHMIN_DEFTERI.csv", tmp_path / "tahmin_sonuclari.csv"
+    td.write([row(id="T-S110-1", varlik=STOCK.removesuffix(".IS"), sembol=STOCK, hedef_seviye="1000000"),
+              row(id="T-S110-2", varlik="XU100", sembol=BENCHMARK, hedef_seviye="100000000")], path)
+    monkeypatch.setattr(td, "LEDGER", path)
+    monkeypatch.setattr(td, "RESULTS", results)
+    return results
+
+
+def _ledger_job(day: date) -> list[str]:
+    sent: list[str] = []
+    with at(when(day, 19, 15)):
+        asyncio.run(scheduler.prediction_ledger_job(context(sent)))
+    return sent
+
+
+def test_tahmin_defteri_isi_25_12_ve_28_12_coker_degil_error_yazmaz(ledger, caplog):
+    """25.12 19:15: son tarihi gelmeyen satır işaretlenmez. 28.12 19:15: iki satır da işaretlenir ve mesaj gider."""
+
+    caplog.set_level(logging.INFO)
+    market(DAY, BEFORE)
+    assert _ledger_job(DAY) == []
+    market(NEXT, NEXT)
+    sent = _ledger_job(NEXT)
+
+    assert len(sent) == 1 and "T-S110-1" in sent[0] and "T-S110-2" in sent[0]
+    assert errors(caplog) == []
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: son tarihi 25.12 olan satırın XU100'e göre getirisi XU100'ün 24.12 kapanışıyla "
+                                   "sessizce hesaplanır")
+def test_tahmin_defteri_xu100_goreli_getiriyi_24_12_kapanisiyla_doldurmaz(ledger):
+    """Modülün kendi kuralı: eksik veri alanı boş bırakır. Güvenli beklenti: XU100'ün 25.12 kapanışı yokken
+    getiri_xu100_goreli boş. Bugün: 24.12 kapanışı 25.12'ninmiş gibi kullanılır."""
+
+    market(NEXT, NEXT)
+    _ledger_job(NEXT)
+    row = {r["id"]: r for r in read_csv(ledger)}["T-S110-1"]
+    tl = close(STOCK, DAY) / close(STOCK, date(2026, 12, 18)) - 1
+    stale = tl - (close(BENCHMARK, BEFORE) / close(BENCHMARK, date(2026, 12, 18)) - 1)
+    assert row["getiri_xu100_goreli"] == "", f"24.12 kapanışıyla hesaplanmış: {stale:.4f}"
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: XU100 satırı son tarih 25.12'nin kapanışı hiç gelmeden 24.12 kapanışına göre "
+                                   "sonuçlanır ve sonuç tarihi 25.12 yazılır")
+def test_tahmin_defteri_xu100_satiri_son_gun_kapanisi_olmadan_sonuclanmaz(ledger):
+    """K-110: pencere tarih < kapanış ≤ son_tarih. XU100'de 25.12 hiç yokken güvenli beklenti: satır bekler ya da
+    'olculemez' olur. Bugün: 28.12'de 'tutmadi, 2026-12-25' yazılır."""
+
+    market(NEXT, NEXT)
+    _ledger_job(NEXT)
+    row = {r["id"]: r for r in read_csv(ledger)}.get("T-S110-2")
+    assert row is None or row["sonuc"] == "olculemez", row
+
+
+@pytest.fixture
+def filter_record(ledger):
+    from core.screen import filtre_kayitlari as fk
+
+    def add(written: date, ref: date) -> None:
+        fk.append_records([fk.Record(STOCK.removesuffix(".IS"), ["s110"], ref, close(STOCK, ref))], written)
+
+    return add
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: filtre kaydının 20 seansı XU100 günleriyle sayılır; penceresi 25.12'yi içeren "
+                                   "kayıtlar 21 seans sonra sonuçlanır")
+def test_filtre_sonucu_20_seansi_takvime_gore_sayar(filter_record):
+    """01.12 referanslı kaydın 20. seansı 29.12'dir. Güvenli beklenti: sonuç 29.12 akşamı, bitiş 29.12.
+    Bugün: XU100'de 25.12 olmadığından 30.12'de, bitiş 30.12 (21 seans) yazılır."""
+
+    filter_record(date(2026, 12, 2), date(2026, 12, 1))
+    for day in (date(2026, 12, 29), date(2026, 12, 30)):
+        market(day, day)
+        _ledger_job(day)
+    from core.screen import filtre_kayitlari as fk
+
+    (row,) = read_csv(fk.RESULTS)
+    assert (row["bitis_tarihi"], row["isaretlendi"]) == ("2026-12-29", "2026-12-29")
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: 28.12 sabah kayıtlarının (referans 25.12) XU100'e göre sonucu kalıcı boş kalır, "
+                                   "'not' sütunu nedenini söylemez")
+def test_filtre_kaydi_referans_25_12_xu100_goreli_bosken_nedenini_yazar(filter_record):
+    """Referans günü 25.12 olan kayıt 25.01.2027'de sonuçlanır; XU100'ün 25.12 kapanışı olmadığından göreli getiri boş.
+    Güvenli beklenti: boşluğun nedeni 'not' sütununda (XU100). Bugün: 'not' boş, 'veri yok' yalnız hisse için yazılır."""
+
+    filter_record(NEXT, DAY)
+    market(date(2027, 1, 25), date(2027, 1, 25))
+    _ledger_job(date(2027, 1, 25))
+    from core.screen import filtre_kayitlari as fk
+
+    (row,) = read_csv(fk.RESULTS)
+    assert row["bitis_tarihi"] == "2027-01-25" and row["nominal_yuzde"] and row["xu100_goreli_yuzde"] == ""
+    assert "XU100" in row["not"], row
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# otonom_summary_job (21:00) and the weekly SLO series (Saturday)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _freshness_week(path, xu_has_day: bool) -> None:
+    """The rows the 18:30 runs write (daily._record_freshness): every stock fresh, XU100 fresh except on 25.12."""
+
+    for day in (date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23), BEFORE, DAY):
+        slo.record_freshness(day, 117, 117, xu_has_day or day != DAY, path=path, now=when(day, 18, 32))
+
+
+def test_otonom_ozeti_25_12_veri_tazeligi_uyarisi_yazar_error_yok(tmp_path, monkeypatch, caplog):
+    """21:00 özeti 'Veri tazeliği' SLO'sunu ⚠️ yazar (yalnız XU100 yüzünden; hisselerin hepsi güncel). S4 kontrolü
+    (s4_decision.run) çöker değil. ERROR yok."""
+
+    from core import otonom
+    from core.reports import s4_decision
+
+    caplog.set_level(logging.INFO)
+    market(DAY, BEFORE)
+    _freshness_week(slo.FRESHNESS_FILE, xu_has_day=False)
+    monkeypatch.setattr(otonom, "branches_line", lambda: "✅ Dallar: test")  # git, not XU100
+    for name in ("DECISION_FILE", "NOTICE_FILE", "PENDING_FILE"):
+        monkeypatch.setattr(s4_decision, name, tmp_path / f"{name}.json")
+    monkeypatch.setattr(s4_decision, "DRAFT_DIR", tmp_path / "taslak")
+    sent: list[str] = []
+
+    with at(when(DAY, 21)):
+        asyncio.run(scheduler.otonom_summary_job(context(sent)))
+
+    assert len(sent) == 1 and "⚠️ Veri tazeliği" in sent[0]
+    assert errors(caplog) == []
+
+
+def test_cumartesi_26_12_slo_serisi_yalniz_xu100_yuzunden_sifirlanir(tmp_path):
+    """MATURITY S2: 'SLO'lar art arda 4 hafta hedefte', 4/4 en erken 26.12.2026 (05.12, 12.12, 19.12, 26.12).
+    26.12 21:00 ölçümünde Veri tazeliği %80 (4/5 seans; '25.12 XU100 yok'); hafta tutmaz, seri 0'a döner.
+    Karşılaştırma: XU100'de 25.12 olsaydı seri 4/4 olurdu. 02.01.2027'de tazelik yine hedefte (kendiliğinden düzelir).
+    Diğer altı SLO burada hedefte varsayılır; yalnız Veri tazeliği gerçek kayıttan ölçülür."""
+
+    from core.reports import weekly_series as ws
+
+    beats = tmp_path / "heartbeats.csv"
+    beats.write_text("at,pid\n2026-11-01T00:00:00+03:00,1\n", encoding="utf-8")
+
+    def streak(xu_has_day: bool) -> tuple[int, slo.SloResult]:
+        fresh, series = tmp_path / f"fresh_{xu_has_day}.csv", tmp_path / f"seri_{xu_has_day}.csv"
+        _freshness_week(fresh, xu_has_day)
+        others = [slo.SloResult(n, health.OK, 1.0, "") for n in slo.TARGETS if n != "Veri tazeliği"]
+        for saturday in (date(2026, 12, 5), date(2026, 12, 12), date(2026, 12, 19)):
+            ws.record(when(saturday, 21), [*others, slo.SloResult("Veri tazeliği", health.OK, 1.0, "")], beats, series)
+        measured = slo.freshness(when(date(2026, 12, 26), 21), fresh)
+        ws.record(when(date(2026, 12, 26), 21), [*others, measured], beats, series)
+        return ws.slo_streak(ws.read(series)), measured
+
+    count, measured = streak(xu_has_day=False)
+    assert (count, measured.state, measured.value) == (0, health.WARN, 0.8)
+    assert "25.12 XU100 yok" in measured.text
+    assert streak(xu_has_day=True)[0] == 4
+
+    for day in (NEXT, date(2026, 12, 29), date(2026, 12, 30), date(2026, 12, 31)):
+        slo.record_freshness(day, 117, 117, True, path=tmp_path / "fresh_False.csv", now=when(day, 18, 32))
+    assert slo.freshness(when(date(2027, 1, 2), 21), tmp_path / "fresh_False.csv").state == health.OK
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# morning_screens_job (28.12 09:30) and the evening subscriptions (after the 25.12 report)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def test_sabah_tablosu_28_12_25_12_kapanisiyla_gelir_filtre_kaydi_25_12(caplog):
+    """28.12 09:30: beklenen seans 25.12; K-129 dolgusuyla bütün hisseler taranır, tablo 'son kapanış 25.12.2026'.
+    Filtre kayıtlarının referans günü 25.12. XU100 notu mesajda yok (K-129 uygulama notu: bilerek eklenmedi). ERROR yok."""
+
+    from core.screen import filtre_kayitlari as fk
+
+    caplog.set_level(logging.INFO)
+    market(DAY, BEFORE)
+    subscribe("s110_hepsi", "kapanis>0 ele=hayir", when(NEXT, 8))
+    sent: list[str] = []
+
+    with at(when(NEXT, 9, 30)):
+        asyncio.run(scheduler.morning_screens_job(context(sent)))
+
+    text = "\n".join(sent)
+    assert "son kapanış 25.12.2026 · 100 hisse" in text
+    assert "hazırlanamadı" not in text and "XU100 eksik" not in text
+    records = read_csv(fk.RECORDS)
+    assert len(records) == 100 and {r["referans_tarihi"] for r in records} == {DAY.isoformat()}
+    assert errors(caplog) == []
+
+
+def test_abonelik_25_12_aksami_hisseleri_25_12_ile_tarar(caplog):
+    """Raporun ardından abonelik (daily._screen_subscriptions): 100 hisse 25.12 verisiyle listelenir; XU100 notu yok."""
+
+    caplog.set_level(logging.INFO)
+    market(DAY, BEFORE)
+    subscribe("s110_hepsi", "kapanis>0 ele=hayir", when(DAY, 12))
+    sent: list[str] = []
+
+    with at(when(DAY, 18, 40)):
+        daily._screen_subscriptions(DAY, sent.append)
+
+    assert len(sent) == 1 and "veri 25.12.2026" in sent[0] and "İlk liste: 100 hisse" in sent[0]
+    assert "XU100 eksik" not in sent[0]
+    assert errors(caplog) == []
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: abonelik ve sabah mesajı XU100 dolgusunu söylemez; gg_20 gibi XU100'e göre "
+                                   "ölçütler 24.12 kapanışıyla hesaplanır (K-129'da bilerek eklenmedi)")
+def test_abonelik_mesaji_xu100_dolgusunu_soyler():
+    """Güvenli beklenti: ölçüt XU100'e göre (gg_20) ve XU100 doldurulmuşsa mesaj bunu söyler."""
+
+    market(DAY, BEFORE)
+    subscribe("s110_gg", "gg_20>0 ele=hayir", when(DAY, 12))
+    sent: list[str] = []
+    with at(when(DAY, 18, 40)):
+        daily._screen_subscriptions(DAY, sent.append)
+    assert len(sent) == 1 and "veri 25.12.2026" in sent[0]
+    assert "XU100 eksik" in sent[0]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the regime filter (rejim=, K-51)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _regime_input(monkeypatch, query: str, frames) -> tuple:
+    """engine.run on 25.12 20:00; the last XU100 day each regime.labels call received."""
+
+    from core.market import regime
+    from core.screen import engine
+    from core.screen.language import parse
+
+    seen, real = [], regime.labels
+
+    def spy(bench_close, frames, eligible):
+        seen.append(bench_close.index[-1].date())
+        return real(bench_close, frames, eligible)
+
+    monkeypatch.setattr(regime, "labels", spy)
+    with at(when(DAY, 20)):
+        result = engine.run(parse(query), frames, daily.adjusted_bars(BENCHMARK), set(), actions=[])
+    return result, seen
+
+
+def test_rejim_bist100_taramasi_25_12_etiketini_doldurulmus_xu100_ile_hesaplar(monkeypatch):
+    """evren=bist100: rejim 25.12 için hesaplanır (genişlik 25.12 kapanışlarıyla, trend ve oynaklık XU100'ün 24.12
+    kapanışıyla; /tara cevabındaki K-129 notu bunu söyler)."""
+
+    market(DAY, BEFORE)
+    with at(when(DAY, 20)):
+        frames = {s: daily.adjusted_bars(s) for s in screen_universe.symbols("bist100", today=DAY)}
+    result, seen = _regime_input(monkeypatch, "kapanis>0 rejim=yukselis ele=hayir", frames)
+    assert result.day == DAY and result.bench_note and seen == [DAY]
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: bist100 dışı evrende (izleme, bist30) rejim= 25.12 taramasına 24.12'nin rejim "
+                                   "etiketini uygular; today_label K-129 dolgusunu görmez")
+def test_rejim_izleme_evreni_25_12_taramasinda_25_12_etiketini_kullanir(monkeypatch):
+    """Güvenli beklenti: tarama günü 25.12 ise rejim etiketi de 25.12'nin. Bugün: regime.today_label XU100'ün son
+    günü 24.12'nin etiketini (24.12 genişliğiyle) verir; mesajda bir not yok."""
+
+    market(DAY, BEFORE)
+    with at(when(DAY, 20)):
+        frames = {s: daily.adjusted_bars(s) for s in UNIVERSE[:5]}
+    result, seen = _regime_input(monkeypatch, "kapanis>0 rejim=yukselis evren=izleme ele=hayir", frames)
+    assert result.day == DAY
+    assert seen == [DAY], seen
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# what writes and scores the S4 / forward records (core.reports.forward, s4_decision)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def test_s4_yolu_18_12_kaydini_5_seansta_dusurur_24_12_kaydini_kayik_olcer(tmp_path):
+    """Yalnız sabitler (merkez 03.12: kayıtlı S4 yolu değişmez). forward_excess XU100'ü doldurmaz:
+    - 18.12 kaydı: 5. seans 25.12; XU100'de 25.12 yok, sonuç hiç oluşmaz (gün S4 örnekleminden kalıcı düşer);
+    - 24.12 kaydı: hisse 25.12 açılışından, XU100 28.12 açılışından ölçülür (bir seans kayık fark);
+    - 21.12 ve 25.12 kayıtları hizalı. Aynı kural 20 ve 60 seansta da birer günü düşürür."""
+
+    from core.signals_log import log_signal
+
+    market(date(2026, 12, 31), date(2026, 12, 31))
+    path = tmp_path / "s4.csv"
+    for day in (date(2026, 12, 17), date(2026, 12, 18), date(2026, 12, 21), BEFORE, DAY):
+        log_signal("daily", STOCK, 1.0, "Nötr", day, 1.0, path=path)
+    with at(when(date(2026, 12, 31), 21)):
+        scored = forward.score_log(path, horizons=(5,))
+
+    excess = dict(zip(scored["day"], scored["excess"], strict=True))
+    assert sorted(excess) == [date(2026, 12, 17), date(2026, 12, 21), BEFORE]
+    shifted = (close(STOCK, date(2026, 12, 31)) / close(STOCK, DAY, "open") - 1
+               - (close(BENCHMARK, date(2026, 12, 31)) / close(BENCHMARK, NEXT, "open") - 1))
+    assert excess[BEFORE] == pytest.approx(shifted)
+
+
+def test_cuma_satiri_sanal_hesabi_xu100un_24_12_kapanisiyla_karsilastirir(tmp_path, monkeypatch):
+    """Cuma raporunun canlı ölçüm satırı (forward.weekly_line → paper_vs_market): hesap 25.12'ye kadar, XU100 24.12'ye
+    kadar. Değer K-129 dolgusuyla aynıdır ve aynı rapordaki 'XU100 eksik' notu bunu söyler (güvenli)."""
+
+    market(DAY, BEFORE)
+    equity = tmp_path / "equity.csv"
+    equity.write_text("date,account,value,cash,invested,positions\n2026-12-21,paper,100000,100000,0,0\n"
+                      "2026-12-25,paper,101000,101000,0,0\n", encoding="utf-8")
+    with at(when(DAY, 18, 40)):
+        paper = forward.paper_vs_market(equity)
+    assert paper.end == DAY
+    assert paper.market == pytest.approx(close(BENCHMARK, BEFORE) / close(BENCHMARK, date(2026, 12, 21)) - 1)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# portfolio_health_job (Saturday 26.12 10:00) and the paper signal book
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _portfolio_health(tmp_path, monkeypatch, saturday: date, equity_days: list[date]) -> list[str]:
+    from core.ledger.book import Entry
+    from core.reports import portfolio_health
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return saturday
+
+    equity = tmp_path / "equity.csv"
+    with open(equity, "w", encoding="utf-8", newline="") as fh:
+        fh.write("date,account,value,cash,invested,positions\n")
+        for i, day in enumerate(equity_days):
+            fh.write(f"{day.isoformat()},paper,{100000 + 100 * i},90000,{10000 + 100 * i},1\n")
+    monkeypatch.setattr(portfolio_health, "date", Today)
+    monkeypatch.setattr("core.config.paths.EQUITY_LOG_FILE", equity)
+    entries = [Entry(date(2026, 11, 25), "paper", STOCK, "buy", 100, 100.0, 0.0)]
+    sent: list[str] = []
+    with mock.patch("core.ledger.book.load_ledger", return_value=entries), at(when(saturday, 10)):
+        asyncio.run(scheduler.portfolio_health_job(context(sent)))
+    return sent
+
+
+def _sessions_between(first: date, last: date) -> list[date]:
+    return [d for d in pd.date_range(first, last).date if is_session_day(d)]
+
+
+@pytest.mark.xfail(**XFAIL, reason="S110: 26.12 portföy sağlık raporu hesabı 25.12'ye, BIST 100'ü 24.12'ye kadar ölçer "
+                                   "ve farkı not düşmeden yazar")
+def test_portfoy_sagligi_26_12_bist100u_sessizce_24_12de_bitirmez(tmp_path, monkeypatch):
+    """Güvenli beklenti: dönem 25.12'de bitiyorsa BIST 100 ya 'ölçülemedi' der ya da eksik mumu yazar.
+    Bugün: 'Son 4 hafta (27.11.2026 – 25.12.2026) ... BIST 100 +x' XU100'ün 24.12 kapanışıyla."""
+
+    market(DAY, BEFORE)
+    sent = _portfolio_health(tmp_path, monkeypatch, date(2026, 12, 26), _sessions_between(date(2026, 11, 27), DAY))
+    (line,) = [x for x in sent[0].splitlines() if "Son 4 hafta" in x]
+    assert "27.11.2026 – 25.12.2026" in line
+    assert "BIST 100 ölçülemedi" in line or "XU100 eksik" in sent[0], line
+
+
+def test_portfoy_sagligi_02_01_kendiliginden_hizalanir(tmp_path, monkeypatch, caplog):
+    """Ertesi cumartesi (02.01.2027) dönem 31.12'de biter ve XU100'ün 31.12 mumu var: karşılaştırma hizalı. ERROR yok."""
+
+    caplog.set_level(logging.INFO)
+    market(date(2026, 12, 31), date(2026, 12, 31))
+    days = _sessions_between(date(2026, 12, 4), date(2026, 12, 31))
+    sent = _portfolio_health(tmp_path, monkeypatch, date(2027, 1, 2), days)
+    (line,) = [x for x in sent[0].splitlines() if "Son 4 hafta" in x]
+    bench = close(BENCHMARK, date(2026, 12, 31)) / close(BENCHMARK, date(2026, 12, 4)) - 1
+    assert "04.12.2026 – 31.12.2026" in line and f"BIST 100 {daily.pct(bench)}," in line
+    assert errors(caplog) == []
+
+
+def test_sinyal_defteri_25_12_giris_islemi_bist100_karsilastirmasini_kalici_kapatir(tmp_path):
+    """K-70: kapanan sanal sinyallerin BIST 100 karşılaştırması işlemin kendi giriş ve çıkış günleriyle yapılır.
+    Girişi 25.12 olan işlemde XU100 açılışı hiç olmayacağından karşılaştırma bütün defter için kalıcı kapanır;
+    metin bunu söyler ('karşılaştırması yok (1/2 işlemde endeks verisi)'). Görünür, sessiz değil; düzelmez."""
+
+    from core.signals import store as book
+
+    market(date(2026, 12, 31), date(2026, 12, 31))
+    conn = book.connect(tmp_path / "signals.db")
+    try:
+        trades = ((date(2026, 12, 18), UNIVERSE[1], "2026-12-21", "2026-12-23"), (BEFORE, STOCK, "2026-12-25", "2026-12-30"))
+        for created, symbol, entry, exit_ in trades:
+            sid = book.add(conn, created, symbol, 10.0)
+            with conn:
+                conn.execute("UPDATE signals SET status = 'hedef', entry_date = ?, entry_price = 10, exit_date = ?, "
+                             "exit_price = 10.5, r = 0.05 WHERE id = ?", (entry, exit_, sid))
+        with at(when(date(2026, 12, 31), 20)):
+            result = book.performance(conn, daily.raw_bars)
+    finally:
+        conn.close()
+
+    assert (result.closed, result.compared, result.bench_mean) == (2, 1, None)
+    assert "BIST 100 karşılaştırması yok (1/2 işlemde endeks verisi)" in book.performance_text(result)
