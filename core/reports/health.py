@@ -153,6 +153,38 @@ DATA_QUALITY_SHOWN = 5  # items per kind in the one-line text; the rest is count
 
 
 STALE_SHARE = 0.10  # stale candles WARN only above this share of the symbols (or on the index itself)
+MISSING_KIND = "eksik seans"  # core.market.quality.recent_problems
+
+
+def _k129_known(frames: dict, sessions: list) -> list:
+    """S110 X1: the window's single-session XU100 gaps of K-129 (Yahoo gave the stocks' candle, not XU100's): XU100
+    lacks the session while at least K-129's share (BENCH_FILL_SHARE) of the other symbols have it, and XU100 has the
+    session before it and the one after it (or it is the window's last session). Two or more missing XU100 sessions
+    in a row are an outage, never known."""
+
+    from core.market.calendar import is_session_day
+    from core.screen.engine import BENCH_FILL_SHARE
+
+    if BENCHMARK not in frames or len(frames) < 2 or frames[BENCHMARK].empty:
+        return []
+    have = set(frames[BENCHMARK].index.normalize())
+    stocks = [set(df.index.normalize()) for s, df in frames.items() if s != BENCHMARK and not df.empty]
+    total = len(frames) - 1
+
+    def step(day, days: int) -> pd.Timestamp:
+        day += timedelta(days=days)
+        while not is_session_day(day):
+            day += timedelta(days=days)
+        return pd.Timestamp(day)
+
+    known = []
+    for day in sessions:
+        stamp = pd.Timestamp(day)
+        if stamp in have or sum(stamp in days for days in stocks) < BENCH_FILL_SHARE * total:
+            continue
+        if step(day, -1) in have and (day == sessions[-1] or step(day, 1) in have):
+            known.append(day)
+    return known
 
 
 def data_quality_check(now: datetime, symbols: list[str] | None = None, read=None, exceptions=None,
@@ -164,7 +196,9 @@ def data_quality_check(now: datetime, symbols: list[str] | None = None, read=Non
     INFO (one line, no alarm): a count of moves between the session limit and ±20% (the store has no dividend
     table; Yahoo's dividend/base-price adjustment makes such moves) and a few stale symbols (halted,
     suspended or out of the index). Reads the price store only; no network. The ±10% limit is not verified
-    from the Pay Piyasası Prosedürü and the text says so. Nothing is corrected automatically."""
+    from the Pay Piyasası Prosedürü and the text says so. Nothing is corrected automatically.
+    S110 X1: a session where XU100 has no candle but at least 98% of the other symbols have one (K-129) is a known
+    gap: one INFO item, never a WARN of its own, so the open alert of that gap never holds a real problem back."""
 
     name = "Veri kalitesi"
     try:
@@ -182,6 +216,7 @@ def data_quality_check(now: datetime, symbols: list[str] | None = None, read=Non
         start = sessions[0] - timedelta(days=20)  # a candle before the window for the first day's move
         frames = {s: drop_open_candle(clean(read(s, start), s), now) for s in symbols}
         found = quality.recent_problems(frames, sessions, exceptions, actions)
+        known = _k129_known(frames, sessions)
     except Exception as exc:  # noqa: BLE001 - /durum must still answer
         return Check(name, UNKNOWN, f"okunamadı ({type(exc).__name__})")
     head = f"son {len(sessions)} seans, {len(symbols)} sembol"
@@ -197,11 +232,29 @@ def data_quality_check(now: datetime, symbols: list[str] | None = None, read=Non
     behind = found.pop(quality.STALE_KIND, []) + found.pop(quality.NO_DATA_KIND, [])
     breaches = found.pop(quality.BREACH_KIND, [])
     bench = BENCHMARK.removesuffix(".IS")
+    if known:  # S110 X1: XU100's K-129 gap is known; only XU100's other gaps stay a problem
+        index = frames.get(BENCHMARK)
+        days = set(index.index.normalize().date) if index is not None and not index.empty else set()
+        last = max(days) if days else None
+        gaps = [d for d in sessions if last is not None and d <= last and d not in days and d not in known]
+        items = [i for i in found.get(MISSING_KIND, []) if i.split()[0] != bench]
+        items += [f"{bench} " + ", ".join(f"{d:%d.%m}" for d in gaps)] if gaps else []
+        if items:
+            found[MISSING_KIND] = items
+        else:
+            found.pop(MISSING_KIND, None)
+        if last is not None and all(d in known for d in sessions if d > last):
+            behind = [i for i in behind if i.split()[0] != bench]
     stale_warn = any(item.split()[0] == bench for item in behind) or len(behind) > STALE_SHARE * len(symbols)
     warn = [listed(kind, items) for kind, items in found.items()]
     info = []
     if behind:
         (warn if stale_warn else info).append(listed(f"{quality.STALE_KIND}/{quality.NO_DATA_KIND}", behind))
+    if known:
+        from core.screen.engine import BENCH_FILL_SHARE
+
+        info.append(f"{bench} {', '.join(f'{d:%d.%m}' for d in known)} mumu yok (K-129, bilinen; hisselerin en az "
+                    f"%{BENCH_FILL_SHARE * 100:.0f}'inde var)")
     if breaches:
         info.append(f"{quality.BREACH_KIND} %10,5–20: {len(breaches)} hisse (bilgi; temettü/baz fiyat "
                     "düzeltmesi olabilir)")

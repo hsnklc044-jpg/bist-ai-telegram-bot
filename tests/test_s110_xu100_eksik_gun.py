@@ -264,34 +264,40 @@ def _alert(sent: list[str], name: str) -> str | None:
     return next((t for t in sent if f"· {name} ·" in t), None)
 
 
-def test_20_kontrolu_25_12_iki_uyari_gonderir_28_12_fiyat_uyarisi_kalkar(watch, caplog):
-    """25.12 20:00: 'Fiyat verisi' (XU100 1 seans geride) ve 'Veri kalitesi' (XU100 bayat son mum) UYARI'sı gider.
-    'Fiyat verisi'nin etkisi ve yapılacağı yanlış yönlendirir: hisseler güncel, sorun internet değil. ERROR yok.
-    28.12 20:00: 'Fiyat verisi' düzelir; 'Veri kalitesi' bu kez 'eksik seans: XU100 25.12' ile yeniden gider."""
+KNOWN = "XU100 25.12 mumu yok (K-129, bilinen; hisselerin en az %98'inde var)"
+
+
+def test_20_kontrolu_25_12_yalniz_fiyat_uyarisi_gonderir_k129_boslugu_bilinen(watch, caplog):
+    """25.12 20:00: 'Fiyat verisi' UYARI'sı gider (XU100 1 seans geride; etkisi ve yapılacağı yanlış yönlendirir:
+    hisseler güncel, sorun internet değil). S110 X1: XU100'ün K-129 boşluğu 'Veri kalitesi'nde bilinen bir bilgidir,
+    uyarı değildir; 'Veri kalitesi' gönderilmez. ERROR yok. 28.12 20:00: 'Fiyat verisi' düzelir, 'Veri kalitesi' yine
+    yalnız bilgi. 7226f5a'da iki akşam da 'Veri kalitesi' UYARI'sı gidiyordu."""
 
     caplog.set_level(logging.INFO)
     market(DAY, BEFORE)
     sent = watch(DAY)
+    with at(when(DAY, 20)):
+        check = health.data_quality_check(when(DAY, 20))
 
-    price, quality = _alert(sent, "Fiyat verisi"), _alert(sent, "Veri kalitesi")
+    price = _alert(sent, "Fiyat verisi")
     assert "XU100 son kapanış 24.12.2026; 1 seans geride" in price
     assert "Etkisi: rapor ve uyarılar eski fiyatlarla hesaplanır" in price
     assert "Yapılacak: internet bağlantısı; ertesi gün kendiliğinden düzelir" in price
-    assert "bayat son mum/veri yok (1): XU100 24.12.2026 (1 seans geride)" in quality
+    assert _alert(sent, "Veri kalitesi") is None
+    assert check.state == health.INFO and KNOWN in check.text
     assert errors(caplog) == []
 
     market(NEXT, NEXT)
     sent = watch(NEXT)
 
-    assert _alert(sent, "Fiyat verisi") is None
-    assert "eksik seans (1): XU100 25.12" in _alert(sent, "Veri kalitesi")
+    assert _alert(sent, "Fiyat verisi") is None and _alert(sent, "Veri kalitesi") is None
     assert errors(caplog) == []
 
 
-def test_veri_kalitesi_uyarisi_otuz_seans_surer_ve_uc_gunde_bir_yinelenir():
-    """'Veri kalitesi' son 30 seansa bakar; XU100'ün 25.12 boşluğu 05.02.2027 akşamına kadar pencerededir ve kontrol
-    UYARI kalır (yapılacak: KAP, corporate_actions/candle_exceptions; eksik endeks seansı için uygulanamaz).
-    08.02.2027'de pencereden çıkar. Aynı uyarı 25.12'den 04.02'ye 13 kez gider (REPEAT_AFTER_DAYS=3, hafta içi 20:00)."""
+def test_veri_kalitesi_k129_boslugunu_30_seans_bilgi_olarak_yazar_uyari_gondermez(tmp_path):
+    """'Veri kalitesi' son 30 seansa bakar; XU100'ün 25.12 boşluğu 05.02.2027 akşamına kadar pencerededir.
+    S110 X1: hisselerin en az %98'inde 25.12 mumu var, gün bilinen K-129 günüdür: durum BİLGİ, uyarı gitmez.
+    08.02.2027'de pencereden çıkar. 7226f5a'da UYARI'ydı ve 25.12–04.02 arasında 13 kez gönderiliyordu."""
 
     from core.market import quality
 
@@ -304,19 +310,9 @@ def test_veri_kalitesi_uyarisi_otuz_seans_surer_ve_uc_gunde_bir_yinelenir():
     with at(when(date(2027, 2, 8), 20)):
         after = health.data_quality_check(when(date(2027, 2, 8), 20))
 
-    assert inside.state == health.WARN and "eksik seans (1): XU100 25.12" in inside.text
+    assert inside.state == health.INFO and KNOWN in inside.text
+    assert scheduler.due_alerts([inside], when(date(2027, 2, 5), 20), tmp_path / "alerts_sent.json") == []
     assert "XU100" not in after.text
-
-
-def test_veri_kalitesi_uyarisinin_yinelenme_sayisi(tmp_path):
-    """REPEAT_AFTER_DAYS=3 ile aynı 'Veri kalitesi|⚠️' anahtarı 25.12–05.02 arasında 13 akşam gönderilir."""
-
-    check = health.Check("Veri kalitesi", health.WARN, "eksik seans (1): XU100 25.12")
-    state, count = tmp_path / "alerts_sent.json", 0
-    for day in pd.date_range("2026-12-25", "2027-02-05").date:
-        if day.weekday() < 5:  # the 20:00 job runs Monday to Friday, holidays too
-            count += len(scheduler.due_alerts([check], when(day, 20), state))
-    assert count == 13
 
 
 def _quality_alerts_on_29_12(watch, xu_has_day: bool) -> list[str]:
@@ -338,11 +334,10 @@ def test_xu100_tamken_yeni_veri_sorunu_ayni_aksam_bildirilir(watch):
     assert quality is not None and STOCK.removesuffix(".IS") in quality
 
 
-@pytest.mark.xfail(**XFAIL, reason="S110: XU100 25.12 boşluğu 'Veri kalitesi'ni 30 seans UYARI'da tutar; aynı uyarı "
-                                   "anahtarı yüzünden yeni bir veri sorunu 3 güne kadar bildirilmez")
 def test_xu100_boslugu_varken_yeni_veri_sorunu_ayni_aksam_bildirilir(watch):
-    """Güvenli beklenti: 29.12'de çıkan yeni sorun, XU100 boşluğu pencerede olsa da 29.12 20:00'de bildirilir.
-    Bugün: 28.12'de gönderilen 'Veri kalitesi|⚠️' anahtarı 31.12'ye kadar yeni sorunu da susturur."""
+    """S110 X1: 29.12'de çıkan yeni, gerçek bir veri sorunu (sıfır kapanış) XU100'ün 25.12 boşluğu pencerede olsa da
+    29.12 20:00'de bildirilir; bilinen K-129 boşluğu uyarı anahtarını tutmaz. 7226f5a'da 28.12'de gönderilen
+    'Veri kalitesi|⚠️' anahtarı yeni sorunu 31.12'ye kadar susturuyordu."""
 
     quality = _alert(_quality_alerts_on_29_12(watch, xu_has_day=False), "Veri kalitesi")
     assert quality is not None and STOCK.removesuffix(".IS") in quality
