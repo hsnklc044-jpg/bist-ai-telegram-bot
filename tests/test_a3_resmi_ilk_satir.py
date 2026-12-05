@@ -10,8 +10,9 @@ official = the first run after madde 8" is withdrawn.
    verdict row yet keeps today's text. A run without --records cannot be proven official: every hypothesis is labelled.
 3. history.compare(), for a3 and a4 alike: a labelled row beside an unlabelled one says "yeniden ölçüm; resmî sonuç:
    <verdict>", the verdict of the hypothesis's official row (its first verdict row), not of the previous row: in a3
-   eight unlabelled runs lie between 27.10 and 14.11. Two labelled rows, and the research universes, compare as
-   before.
+   eight unlabelled runs lie between 27.10 and 14.11. A labelled row after a labelled one says the same, never
+   "karar değişti", and when the two results differ also "(önceki yeniden ölçüm: X -> Y, bilgi)": neither is an
+   official verdict (merkez, 06.12.2026, compare gap). The research universes compare as before.
 
 The registered history here is synthetic and shaped like the real one: FIELDS_V1 header, the real a3 names and run
 dates, synthetic figures. Synthetic candles only (the S104 two-universe market; the cash series is mocked): no
@@ -38,6 +39,7 @@ H1_ONLY, FULL = "2026-10-27 09:56", ["2026-10-27 13:30", "2026-10-28 09:25", "20
                                      "2026-10-31 13:23", "2026-11-07 14:01", "2026-11-14 14:26"]
 PASS = "  Yeniden ölçüm (bilgi, hüküm değil): kapılar geçerdi"
 FAIL = "  Yeniden ölçüm (bilgi, hüküm değil): kapılar geçmezdi"
+ARROW = chr(0x2192)  # as compare() writes a change
 
 
 def _registered(path: Path, last: str = "anlamlı değil") -> None:
@@ -203,14 +205,27 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(self.line(name), f"  {name}: yıllık +10.0% (önceki +5.0%) yeniden ölçüm; resmî sonuç: "
                                                   "anlamlı değil | anlamlı değil; anlamlı yüksek 1/8 çalışmada")
 
-    def test_two_labelled_rows_compare_as_before(self):
+    def test_two_labelled_rows_with_different_results_are_no_changed_decision(self):
+        # merkez (06.12.2026, compare gap): neither row is an official verdict, so no "karar değişti"; the official
+        # result stays, and the change between the two re-measurements is shown as information
         _registered(self.path)
         self.later("anlamlı değil")
         self.later(history.SIGNIFICANT, run_date="2026-12-26 07:17")
-        line = self.line(phase3.H2.name)
-        self.assertIn("(önceki +10.0%)", line)
-        self.assertIn("karar değişti: anlamlı değil", line)
-        self.assertNotIn("yeniden ölçüm", line)
+        for name in NAMES[1:]:
+            with self.subTest(name=name):
+                line = self.line(name)
+                self.assertNotIn("karar değişti", line)
+                self.assertEqual(line, f"  {name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; resmî sonuç: anlamlı "
+                                       f"değil (önceki yeniden ölçüm: anlamlı değil {ARROW} {history.SIGNIFICANT}, "
+                                       f"bilgi) | {history.SIGNIFICANT}; anlamlı yüksek 1/9 çalışmada")
+
+    def test_two_labelled_rows_with_equal_results_get_no_previous_part(self):
+        _registered(self.path)
+        self.later("anlamlı değil")
+        self.later("anlamlı değil", run_date="2026-12-26 07:17")
+        self.assertEqual(self.line(phase3.H2.name), f"  {phase3.H2.name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; "
+                                                    "resmî sonuç: anlamlı değil | anlamlı değil; anlamlı yüksek 0/9 "
+                                                    "çalışmada")
 
 
 if __name__ == "__main__":

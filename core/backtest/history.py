@@ -182,14 +182,23 @@ def _official(df: pd.DataFrame, universe: str, name: str) -> str:
     return next((v for v in rows["verdict"] if isinstance(v, str) and v), "-")
 
 
+def _changed(before, row) -> bool:
+    """Both rows carry a verdict, and the verdicts differ."""
+
+    return (isinstance(before["verdict"], str) and isinstance(row["verdict"], str)
+            and before["verdict"] != row["verdict"])
+
+
 def compare(path: Path | str) -> str:
     """This run against the previous one. A verdict against another benchmark is not a changed decision (S93 (5));
     "anlamlı yüksek k/n" counts the runs against the row's own benchmark that were measured (not "ölçülemedi").
     Rows are matched by name with ALIASES applied (S104 (b)); each row is shown under the name it was written with.
-    In a pre-registered screening (a3, a4) a labelled row (a re-measurement) beside an unlabelled one is not a
-    changed decision either: "yeniden ölçüm; resmî sonuç: <verdict>", the verdict of the official row, the first
-    verdict row (_official), not the previous row (merkez, 06.12.2026). Two labelled rows, and the rows of every
-    other universe (a research row from before the label column has none), compare as before."""
+    In a pre-registered screening (a3, a4) a labelled row (a re-measurement) is never a changed decision either: beside
+    an unlabelled row, and beside another labelled one, it says "yeniden ölçüm; resmî sonuç: <verdict>", the verdict
+    of the official row, the first verdict row (_official), not the previous row; after a labelled row with another
+    result it also says "(önceki yeniden ölçüm: X → Y, bilgi)", since neither is an official verdict (merkez,
+    06.12.2026). The rows of every other universe (a research row from before the label column has none) compare as
+    before."""
 
     path = Path(path)
     if not path.exists():
@@ -220,9 +229,13 @@ def compare(path: Path | str) -> str:
                 change = f" (önceki {_pct(b['cagr'])})"
                 if b["benchmark"] != row["benchmark"]:
                     change += f" ölçüt değişti: {b['benchmark']} → {row['benchmark']}; karar karşılaştırılmaz"
-                elif universe in PREREGISTERED and b["_labelled"] != row["_labelled"]:  # the official verdict stays
+                elif universe in PREREGISTERED and (b["_labelled"] or row["_labelled"]):
+                    # merkez (06.12.2026): a labelled row is a re-measurement, never a changed decision; the official
+                    # row's result stays, and a change between two re-measurements is shown as information
                     change += f" yeniden ölçüm; resmî sonuç: {_official(df, universe, row['_name'])}"
-                elif isinstance(b["verdict"], str) and isinstance(row["verdict"], str) and b["verdict"] != row["verdict"]:
+                    if b["_labelled"] and row["_labelled"] and _changed(b, row):
+                        change += f" (önceki yeniden ölçüm: {b['verdict']} → {row['verdict']}, bilgi)"
+                elif _changed(b, row):
                     change += f" ⚠️ karar değişti: {b['verdict']} → {row['verdict']}"
             verdict = row["verdict"] if isinstance(row["verdict"], str) else ""
             history = tested[(tested["universe"] == universe) & (tested["_name"] == row["_name"])

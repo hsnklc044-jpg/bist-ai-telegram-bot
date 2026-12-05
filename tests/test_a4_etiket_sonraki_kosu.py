@@ -9,9 +9,11 @@ row with an official scan verdict never gets it, because a rejection is binding.
   KARAR line it says only whether the gates would pass, "Yeniden ölçüm (bilgi, hüküm değil): kapılar geçerdi" or
   "... geçmezdi" (06.12, (ii)). Its verdict cells are computed as before and never replace the official one;
 - a run without --records cannot be proven official, so it is labelled too (06.12, (iv));
-- history.compare(): an a4 row of the official scan beside a labelled one says "yeniden ölçüm; resmî sonuç: ..."
-  instead of "karar değişti"; two labelled rows, and research rows, compare as before (06.12, (ii); the word
-  "resmî sonuç" and the official row as its source: merkez 06.12, tests/test_a3_resmi_ilk_satir.py).
+- history.compare(): a labelled a4 row never says "karar değişti". Beside the official scan, or beside another
+  labelled row, it says "yeniden ölçüm; resmî sonuç: ..." with the official row's result, and after a labelled row
+  with another result also "(önceki yeniden ölçüm: X -> Y, bilgi)"; research rows compare as before (06.12, (ii); the
+  word "resmî sonuç", the official row as its source and the labelled pairs: merkez 06.12,
+  tests/test_a3_resmi_ilk_satir.py).
 
 A run is later when the history.csv it appends to already holds an a4 row that is not an information row, i.e. an H4
 or H5 verdict row of an earlier run (a4.official_scan). Rows already in history.csv stay byte for byte. Synthetic
@@ -36,6 +38,8 @@ from tests.test_s104_d1_iki_evren import _Market
 
 SEEN = "bilgi (görülmüş dönem)"
 FIRST, LATER = "2027-05-01 07:17", "2027-05-08 07:17"  # the first two Saturday runs after OPEN_DATE
+THIRD = "2027-05-15 07:17"
+ARROW = chr(0x2192)  # as compare() writes a change
 LINE = (f"Sonuç türü: {SEEN}: a4'ün resmî taraması {FIRST} koşusudur; bu koşu aynı dönemi yeniden ölçer, resmî "
         "kararın yerine geçmez.")
 NO_RECORDS = (f"Sonuç türü: {SEEN}: --records olmadan çalıştı, resmî tarama olduğu kanıtlanamaz; bu koşu dönemi "
@@ -173,8 +177,8 @@ class CompareTest(unittest.TestCase):
 
     def append(self, run_date: str, universe: str, verdict: str, label: str = ""):
         row = {"universe": universe, "period_start": "2023-08-01", "period_end": "2026-10-30",
-               "strategy": a4.H4.name if universe == "a4" else "Trend kuralı", "cagr": 0.1, "verdict": verdict,
-               "benchmark": history.PRICE_INDEX, "label": label}
+               "strategy": {"a4": a4.H4.name, "today": "Trend kuralı (bugün)"}.get(universe, "Trend kuralı"),
+               "cagr": 0.1, "verdict": verdict, "benchmark": history.PRICE_INDEX, "label": label}
         history.append_records([row], self.path, run_date=run_date, code_version="t", data_digest="t")
 
     def line(self, name: str = a4.H4.name) -> str:
@@ -195,16 +199,41 @@ class CompareTest(unittest.TestCase):
         self.append(FIRST, "a4", "anlamlı değil")
         self.assertIn("[a4 ön kayıtlı] dönem 2023-08-01", history.compare(self.path))
 
-    def test_two_labelled_rows_and_research_rows_compare_as_before(self):
-        self.append(FIRST, "a4", "anlamlı değil", label=SEEN)
-        self.append(FIRST, "pit", "anlamlı değil")  # a research row from before the label column
-        self.append(LATER, "a4", history.SIGNIFICANT, label=SEEN)
-        self.append(LATER, "pit", history.SIGNIFICANT, label=SEEN)
-        for name in (a4.H4.name, "Trend kuralı"):
-            with self.subTest(name=name):
+    def test_two_labelled_a4_rows_are_no_changed_decision(self):
+        # merkez (06.12.2026, compare gap): neither row is an official verdict; the official result stays, and the
+        # change between the two re-measurements is shown as information
+        self.append(FIRST, "a4", "anlamlı değil")  # the official scan
+        self.append(LATER, "a4", "anlamlı değil", label=SEEN)
+        self.append(THIRD, "a4", history.SIGNIFICANT, label=SEEN)
+        line = self.line()
+        self.assertNotIn("karar değişti", line)
+        self.assertEqual(line, f"  {a4.H4.name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; resmî sonuç: anlamlı "
+                               f"değil (önceki yeniden ölçüm: anlamlı değil {ARROW} {history.SIGNIFICANT}, bilgi) | "
+                               f"{history.SIGNIFICANT}; anlamlı yüksek 1/3 çalışmada")
+
+    def test_two_equal_labelled_a4_rows_get_no_previous_part(self):
+        self.append(FIRST, "a4", history.SIGNIFICANT)  # the official scan
+        self.append(LATER, "a4", "anlamlı değil", label=SEEN)
+        self.append(THIRD, "a4", "anlamlı değil", label=SEEN)
+        self.assertEqual(self.line(), f"  {a4.H4.name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; resmî sonuç: "
+                                      f"{history.SIGNIFICANT} | anlamlı değil; anlamlı yüksek 1/3 çalışmada")
+
+    def test_research_rows_compare_as_before(self):
+        names = {"pit": "Trend kuralı", "today": "Trend kuralı (bugün)"}
+        for universe in names:
+            self.append(FIRST, universe, "anlamlı değil")  # a research row from before the label column
+            self.append(LATER, universe, history.SIGNIFICANT, label=SEEN)
+        for universe, name in names.items():
+            with self.subTest(universe=universe, rows="etiketsiz, etiketli"):
                 line = self.line(name)
-                self.assertIn("karar değişti: anlamlı değil", line)
-                self.assertTrue(line.endswith(f"{history.SIGNIFICANT}; anlamlı yüksek 1/2 çalışmada"), line)
+                self.assertIn(f"karar değişti: anlamlı değil {ARROW} {history.SIGNIFICANT}", line)
+                self.assertNotIn("yeniden ölçüm", line)
+        for universe in names:
+            self.append(THIRD, universe, "anlamlı değil", label=SEEN)
+        for universe, name in names.items():
+            with self.subTest(universe=universe, rows="iki etiketli"):
+                line = self.line(name)
+                self.assertIn(f"karar değişti: {history.SIGNIFICANT} {ARROW} anlamlı değil", line)
                 self.assertNotIn("yeniden ölçüm", line)
 
 
