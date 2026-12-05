@@ -205,7 +205,58 @@ def record_freshness(day: date, have: int, total: int, xu100: bool, path: Path |
                  f"{int(bool(xu100))}\n")
 
 
-def freshness(now: datetime, path: Path) -> SloResult:
+FRESH_SHARE = 0.98  # a session is fresh when this share of the universe has its close by 19:00 (TARGETS)
+# K-129 EK (06.12.2026, DECISIONS; written before the measurement): at most one K-129 session left out in any 4 weeks,
+# the 4 weeks of the S2 series (weekly_series.NEEDED)
+K129_GUARD = timedelta(weeks=4)
+
+
+def _xu100_days() -> set[date] | None:
+    """XU100's days in the price store now; None when the store cannot be read (unread is not absent)."""
+
+    try:
+        from core.market import store
+        from core.market.universe import BENCHMARK
+
+        return {stamp.date() for stamp in store.read(BENCHMARK).index}
+    except Exception:  # noqa: BLE001 - nothing is left out without seeing the candle's absence
+        return None
+
+
+def _k129_days(by_day: dict[str, list[dict]], on_time, now: datetime,
+               index_days: set[date] | None) -> tuple[set[date], set[date]]:
+    """K-129 EK: (left out, counted as the second within 4 weeks). A K-129 session is a calendar session whose
+    19:00 record has at least FRESH_SHARE of the universe but no XU100, while the price store still has no XU100
+    candle for it now. One within K129_GUARD after another K-129 session is not left out."""
+
+    if index_days is None:
+        return set(), set()
+    found = []
+    for text in by_day:
+        try:
+            day = date.fromisoformat(text)
+            r = on_time(day)
+            if (day > now.date() or not is_session_day(day) or r is None or r["xu100"] == "1"
+                    or day in index_days or int(r["have"]) / max(int(r["total"]), 1) < FRESH_SHARE):
+                continue
+        except (TypeError, ValueError):  # a damaged row is never a reason to leave a day out
+            continue
+        found.append(day)
+    second = {d for d in found if any(timedelta(0) < d - other < K129_GUARD for other in found)}
+    return set(found) - second, second
+
+
+def freshness(now: datetime, path: Path, index_days: set[date] | None = None) -> SloResult:
+    """Sessions whose 19:00 record has XU100 and at least FRESH_SHARE of the universe, over the window's sessions.
+
+    K-129 EK (06.12.2026): a session leaves the denominator, counted neither good nor missed, only when (1) it is a
+    calendar session, (2) by 19:00 at least FRESH_SHARE of the universe was fresh and (3) the price store still has
+    no XU100 candle for it at `now` (K-129: Yahoo gives the stocks' candle, not XU100's). The text says
+    "GG.AA XU100 yok (K-129, sayılmadı)". Still missed: XU100 that came after 19:00 (a delay), a day under
+    FRESH_SHARE, and a second such day within K129_GUARD. The record itself keeps xu100=0; thresholds unchanged.
+    `index_days`: XU100's stored days (tests); None reads the price store, and a store that cannot be read leaves
+    nothing out."""
+
     name = "Veri tazeliği"
     path = Path(path)
     if not path.exists():
@@ -218,23 +269,36 @@ def freshness(now: datetime, path: Path) -> SloResult:
     by_day: dict[str, list[dict]] = {}
     for r in rows:
         by_day.setdefault(r["date"], []).append(r)
-    good, notes = 0, []
+
+    def on_time(day: date) -> dict | None:
+        """The last record written by 19:00 of that session."""
+
+        found = [r for r in by_day.get(day.isoformat(), []) if (t := _when(r["checked_at"])) and t <= _deadline(day)]
+        return found[-1] if found else None
+
+    left_out, second = _k129_days(by_day, on_time, now, _xu100_days() if index_days is None else index_days)
+    good, counted, notes = 0, 0, []
     for d in sessions:
-        rows = [r for r in by_day.get(d.isoformat(), []) if (t := _when(r["checked_at"])) and t <= _deadline(d)]
-        if not rows:
+        if d in left_out:
+            notes.append(f"{d:%d.%m} XU100 yok (K-129, sayılmadı)")
+            continue
+        counted += 1
+        r = on_time(d)
+        if r is None:
             notes.append(f"{d:%d.%m} 19:00'a kadar ölçüm yok")
             continue
-        r = rows[-1]
         share = int(r["have"]) / max(int(r["total"]), 1)
         if r["xu100"] != "1":
-            notes.append(f"{d:%d.%m} XU100 yok")
-        elif share < 0.98:
+            notes.append(f"{d:%d.%m} XU100 yok" + (" (K-129: 4 haftada ikinci gün, sayıldı)" if d in second else ""))
+        elif share < FRESH_SHARE:
             notes.append(f"{d:%d.%m} %{share * 100:.0f}")
         else:
             good += 1
-    value = good / len(sessions)
-    text = f"{good}/{len(sessions)} seans" + (f"; {', '.join(notes)}" if notes else "") + (f"; {started}" if started else "")
-    return SloResult(name, OK if value >= 0.99 else WARN, value, text)
+    tail = (f"; {', '.join(notes)}" if notes else "") + (f"; {started}" if started else "")
+    if not counted:
+        return SloResult(name, UNKNOWN, None, "pencerede sayılan seans yok" + tail)
+    value = good / counted
+    return SloResult(name, OK if value >= 0.99 else WARN, value, f"{good}/{counted} seans" + tail)
 
 
 # --- backups --------------------------------------------------------------------------------------

@@ -2,6 +2,17 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 06.12.2026
+
+**K-129 EK (06.12.2026; ölçümden önce).** Veri tazeliği SLO'sunda K-129 günü. Merkezin teknik kararı (K-118; K-101 1. sınıf, önce kırmızı testle kanıtlanan hata düzeltmesi); sahip onayı değildir; denetim S110.
+- **Sorun:** K-129, hisselerin mumu olup XU100 mumu olmayan seansı bot için geçerli bir seans sayar: rapor ve tarama günü o seanstır, XU100 önceki kapanışla doldurulur, "XU100 eksik" notu yazılır. Tazelik sayımı bunu bilmiyordu: `core/reports/slo.py` `freshness`, xu100 ≠ 1 olan günü hisselerin hepsi taze olsa da kaçak sayıyordu. Yahoo son üç yılın 25 Aralık seanslarında XU100 mumunu vermedi; 25.12.2026'da da vermezse Veri tazeliği haftası %80 olur, 26.12 cumartesi satırı tutmaz ve S2'nin "art arda 4 hafta" serisi sıfırlanırdı (S110: `tests/test_s110_xu100_eksik_gun.py`).
+- **Kural:** Bir seans tazelik SLO'sunun paydasından çıkar (ne iyi ne kaçak sayılır) yalnız şu üçü birlikte tutarsa: (1) takvime göre beklenen seans; (2) 19:00'a kadar evrenin en az %98'i taze; (3) o günün XU100 mumu ölçüm anında fiyat veritabanında hâlâ yok. Metin: "GG.AA XU100 yok (K-129, sayılmadı)".
+- **Kaçak sayılmaya devam edenler:** XU100 mumu 19:00'dan sonra ama ölçümden önce geldiyse (gecikme); evrenin %98'inden azı 19:00'a kadar tazeyse; başka bir K-129 gününden sonraki 4 hafta (28 gün) içindeki ikinci gün. Koruma: herhangi 4 haftada en çok 1 seans paydadan çıkar; ikinci gün "GG.AA XU100 yok (K-129: 4 haftada ikinci gün, sayıldı)" diye kaçak yazılır. Fiyat veritabanı okunamazsa XU100'ün yokluğu görülemez ve hiçbir gün paydadan çıkmaz.
+- **Değişmeyenler:** eşikler (%99 hedef, %98 kapsam, 4 hafta, 7/7); günlük kayıt (`logs/freshness.csv`) xu100=0'ı olduğu gibi yazar; MATURITY'de S2 tarihi önceden yazılmaz, 26.12 ölçümü belirler.
+- **Neden ölçümden önce:** 25.12 ve 26.12 ölçümleri henüz yapılmadı; kural sonuç görülmeden yazıldı (K-92 gibi). Seans "iyi" sayılmaz, ölçülemeyen seans olarak dışarıda kalır; K-92'de reddedilen "kanıtsız ✅" doğmaz. Eşik değişmediği için sahibin karar alanına (Md. 7) girmez.
+- **Uygulama (06.12.2026, dalda; canlıda değil):** `core/reports/slo.py` `freshness`, `_k129_days`. Testler `tests/test_s110_xu100_eksik_gun.py` (`test_k129ek_*` ve otonom özeti testi; önce kırmızı, kanıt `QuantBIST-araclar/cikti/koordinator/s110_0612/kirmizi_k129ek.txt`). Kurulum 18–24.12, kapıdan, en geç 24.12.
+- **Reddedilen:** XU100 eksik günü "iyi" saymak; %99 ya da %98 eşiğini düşürmek; 4 hafta ya da 7/7 kuralını değiştirmek; günlük kaydı değiştirmek.
+
 ## 29.11.2026
 
 **K-140. K-139 eşiği: hesaplanamayan hisse oranı %5 (29.11.2026; sahibin kararı: "eşik değeri %5 olsun"; K-139'daki [SAHİP: eşik] yerini doldurur).**

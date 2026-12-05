@@ -10,6 +10,9 @@ xfail(strict=True, raises=AssertionError) ile işaretlidir; üretim kodu değiş
 Merkez kararı (03.12): kayıtlı canlı S4 yolu kodda ve veride değişmez, eksik XU100 satırı elle doldurulmaz. S4 / ileri
 ölçüm testleri yalnız bugünkü davranışı sabitler, değişiklik önermez.
 
+K-129 EK (06.12.2026; ölçümden önce; merkezin S110 kararı): Veri tazeliği SLO'su K-129 gününü paydadan çıkarır.
+`test_k129ek_*` testleri ve özet testi kuralı, korumaları ve metni sınar; b6fc480'de kırmızıydılar.
+
 Veri sentetiktir (tests/helpers.make_ohlcv, testin geçici market.db'si); ağ, gerçek data/*.db ve gerçek Telegram yok.
 Hisse adları gerçek listelerden (data/universe.csv ve 25.12.2026 BIST 100 üyeliği), fiyatları sentetik.
 Bulgular: QuantBIST-araclar/cikti/koordinator/s110_0612/bulgular.md
@@ -66,13 +69,14 @@ ROWS = {s: _rows(s, df) for s, df in FRAMES.items()}
 XU100_ROWS = _rows(BENCHMARK, XU100)
 
 
-def market(until: date = DAY, bench_until: date = BEFORE, xu_has_day: bool = False) -> None:
+def market(until: date = DAY, bench_until: date = BEFORE, xu_has_day: bool = False, xu_missing=()) -> None:
     """The test's market.db as Yahoo leaves it: the stocks up to `until`, XU100 up to `bench_until` and, unless
-    `xu_has_day`, never a 25.12 row (it does not come later either)."""
+    `xu_has_day`, never a 25.12 row (it does not come later either); nor the days in `xu_missing`."""
 
     end, bench_end = until.isoformat(), bench_until.isoformat()
+    gaps = {d.isoformat() for d in xu_missing} | (set() if xu_has_day else {DAY.isoformat()})
     rows = [r for s in SYMBOLS for r in ROWS[s] if r[1] <= end]
-    rows += [r for r in XU100_ROWS if r[1] <= bench_end and (xu_has_day or r[1] != DAY.isoformat())]
+    rows += [r for r in XU100_ROWS if r[1] <= bench_end and r[1] not in gaps]
     with store._connect() as conn:
         conn.executemany("INSERT OR REPLACE INTO prices VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
 
@@ -463,23 +467,30 @@ def test_filtre_kaydi_referans_25_12_xu100_goreli_bosken_nedenini_yazar(filter_r
 # ---------------------------------------------------------------------------------------------------------------
 
 
-def _freshness_week(path, xu_has_day: bool) -> None:
-    """The rows the 18:30 runs write (daily._record_freshness): every stock fresh, XU100 fresh except on 25.12."""
-
-    for day in (date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23), BEFORE, DAY):
-        slo.record_freshness(day, 117, 117, xu_has_day or day != DAY, path=path, now=when(day, 18, 32))
+WEEK_OF_25 = (date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23), BEFORE, DAY)
+WEEK_OF_31 = (NEXT, date(2026, 12, 29), date(2026, 12, 30), date(2026, 12, 31))
+SATURDAY, NEXT_SATURDAY = date(2026, 12, 26), date(2027, 1, 2)
 
 
-def test_otonom_ozeti_25_12_veri_tazeligi_uyarisi_yazar_error_yok(tmp_path, monkeypatch, caplog):
-    """21:00 özeti 'Veri tazeliği' SLO'sunu ⚠️ yazar (yalnız XU100 yüzünden; hisselerin hepsi güncel). S4 kontrolü
-    (s4_decision.run) çöker değil. ERROR yok."""
+def _freshness_rows(path, days, missing=(DAY,), have: int = 117) -> None:
+    """The rows the 18:30 runs write (daily._record_freshness; xu100=0 is written as it is): XU100 fresh except on
+    the `missing` days, when `have` of the 117 universe stocks are fresh (all of them on the other days)."""
+
+    for day in days:
+        slo.record_freshness(day, have if day in missing else 117, 117, day not in missing, path=path,
+                             now=when(day, 18, 32))
+
+
+def test_otonom_ozeti_25_12_veri_tazeligi_k129_ile_hedefte_error_yok(tmp_path, monkeypatch, caplog):
+    """21:00 özeti 'Veri tazeliği' SLO'sunu ✅ yazar: K-129 EK ile 25.12 paydadan çıkar (117/117 hisse taze, XU100
+    mumu yok). b6fc480'de (baaaf21 kodu) burada ⚠️ vardı. S4 kontrolü (s4_decision.run) çöker değil. ERROR yok."""
 
     from core import otonom
     from core.reports import s4_decision
 
     caplog.set_level(logging.INFO)
     market(DAY, BEFORE)
-    _freshness_week(slo.FRESHNESS_FILE, xu_has_day=False)
+    _freshness_rows(slo.FRESHNESS_FILE, WEEK_OF_25)
     monkeypatch.setattr(otonom, "branches_line", lambda: "✅ Dallar: test")  # git, not XU100
     for name in ("DECISION_FILE", "NOTICE_FILE", "PENDING_FILE"):
         monkeypatch.setattr(s4_decision, name, tmp_path / f"{name}.json")
@@ -489,39 +500,110 @@ def test_otonom_ozeti_25_12_veri_tazeligi_uyarisi_yazar_error_yok(tmp_path, monk
     with at(when(DAY, 21)):
         asyncio.run(scheduler.otonom_summary_job(context(sent)))
 
-    assert len(sent) == 1 and "⚠️ Veri tazeliği" in sent[0]
+    assert len(sent) == 1 and "✅ Veri tazeliği" in sent[0]
     assert errors(caplog) == []
 
 
-def test_cumartesi_26_12_slo_serisi_yalniz_xu100_yuzunden_sifirlanir(tmp_path):
-    """MATURITY S2: 'SLO'lar art arda 4 hafta hedefte', 4/4 en erken 26.12.2026 (05.12, 12.12, 19.12, 26.12).
-    26.12 21:00 ölçümünde Veri tazeliği %80 (4/5 seans; '25.12 XU100 yok'); hafta tutmaz, seri 0'a döner.
-    Karşılaştırma: XU100'de 25.12 olsaydı seri 4/4 olurdu. 02.01.2027'de tazelik yine hedefte (kendiliğinden düzelir).
-    Diğer altı SLO burada hedefte varsayılır; yalnız Veri tazeliği gerçek kayıttan ölçülür."""
+def _s2_streak(tmp_path, measured: dict) -> int:
+    """S2 'SLO'lar art arda 4 hafta hedefte' (weekly_series): 05.12, 12.12 ve 19.12 hedefte, sonra verilen cumartesi
+    ölçümleri. Diğer altı SLO hedefte varsayılır; yalnız Veri tazeliği gerçek kayıttan ölçülür."""
 
     from core.reports import weekly_series as ws
 
-    beats = tmp_path / "heartbeats.csv"
+    beats, series = tmp_path / "heartbeats.csv", tmp_path / "seri.csv"
     beats.write_text("at,pid\n2026-11-01T00:00:00+03:00,1\n", encoding="utf-8")
+    others = [slo.SloResult(n, health.OK, 1.0, "") for n in slo.TARGETS if n != "Veri tazeliği"]
+    for saturday in (date(2026, 12, 5), date(2026, 12, 12), date(2026, 12, 19)):
+        ws.record(when(saturday, 21), [*others, slo.SloResult("Veri tazeliği", health.OK, 1.0, "")], beats, series)
+    for saturday, result in measured.items():
+        ws.record(when(saturday, 21), [*others, result], beats, series)
+    return ws.slo_streak(ws.read(series))
 
-    def streak(xu_has_day: bool) -> tuple[int, slo.SloResult]:
-        fresh, series = tmp_path / f"fresh_{xu_has_day}.csv", tmp_path / f"seri_{xu_has_day}.csv"
-        _freshness_week(fresh, xu_has_day)
-        others = [slo.SloResult(n, health.OK, 1.0, "") for n in slo.TARGETS if n != "Veri tazeliği"]
-        for saturday in (date(2026, 12, 5), date(2026, 12, 12), date(2026, 12, 19)):
-            ws.record(when(saturday, 21), [*others, slo.SloResult("Veri tazeliği", health.OK, 1.0, "")], beats, series)
-        measured = slo.freshness(when(date(2026, 12, 26), 21), fresh)
-        ws.record(when(date(2026, 12, 26), 21), [*others, measured], beats, series)
-        return ws.slo_streak(ws.read(series)), measured
 
-    count, measured = streak(xu_has_day=False)
-    assert (count, measured.state, measured.value) == (0, health.WARN, 0.8)
-    assert "25.12 XU100 yok" in measured.text
-    assert streak(xu_has_day=True)[0] == 4
+def test_k129ek_25_12_paydadan_cikar_ve_26_12_s2_satiri_tutar(tmp_path):
+    """K-129 EK (06.12.2026; ölçümden önce). 25.12 üç koşulu taşır: takvim seansı; 19:00'a kadar 117/117 taze;
+    ölçüm anında XU100'ün 25.12 mumu fiyat veritabanında yok. Gün paydadan çıkar: 4/4 seans, %100, metinde
+    '25.12 XU100 yok (K-129, sayılmadı)'. 26.12 cumartesi satırı tutar, S2 serisi 4/4.
+    b6fc480'de (baaaf21 kodu): %80 (4/5), seri 0."""
 
-    for day in (NEXT, date(2026, 12, 29), date(2026, 12, 30), date(2026, 12, 31)):
-        slo.record_freshness(day, 117, 117, True, path=tmp_path / "fresh_False.csv", now=when(day, 18, 32))
-    assert slo.freshness(when(date(2027, 1, 2), 21), tmp_path / "fresh_False.csv").state == health.OK
+    market(DAY, BEFORE)
+    _freshness_rows(slo.FRESHNESS_FILE, WEEK_OF_25)
+
+    result = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+
+    assert (result.state, result.value) == (health.OK, 1.0)
+    assert "4/4 seans" in result.text and "25.12 XU100 yok (K-129, sayılmadı)" in result.text
+    assert _s2_streak(tmp_path, {SATURDAY: result}) == 4
+
+
+def test_k129ek_dort_haftada_ikinci_gun_kacak_sayilir_ve_02_01_satiri_tutmaz(tmp_path):
+    """Koruma: herhangi 4 haftada en çok bir seans paydadan çıkar. 31.12 de üç koşulu taşır ama 25.12'den sonraki
+    4 hafta içinde: kaçak sayılır ('31.12 XU100 yok (K-129: 4 haftada ikinci gün, sayıldı)'). 02.01.2027 satırı
+    tutmaz (3/4, %75); 26.12'de 4/4 olan seri 0'a döner. 25.12 yine paydadan çıkmış kalır."""
+
+    market(date(2026, 12, 31), date(2026, 12, 31), xu_missing=(date(2026, 12, 31),))
+    _freshness_rows(slo.FRESHNESS_FILE, (*WEEK_OF_25, *WEEK_OF_31), missing=(DAY, date(2026, 12, 31)))
+
+    first = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+    second = slo.freshness(when(NEXT_SATURDAY, 21), slo.FRESHNESS_FILE)
+
+    assert (first.state, first.value) == (health.OK, 1.0)
+    assert (second.state, second.value) == (health.WARN, 0.75)
+    assert "31.12 XU100 yok (K-129: 4 haftada ikinci gün, sayıldı)" in second.text
+    assert _s2_streak(tmp_path, {SATURDAY: first}) == 4
+    assert _s2_streak(tmp_path, {SATURDAY: first, NEXT_SATURDAY: second}) == 0
+
+
+def test_k129ek_xu100_sonradan_gelirse_gecikmedir_kacak_sayilir(tmp_path):
+    """XU100'ün 25.12 mumu 19:00'dan sonra ama ölçümden önce geldiyse bu gecikmedir: gün kaçak sayılır (%80, K-129
+    notu yok). Karşılaştırma: mum ölçüm anında hâlâ yoksa aynı gün paydadan çıkar."""
+
+    _freshness_rows(slo.FRESHNESS_FILE, WEEK_OF_25)
+    market(DAY, DAY, xu_has_day=True)
+
+    late = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+    with store._connect() as conn:
+        conn.execute("DELETE FROM prices WHERE symbol = ? AND date = ?", (BENCHMARK, DAY.isoformat()))
+    absent = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+
+    assert (late.state, late.value) == (health.WARN, 0.8)
+    assert "25.12 XU100 yok" in late.text and "K-129" not in late.text
+    assert (absent.state, absent.value) == (health.OK, 1.0)
+
+
+def test_k129ek_19a_kadar_evrenin_yuzde_98i_taze_degilse_kacak_sayilir(tmp_path):
+    """19:00'a kadar evrenin %98'inden azı tazeyse (114/117 = %97,4) gün kaçaktır; 19:30'daki 117/117 satırı
+    sayılmaz. Sınır: 115/117 (%98,3) yeterlidir ve gün paydadan çıkar. Eşik değişmedi."""
+
+    market(DAY, BEFORE)
+    low, enough = tmp_path / "az.csv", tmp_path / "yeter.csv"
+    _freshness_rows(low, WEEK_OF_25, have=114)
+    slo.record_freshness(DAY, 117, 117, False, path=low, now=when(DAY, 19, 30))
+    _freshness_rows(enough, WEEK_OF_25, have=115)
+
+    under = slo.freshness(when(SATURDAY, 21), low)
+    over = slo.freshness(when(SATURDAY, 21), enough)
+
+    assert (under.state, under.value) == (health.WARN, 0.8) and "K-129" not in under.text
+    assert (over.state, over.value) == (health.OK, 1.0) and "25.12 XU100 yok (K-129, sayılmadı)" in over.text
+
+
+def test_k129ek_fiyat_veritabani_okunamazsa_hicbir_gun_paydadan_cikmaz(tmp_path, monkeypatch):
+    """XU100'ün yokluğu ölçüm anında kanıtlanamazsa (fiyat veritabanı okunamıyor) hiçbir gün dışarıda kalmaz:
+    25.12 kaçak sayılır. Karşılaştırma: okunabilince paydadan çıkar."""
+
+    market(DAY, BEFORE)
+    _freshness_rows(slo.FRESHNESS_FILE, WEEK_OF_25)
+    readable = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+
+    def unreadable(*args, **kwargs):
+        raise OSError("market.db okunamadı")
+
+    monkeypatch.setattr(store, "read", unreadable)
+    blind = slo.freshness(when(SATURDAY, 21), slo.FRESHNESS_FILE)
+
+    assert (readable.state, readable.value) == (health.OK, 1.0)
+    assert (blind.state, blind.value) == (health.WARN, 0.8) and "K-129" not in blind.text
 
 
 # ---------------------------------------------------------------------------------------------------------------

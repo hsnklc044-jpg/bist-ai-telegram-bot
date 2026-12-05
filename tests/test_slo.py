@@ -186,7 +186,11 @@ class FreshnessTest(Temp):
         for d in WEEK:
             slo.record_freshness(d, 100, 100, xu100=d != WEEK[0], path=path,
                                  now=datetime.combine(d, datetime.min.time(), ISTANBUL).replace(hour=18, minute=35))
-        self.assertIn("02.11 XU100 yok", slo.freshness(NOW, path).text)
+        # the 02.11 candle came after 19:00 and is in the store now: a delay, not a K-129 day (K-129 EK)
+        r = slo.freshness(NOW, path, index_days={WEEK[0]})
+        self.assertEqual((r.state, r.value), (WARN, 4 / 5))
+        self.assertIn("02.11 XU100 yok", r.text)
+        self.assertNotIn("K-129", r.text)
 
     def test_no_record_is_unknown(self):
         self.assertEqual(slo.freshness(NOW, self.dir / "yok.csv").state, UNKNOWN)
