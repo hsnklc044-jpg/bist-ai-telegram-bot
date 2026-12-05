@@ -140,8 +140,10 @@ class A4Test(_Market):
     def test_after_its_gate_official_on_the_d1_universe_and_the_original_as_an_information_row(self):
         seen = self.spy(a4, "evaluate")
         rows: list[dict] = []
-        with mock.patch.object(a4, "store_digest", return_value="d" * 64):
-            text = a4.run(a4.OPEN_DATE, rows)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(a4, "store_digest", return_value="d" * 64):
+            # the official scan: the first a4 run in the registered history.csv (merkez, 06.12.2026; a run without
+            # one is a labelled re-measurement and prints no KARAR line)
+            text = a4.run(a4.OPEN_DATE, rows, history=Path(tmp) / "history.csv")
         self.assertEqual(seen, [D1, ORIGINAL, D1, ORIGINAL])  # H4, then H5
         self.assertEqual([r["strategy"] for r in rows],
                          [a4.H4.name, a4.H4.name + a4.ORIGINAL_SUFFIX, a4.H5.name, a4.H5.name + a4.ORIGINAL_SUFFIX])

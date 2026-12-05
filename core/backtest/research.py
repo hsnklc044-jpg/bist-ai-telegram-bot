@@ -126,8 +126,9 @@ def seen_label(last_day) -> str:
     so it is information only: SEEN_PERIOD ("bilgi (görülmüş dönem)"), on the report and on every history.csv row of
     the run. research_report cuts every run there, so every research run carries it; "" for a window reaching the
     holdout. phase3 (a3) uses the same rule, only for rows with no official verdict (task 6). a4 does not: its
-    screening window also ends at SCREEN_END, so the rule would label its official scan too. a4's first official
-    scan stays unlabelled and every later a4 run is labelled instead (a4.official_scan; merkez, 05.12.2026)."""
+    screening window also ends at SCREEN_END, so the rule would label its official scan too. a4 labels its
+    information rows on every run and its H4/H5 rows on every run but the official scan instead (a4.official_scan;
+    merkez, 05-06.12.2026)."""
 
     return SEEN_PERIOD if pd.Timestamp(last_day) < HOLDOUT_START else ""
 

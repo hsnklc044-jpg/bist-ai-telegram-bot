@@ -29,13 +29,14 @@ data_digest itself stays K-133 (2)'s store digest. `label` (merkez,
 05.12.2026) is SEEN_PERIOD, "bilgi (görülmüş dönem)", on every row of a
 research run measured only before HOLDOUT_START (the period already
 seen: information only; core.backtest.research.seen_label), on the a3
-rows with no official verdict (pending H1, information row) and on every
-row of an a4 run made after a4's official scan, the first a4 run in the
-file (a re-measurement of the period already seen; a4.official_scan); a
-row with an official screening verdict (a3 H2/H3, a4's official scan)
-has none, so a rejection stays binding (task 6). A file written before
-these columns gets only its header line widened; its rows stay byte for
-byte.
+rows with no official verdict (pending H1, information row), on a4's
+information rows on every run, and on the H4/H5 rows of every a4 run but
+its official scan, the first a4 run in the registered history.csv (a
+re-measurement of the period already seen, as is a run without
+--records; a4.official_scan); a row with an official screening
+verdict (a3 H2/H3, the official scan's H4/H5) has none, so a rejection
+stays binding (task 6; merkez, 06.12.2026). A file written before these
+columns gets only its header line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
@@ -74,7 +75,7 @@ UNMEASURED = "ölçülemedi"
 SEEN_PERIOD = "bilgi (görülmüş dönem)"  # merkez (05.12.2026): a result on the period already seen is information
 RETURN_INDEX = "XU100 getiri endeksi"  # research since D2 (B-007, K-134): official files, measured on this PC
 PRICE_INDEX = "XU100 fiyat endeksi"  # XU100.IS: phase3 and a4 (K-133 (4)), and every row before the column
-UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı"}
+UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı", "a4": "a4 ön kayıtlı"}
 # S104 (b): a renamed row's old name -> its name now. Rows are never rewritten, so compare() reads an old name as
 # the new one: S93 (4) named the research table's price-index hold row (XU100.IS, the same series as before).
 ALIASES = {"XU100 al-tut": "XU100 al-tut (fiyat endeksi)"}
@@ -166,10 +167,21 @@ def _benchmark(value) -> str:
     return value if isinstance(value, str) and value else PRICE_INDEX
 
 
+def _labelled(row) -> bool:
+    """The row carries a label (SEEN_PERIOD): information, no official verdict. An empty cell reads as NaN and a file
+    without the column gives none, so both count as unlabelled."""
+
+    label = row.get("label")
+    return isinstance(label, str) and label != ""
+
+
 def compare(path: Path | str) -> str:
     """This run against the previous one. A verdict against another benchmark is not a changed decision (S93 (5));
     "anlamlı yüksek k/n" counts the runs against the row's own benchmark that were measured (not "ölçülemedi").
-    Rows are matched by name with ALIASES applied (S104 (b)); each row is shown under the name it was written with."""
+    Rows are matched by name with ALIASES applied (S104 (b)); each row is shown under the name it was written with.
+    An a4 row of the official scan (no label) beside a labelled one (a re-measurement) is not a changed decision
+    either: "yeniden ölçüm; resmî karar: <the official row's verdict>" (merkez, 06.12.2026). Two labelled rows, and
+    the rows of every other universe (a research row from before the label column has none), compare as before."""
 
     path = Path(path)
     if not path.exists():
@@ -198,6 +210,9 @@ def compare(path: Path | str) -> str:
                 change = f" (önceki {_pct(b['cagr'])})"
                 if b["benchmark"] != row["benchmark"]:
                     change += f" ölçüt değişti: {b['benchmark']} → {row['benchmark']}; karar karşılaştırılmaz"
+                elif universe == "a4" and _labelled(b) != _labelled(row):  # the official scan's verdict stays
+                    official = (row if _labelled(b) else b)["verdict"]
+                    change += f" yeniden ölçüm; resmî karar: {official if isinstance(official, str) else '-'}"
                 elif isinstance(b["verdict"], str) and isinstance(row["verdict"], str) and b["verdict"] != row["verdict"]:
                     change += f" ⚠️ karar değişti: {b['verdict']} → {row['verdict']}"
             verdict = row["verdict"] if isinstance(row["verdict"], str) else ""

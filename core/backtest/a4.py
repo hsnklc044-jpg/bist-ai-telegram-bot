@@ -26,12 +26,25 @@ beside each, named with ORIGINAL_SUFFIX and labelled as containing look-ahead (i
 reads holdout candles), with no verdict; its history row's verdict is INFO_VERDICT. This reverses S104 (a)
 (712e0a4) for these verdicts only. The criteria above do not change.
 
-Label (merkez, 05.12.2026, K-118): "bilgi (görülmüş dönem)" (history.SEEN_PERIOD) is for re-measurement rows
+Label (merkez, 05.12.2026 and 06.12.2026, K-118): "bilgi (görülmüş dönem)" (history.SEEN_PERIOD) is for rows
 that carry no official verdict; a row with an official scan verdict never gets it, because a rejection is binding.
-The first official scan (the first a4 run whose rows the history.csv given with --records holds) stays
-unlabelled. Every later run re-measures the period already seen: its report says so under "Evren:", naming the
-official scan, and every history row it writes carries the label. Its verdicts are computed as above and never
-replace the official one (official_scan).
+- The information rows (INFO_VERDICT) carry it on every run, the official scan included.
+- The H4 and H5 rows carry it on every run but the official scan, the first a4 run that writes to the registered
+  history.csv (official_scan). A run without --records cannot be proven official, so it is labelled too.
+- A labelled run re-measures the period already seen. Its report says so under "Evren:" and, in place of each
+  KARAR line, says only whether the gates would pass (REMEASURE: "kapılar geçerdi" or "kapılar geçmezdi"). Its
+  verdict cells are computed as above and never replace the official one; history.compare() shows the official
+  verdict beside such a row instead of "karar değişti".
+
+Run note (merkez, 06.12.2026; a4 has no separate run note, so it is kept here): the registered history.csv is
+history.csv on the research-results branch. research.yml's a4 step ("a4 pre-registered hypotheses") writes it, with
+that branch checked out at results/ and RUN_DATE the run's Istanbul time (YYYY-MM-DD HH:MM):
+
+    python -m core.backtest.a4 --records results/history.csv --run-date "$RUN_DATE"
+
+The first a4 rows this command writes (on or after OPEN_DATE) are the official scan. Every later run, and any run
+without --records, is a re-measurement. a4 rows written to any other file are never the official scan, whatever
+their label: the code only sees the path it is given.
 """
 
 from __future__ import annotations
@@ -63,6 +76,8 @@ ORIGINAL_NOTE = ("  Bilgi satırı, hüküm değil: özgün evrende hisse seçim
                  "bakar, yani ileriye bakış içerir (B-009). Hüküm, düzeltilmiş kodun D1 evreniyle hesaplanan üstteki "
                  "satırdır (K-119 (1) Ç3).")
 INFO_VERDICT = "bilgi satırı, hüküm değil (özgün evren, ileriye bakış içerir)"
+# merkez (06.12.2026): a labelled run's line in place of KARAR, saying only whether the gates would pass
+REMEASURE = "Yeniden ölçüm (bilgi, hüküm değil)"
 
 
 @dataclass(frozen=True)
@@ -123,11 +138,14 @@ def evaluate(rule: Rule, frames, bench, eligible, seed: int = 0) -> dict:
             "without": without.metrics, "costly": costly, "gates": gates}
 
 
-def report(result: dict) -> str:
-    """The official block (the D1-corrected universe, K-119 (1) Ç3) with its verdict."""
+def report(result: dict, remeasure: bool = False) -> str:
+    """The official block (the D1-corrected universe, K-119 (1) Ç3) with its verdict. `remeasure`, a labelled run
+    (merkez, 06.12.2026): no KARAR line; REMEASURE says only whether the gates would pass."""
 
     gates = result["gates"]
     lines = ["", result["rule"].name, *_body(result)]
+    if remeasure:  # the same figures and gates, no verdict: the official scan's stays the binding one
+        return "\n".join([*lines, "", f"  {REMEASURE}: kapılar {'geçerdi' if all(gates.values()) else 'geçmezdi'}"])
     lines += ["", "  KARAR: " + ("kabul – holdout'a girer, yalnız canlı ölçüm ve sanal hesap (gerçek para yok)"
                                  if all(gates.values()) else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")]
     return "\n".join(lines)
@@ -175,7 +193,8 @@ def _body(result: dict) -> list[str]:
 
 def records(result: dict, extra: bool = False) -> list[dict]:
     """The rule's history row; `extra`: the original universe's information row, named with ORIGINAL_SUFFIX and
-    with INFO_VERDICT in place of a verdict."""
+    with INFO_VERDICT in place of a verdict. The information row has no official verdict, so it carries SEEN_PERIOD
+    on every run (merkez, 06.12.2026); run() labels the H4/H5 row unless the run is the official scan."""
 
     m, s = result["runs"][STARTS[0]].metrics, result["stats"]
     return [{
@@ -187,6 +206,7 @@ def records(result: dict, extra: bool = False) -> list[dict]:
         "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
         "verdict": INFO_VERDICT if extra else (s.verdict if s else "veri yetersiz"),
         "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
+        "label": SEEN_PERIOD if extra else "",  # merkez (06.12.2026): the information row on every run
     }]
 
 
@@ -206,31 +226,36 @@ def official_scan(path: Path | str) -> dict | None:
 
 def run(today: date, rows: list | None = None, history: Path | str | None = None) -> str:
     """The screening text; before OPEN_DATE only the reason it did not run. `history` is the history.csv the rows
-    go to (main's --records): when it already holds the official scan (official_scan), this run re-measures the
-    period already seen and carries SEEN_PERIOD in its report and on every row (merkez, 05.12.2026, K-118). The
-    first official scan, and a run given no history, stay unlabelled."""
+    go to (main's --records). The run is the official scan only when that file holds no a4 verdict row yet
+    (official_scan). Otherwise, and without a history (it cannot be proven official), it re-measures the period
+    already seen (merkez, 05-06.12.2026, K-118): SEEN_PERIOD in its report and on every row, no KARAR line. The
+    information rows carry SEEN_PERIOD on every run (records)."""
 
     if today < OPEN_DATE:
         return (f"a4 taraması {OPEN_DATE:%d.%m.%Y}'den önce çalıştırılmadı (deneme bütçesi: 6 ayda bir döngü, "
                 "docs/RESEARCH_PROGRAM.md). Ön kayıt: docs/RESEARCH_LOG.md \"a4 ön kaydı\".")
     official = official_scan(history) if history else None  # read before main appends this run's rows
-    label = SEEN_PERIOD if official is not None else ""
+    remeasure = not history or official is not None
+    label = SEEN_PERIOD if remeasure else ""  # the H4/H5 rows' label: "" only in the official scan
     frames, _, eligible = _universe("pit")  # D1, the corrected code: the official verdict (K-119 (1) Ç3)
     original, _, original_eligible = _universe("pit", holdout_cut=False)  # registered universe: information row
     bench = load_frames([BENCHMARK])[BENCHMARK]
     prices_sha = store_digest()  # VD #10, K-133 (2): the raw price store before the holdout, for history.csv
     lines = ["a4 – ön kayıtlı hipotezler (docs/RESEARCH_LOG.md \"a4 ön kaydı\").",
              "Evren: geçmiş BIST 100 üyeliği | komisyon %0,10 + kayma %0,05 her yön | Bonferroni 2 hipotez"]
-    if label:  # the label says what the run is; the KARAR lines below are computed as in the official scan
+    if official is not None:  # the label line says what the run is; the official scan has none
         lines.append(f"Sonuç türü: {label}: a4'ün resmî taraması {official['run_date']} koşusudur; bu koşu aynı "
-                     "dönemi yeniden ölçer, kararı resmî kararın yerine geçmez.")
+                     "dönemi yeniden ölçer, resmî kararın yerine geçmez.")
+    elif remeasure:  # merkez (06.12.2026): without --records the run cannot be proven official
+        lines.append(f"Sonuç türü: {label}: --records olmadan çalıştı, resmî tarama olduğu kanıtlanamaz; bu koşu "
+                     "dönemi yeniden ölçer, resmî kararın yerine geçmez.")
     for rule in (H4, H5):
         result = evaluate(rule, frames, bench, eligible)
         info = evaluate(rule, original, bench, original_eligible)
-        lines += [report(result), extra_report(info)]
-        if rows is not None:
-            rows += [{**row, "data_digest": prices_sha, "label": label}
-                     for row in records(result) + records(info, extra=True)]
+        lines += [report(result, remeasure=remeasure), extra_report(info)]
+        if rows is not None:  # the information row keeps the label records() gives it, on every run
+            rows += [{**row, "data_digest": prices_sha, "label": label} for row in records(result)]
+            rows += [{**row, "data_digest": prices_sha} for row in records(info, extra=True)]
     return "\n".join(lines)
 
 
@@ -255,5 +280,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["H4", "H5", "INFO_VERDICT", "OPEN_DATE", "ORIGINAL_SUFFIX", "Rule", "evaluate", "extra_report",
-           "official_scan", "records", "report", "run"]
+__all__ = ["H4", "H5", "INFO_VERDICT", "OPEN_DATE", "ORIGINAL_SUFFIX", "REMEASURE", "Rule", "evaluate",
+           "extra_report", "official_scan", "records", "report", "run"]

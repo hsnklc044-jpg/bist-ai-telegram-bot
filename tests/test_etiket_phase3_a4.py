@@ -5,11 +5,12 @@
   (research.seen_label on the row's own window). The label only describes the measured period: H1 still gives no
   official verdict (PENDING_VERDICT in the text and in both H1 rows, madde 8). Task 6 (merkez, 05.12.2026): the H2
   and H3 rows carry the official screening verdict and so no label (tests/test_a3_etiket_daralt.py).
-- a4's official run on 27.04.2027 (OPEN_DATE) stays unlabelled. That run's window does not end after
-  HOLDOUT_START, though: the screening window is 2023-08-01 – 30.10.2026 (docs/RESEARCH_PROGRAM.md §2) and load_frames
-  cuts at SCREEN_END whenever it runs, so the window rule would label it too. The test pins both facts. merkez
-  (05.12.2026) labels a4 by another criterion: every a4 run after its official scan, the first official run itself
-  unlabelled (tests/test_a4_etiket_sonraki_kosu.py).
+- a4's official run on 27.04.2027 (OPEN_DATE) leaves its H4 and H5 verdict rows unlabelled. That run's window does
+  not end after HOLDOUT_START, though: the screening window is 2023-08-01 – 30.10.2026 (docs/RESEARCH_PROGRAM.md §2)
+  and load_frames cuts at SCREEN_END whenever it runs, so the window rule would label it too. The test pins both
+  facts. merkez (05-06.12.2026) labels a4 by other criteria: its information rows on every run, and its H4 and H5
+  rows on every run but the official scan, the first a4 run in the registered history.csv
+  (tests/test_a4_etiket_sonraki_kosu.py).
 - Rows already in history.csv stay byte for byte; a header from before the label column is only widened.
 Synthetic candles only (the S104 two-universe market, holdout candles included): no network, no real data."""
 
@@ -89,10 +90,14 @@ class OldRowsTest(_Phase3Run):
 class A4Test(_Market):
     def test_the_official_27_04_2027_run_stays_unlabelled(self):
         rows: list[dict] = []
-        with mock.patch.object(a4, "store_digest", return_value="d" * 64):
-            text = a4.run(a4.OPEN_DATE, rows)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(a4, "store_digest", return_value="d" * 64):
+            # merkez (06.12.2026, (iv)): only the first a4 run that writes to the registered history.csv is the
+            # official scan; a run without one is labelled (tests/test_a4_etiket_sonraki_kosu.py)
+            text = a4.run(a4.OPEN_DATE, rows, history=Path(tmp) / "history.csv")
         self.assertEqual(len(rows), 4)  # H4 and H5, each with its information row
-        self.assertEqual([r.get("label", "") for r in rows], [""] * 4)
+        # merkez (06.12.2026, (iii)): the H4 and H5 verdict rows stay unlabelled; the information rows (INFO_VERDICT)
+        # carry the label on every run, this one included (was [""] * 4)
+        self.assertEqual([r.get("label", "") for r in rows], ["", SEEN] * 2)
         self.assertNotIn(SEEN, text)
         # the open point: its window ends at SCREEN_END (K-22), not after HOLDOUT_START, although the store holds
         # holdout candles, so the window rule alone would label this official run
