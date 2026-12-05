@@ -168,6 +168,7 @@ class ViewStats:
     high: float
     hit_rate: float
     periods: int | None = None  # days used for the interval: no two share a session
+    not_finite: tuple[str, ...] = ()  # S105: rows whose excess is NaN or ±inf; then nothing above is computed
 
     @property
     def mature(self) -> bool:
@@ -175,17 +176,46 @@ class ViewStats:
         return self.days >= MIN_DAYS and periods >= MIN_PERIODS
 
 
+NOT_FINITE_SHOWN = 10  # S105: rows listed in a text; the decision file keeps all of them
+
+
+def _row_text(row: dict) -> str:
+    """S105: "02.11.2026 ZZZ: inf", the day, the stock and the value of a row that is not finite."""
+
+    day = row.get("day")
+    day = f"{day:%d.%m.%Y}" if hasattr(day, "strftime") else str(day)
+    symbol = str(row.get("symbol") or "").removesuffix(".IS")
+    return f"{day} {symbol}: {row['excess']}" if symbol else f"{day}: {row['excess']}"
+
+
+def not_finite_lines(rows, indent: str) -> list[str]:
+    """S105: the rows that are not finite, one a line; NOT_FINITE_SHOWN of them, then how many more."""
+
+    more = len(rows) - NOT_FINITE_SHOWN
+    return [f"{indent}sonlu değil: {r}" for r in rows[:NOT_FINITE_SHOWN]] + (
+        [f"{indent}… ve {more} satır daha"] if more > 0 else [])
+
+
 def summarize(rows: pd.DataFrame) -> ViewStats | None:
     """
     rows: columns day, excess, and horizon (sessions held; 1 when missing), one row per record.
     The mean is over all days; the 95% interval only over days `horizon` records apart, counted
     back from the latest, so that no two of them share a session (Student t for few periods).
+    S105: an excess that is not finite (NaN or ±inf: an entry open of 0, a missing close) is a
+    calculation defect. Then no mean, interval or hit rate is computed (NaN), the rows are kept in
+    `not_finite` and `_verdict` says "ölçülemedi"; finite rows give exactly the numbers as before.
     """
 
     if rows.empty:
         return None
 
     horizon = int(rows["horizon"].iloc[0]) if "horizon" in rows else 1
+    finite = rows["excess"].astype(float).map(math.isfinite)
+    if not finite.all():
+        days, nan = rows["day"].nunique(), float("nan")
+        return ViewStats(view=str(rows["view"].iloc[0]), records=len(rows), days=days, mean=nan, low=nan,
+                         high=nan, hit_rate=nan, periods=-(-days // horizon),
+                         not_finite=tuple(_row_text(r) for r in rows[~finite].to_dict("records")))
     daily = rows.groupby("day")["excess"].mean().sort_index()
     n = len(daily)
     mean = float(daily.mean())
@@ -321,6 +351,8 @@ def weekly_chart(path: Path | str | None = None, bars=adjusted_bars, sessions: i
 
 
 def _verdict(stats: ViewStats) -> str:
+    if stats.not_finite:  # S105: summarize computed nothing
+        return f"ölçülemedi ({len(stats.not_finite)} satır sonlu değil)"
     if stats.days < MIN_DAYS:
         return f"henüz karar yok ({stats.days}/{MIN_DAYS} gün)"
     if not stats.mature:
@@ -336,7 +368,7 @@ def _drift(stats: ViewStats, ref: dict | None) -> str:
     """Live versus the backtest reference (MATURITY S4), only once the measurement is mature:
     a reference outside the live 95% interval is a significant drift whose reasons must be reported."""
 
-    if ref is None or not stats.mature:
+    if ref is None or not stats.mature or stats.not_finite:
         return ""
     if stats.low <= ref["mean"] <= stats.high:
         return " → geçmişle uyumlu"
@@ -488,6 +520,10 @@ def forward_report(
                 stats = summarize(part[part["view"] == view])
                 if stats is None:
                     continue
+                if stats.not_finite:  # S105: no number; the rows that are not finite are listed
+                    lines.append(f"  {view:<14} {_verdict(stats)} | {stats.records} kayıt, {stats.days} gün")
+                    lines += not_finite_lines(stats.not_finite, "      ")
+                    continue
                 ref = reference.get((view, int(h)))
                 d1 = d1_reference.get((view, int(h)))
                 drifted = _drift(stats, ref)
@@ -573,6 +609,10 @@ def weekly_line(
         views, computed = [], []
         for view in (VIEW_ORDER[0], VIEW_ORDER[-1]):
             stats = summarize(part[part["view"] == view])
+            if stats is not None and stats.not_finite:  # S105
+                views.append(f"{view} {_verdict(stats)}")
+                computed.append(stats)
+                continue
             if stats is not None:
                 views.append(f"{view} {pct(stats.mean)}")
                 computed.append(stats)
