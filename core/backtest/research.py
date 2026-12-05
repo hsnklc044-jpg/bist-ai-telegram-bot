@@ -125,10 +125,11 @@ def seen_label(last_day) -> str:
     """merkez (05.12.2026, K-118): a result measured only on sessions before HOLDOUT_START is on the period already seen,
     so it is information only: SEEN_PERIOD ("bilgi (görülmüş dönem)"), on the report and on every history.csv row of
     the run. research_report cuts every run there, so every research run carries it; "" for a window reaching the
-    holdout. phase3 (a3) uses the same rule, only for rows with no official verdict (task 6). a4 does not: its
-    screening window also ends at SCREEN_END, so the rule would label its official scan too. a4 labels its
-    information rows on every run and its H4/H5 rows on every run but the official scan instead (a4.official_scan;
-    merkez, 05-06.12.2026)."""
+    holdout. phase3 (a3) uses the same rule, only for rows with no official verdict (task 6), and labels the rows of
+    every hypothesis it re-measures after that hypothesis's first verdict row (phase3.official_rows; merkez,
+    06.12.2026). a4 does not: its screening window also ends at SCREEN_END, so the rule would label its official scan
+    too. a4 labels its information rows on every run and its H4/H5 rows on every run but the official scan instead
+    (a4.official_scan; merkez, 05-06.12.2026)."""
 
     return SEEN_PERIOD if pd.Timestamp(last_day) < HOLDOUT_START else ""
 
@@ -137,6 +138,17 @@ def seen_line(label: str) -> str:
     """The report line of seen_label's label, the same in the research report and in phase3's."""
 
     return f"Sonuç türü: {label}: ölçülen dönem holdout başlangıcından ({HOLDOUT_START:%d.%m.%Y}) önce."
+
+
+# merkez (06.12.2026): a labelled a3 or a4 run's line in place of KARAR, saying only whether the gates would pass
+REMEASURE = "Yeniden ölçüm (bilgi, hüküm değil)"
+
+
+def remeasure_line(passed: bool) -> str:
+    """The line a labelled re-measurement (a3, a4) prints in place of a KARAR line: whether the computed gates would
+    pass, never a verdict; the official row's verdict stays the binding one (merkez, 06.12.2026)."""
+
+    return f"  {REMEASURE}: kapılar {'geçerdi' if passed else 'geçmezdi'}"
 
 
 def _index_digest(series: pd.Series) -> str:

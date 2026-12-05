@@ -24,18 +24,30 @@ HOLDOUT_START only) is a3's verdict too is the owner's question in the 18.12 pac
 no official a3 verdict comes out (judge_h1): the D1 row (D1_SUFFIX) and the original row (ORIGINAL_SUFFIX,
 labelled as containing look-ahead) are both shown, and the verdict, in the text and in both history rows, is
 PENDING_VERDICT. This reverses S104 (a) (712e0a4) for this verdict only. The criteria and thresholds above do
-not change. H2 and H3 hold only XU100 and are not affected.
+not change. H2 and H3 hold only XU100 and are not affected. H1's recorded verdict is red, 27.10.2026
+(docs/RESEARCH_LOG.md:366, 382). The owner's 18.12 question is whether the corrected measurement replaces it, and
+it does not unless a dated decision says so. The PENDING_VERDICT text itself does not change.
+
+Official row (merkez, 06.12.2026, K-118, rule (a); the earlier premise "H1 official = the first run after madde
+8" is withdrawn): per hypothesis, its first verdict row in the registered history.csv is the official one
+(official_rows): H1's 27.10.2026 09:56 row, H2's and H3's 27.10.2026 13:30 rows. Every later run re-measures that
+hypothesis, the first run after the owner's madde 8 answer included: its rows carry SEEN_PERIOD and its report
+prints research.remeasure_line ("Yeniden ölçüm (bilgi, hüküm değil): kapılar geçerdi" or "... geçmezdi") in place
+of the KARAR line. A run without --records cannot be proven official, so it re-measures every hypothesis. Should
+the owner reopen H1 with the corrected universe, that needs its own dated decision, a log note and a code change.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 from dataclasses import dataclass
+from pathlib import Path
 
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
-from core.backtest.history import PRICE_INDEX
+from core.backtest.history import PRICE_INDEX, SEEN_PERIOD
 from core.backtest.reliability import contribution, yearly_returns
-from core.backtest.research import _universe, seen_label, seen_line, store_digest
+from core.backtest.research import _universe, remeasure_line, seen_label, seen_line, store_digest
 from core.backtest.run import load_frames
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.market.universe import BENCHMARK
@@ -78,9 +90,45 @@ def _pct(x) -> str:
 def _label(part: dict) -> str:
     """research.seen_label on the window of the run from the first start (the one the history row gives). Only for a
     row with no official verdict (PENDING_VERDICT or the information row): an official screening verdict, H2's and
-    H3's included, gets no label, so a rejection stays binding (merkez, 05.12.2026, task 6)."""
+    H3's included, gets no label, so a rejection stays binding (merkez, 05.12.2026, task 6). A re-measured
+    hypothesis's rows carry SEEN_PERIOD (main; merkez, 06.12.2026)."""
 
     return seen_label(part["runs"][STARTS[0]].equity.index[-1])
+
+
+def _hypothesis(name: str) -> str:
+    """The registered hypothesis a row belongs to: the first word of its name ("A3-H1", "A3-H2", "A3-H3"), the same
+    for its universe and cash variants."""
+
+    return name.split(" ", 1)[0]
+
+
+def official_rows(path: Path | str) -> dict[str, dict]:
+    """The official row of each a3 hypothesis in the history.csv at `path`, by hypothesis (_hypothesis): its first
+    verdict row, i.e. the first row of universe "a3" for it whose verdict is a verdict. PENDING_VERDICT is none, and
+    an information row (ORIGINAL_SUFFIX) is none either. The file is only ever appended to, so that row is the first
+    such run's: in the registered history H1's 27.10.2026 09:56 row, H2's and H3's 27.10.2026 13:30 rows (merkez,
+    06.12.2026, rule (a)). Empty when there is no file yet."""
+
+    path = Path(path)
+    if not path.exists():
+        return {}
+    found: dict[str, dict] = {}
+    with open(path, encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            name, verdict = row.get("strategy") or "", row.get("verdict") or ""
+            if row.get("universe") == "a3" and verdict and verdict != PENDING_VERDICT \
+                    and not name.endswith(ORIGINAL_SUFFIX):
+                found.setdefault(_hypothesis(name), row)
+    return found
+
+
+def remeasured(official: dict | None, name: str) -> bool:
+    """This run re-measures the hypothesis of `name`: the registered history.csv already holds its official row
+    (official_rows), or the run has no history.csv (`official` None: without --records it cannot be proven
+    official). merkez, 06.12.2026, rule (a)."""
+
+    return official is None or _hypothesis(name) in official
 
 
 def _signals(frames, eligible):
@@ -119,9 +167,11 @@ def evaluate(frames, bench, eligible, seed: int = 0) -> dict:
             "without": without.metrics, "gates": gates}
 
 
-def report(result: dict, pending: bool = False) -> str:
+def report(result: dict, pending: bool = False, remeasure: bool = False) -> str:
     """The H1 block with its KARAR line (kabul or red from the gates). `pending` (judge_h1; second eye on b1ee9b5,
-    item 8): the D1 universe's block, named with D1_SUFFIX, whose KARAR line is PENDING_VERDICT instead."""
+    item 8): the D1 universe's block, named with D1_SUFFIX, whose KARAR line is PENDING_VERDICT instead.
+    `remeasure` (merkez, 06.12.2026, rule (a)): H1 is re-measured, so in place of either KARAR line the block says
+    only whether the gates would pass (research.remeasure_line); everything else is as above."""
 
     gates = result["gates"]
     verdict = PENDING_VERDICT if pending else (
@@ -136,7 +186,7 @@ def report(result: dict, pending: bool = False) -> str:
         NAME + (D1_SUFFIX if pending else ""),
         *_h1_lines(result),
         "",
-        "  KARAR: " + verdict,
+        remeasure_line(all(gates.values())) if remeasure else "  KARAR: " + verdict,
     ]
     return "\n".join(lines)
 
@@ -148,16 +198,17 @@ def extra_report(result: dict) -> str:
     return "\n".join(["", NAME + ORIGINAL_SUFFIX, ORIGINAL_NOTE, *_h1_lines(result)])
 
 
-def judge_h1(bench) -> tuple[str, list[dict]]:
+def judge_h1(bench, remeasure: bool = False) -> tuple[str, list[dict]]:
     """H1 on the D1-corrected universe and on the original one, the one a3 was registered with (it leaks, B-009):
     both labelled, and no official verdict until the owner decides (PENDING_VERDICT; 18.12 package). The report
-    text and the history rows, the D1 row first."""
+    text and the history rows, the D1 row first. `remeasure`: the registered history already holds H1's official
+    row (main), so the D1 block prints the remeasure line in place of its KARAR line."""
 
     frames, _, eligible = _universe("pit")
     corrected = evaluate(frames, bench, eligible)
     frames, _, eligible = _universe("pit", holdout_cut=False)
     original = evaluate(frames, bench, eligible)
-    return (report(corrected, pending=True) + "\n" + extra_report(original),
+    return (report(corrected, pending=True, remeasure=remeasure) + "\n" + extra_report(original),
             records(corrected, pending=True) + records(original, extra=True))
 
 
@@ -231,7 +282,10 @@ def _index_lines(label: str, part: dict) -> list[str]:
     return lines
 
 
-def report_index(result: dict) -> str:
+def report_index(result: dict, remeasure: bool = False) -> str:
+    """The H2 or H3 block with its KARAR line; `remeasure` (merkez, 06.12.2026, rule (a)): the hypothesis is
+    re-measured, so in place of the KARAR line the block says only whether the gates would pass."""
+
     mark = {True: "✓", False: "✗"}
     names = {"primary": "birincil ölçüt (aralık sıfırın üstünde)", "both_starts": "kapı 1: iki başlangıçta da XU100'ün üstünde",
              "years": f"kapı 2: en az {MIN_WINNING_YEARS} takvim yılında XU100'ün üstünde",
@@ -247,6 +301,8 @@ def report_index(result: dict) -> str:
     for key, text in names.items():
         lines.append(f"  {mark[result['gates'][key]]}/{mark[result['strict_gates'][key]]} {text}  (politika / −3 puan)")
     accepted = all(result["gates"].values()) and all(result["strict_gates"].values())
+    if remeasure:  # the same figures and gates, no verdict: the official row's stays the binding one
+        return "\n".join([*lines, "", remeasure_line(accepted)])
     lines += ["", "  KARAR: " + ("kabul – yalnız canlı ölçüme alınır (gerçek para yok)" if accepted
                                  else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")]
     return "\n".join(lines)
@@ -265,7 +321,8 @@ def index_records(result: dict) -> list[dict]:
             "excess_low": s.low if s else None, "excess_high": s.high if s else None, "level": result["level"],
             "verdict": s.verdict if s else "veri yetersiz",
             "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
-            # no label: the official screening verdict stays binding (merkez, 05.12.2026, task 6)
+            # no label: the official screening verdict stays binding (merkez, 05.12.2026, task 6); main labels both
+            # rows when the run re-measures the hypothesis (rule (a), 06.12.2026)
         })
     return rows
 
@@ -296,18 +353,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--records", default=None, help="append the result to this history CSV")
     parser.add_argument("--run-date", default=None)
     args = parser.parse_args(argv)
+    # merkez (06.12.2026, rule (a)): read before anything is appended; None without --records (see remeasured)
+    official = official_rows(args.records) if args.records else None
 
     from core.backtest.cash import load_rate_series
 
     bench = load_frames([BENCHMARK])[BENCHMARK]
-    text, rows = judge_h1(bench)  # both universes, labelled; no official verdict until the owner decides (item 8)
+    # both universes, labelled; no official verdict until the owner decides (item 8)
+    text, rows = judge_h1(bench, remeasure=remeasured(official, NAME))
     print(text)
     cash = load_rate_series(POLICY_RATE, WITHHOLDING)
     strict = load_rate_series(POLICY_RATE, WITHHOLDING, spread=STRICT_SPREAD)
     for rule in (H2, H3):
         index_result = evaluate_index(rule, bench, cash, strict, zero_cash_too=True)
-        print(report_index(index_result))
-        rows += index_records(index_result)
+        again = remeasured(official, rule.name)
+        print(report_index(index_result, remeasure=again))
+        index_rows = index_records(index_result)
+        rows += [{**row, "label": SEEN_PERIOD} for row in index_rows] if again else index_rows
     if args.records:
         from core.backtest.history import append_records
 
@@ -320,4 +382,5 @@ if __name__ == "__main__":
 
 
 __all__ = ["D1_SUFFIX", "H2", "H3", "IndexRule", "ORIGINAL_SUFFIX", "PENDING_VERDICT", "evaluate", "evaluate_index",
-           "extra_report", "index_records", "judge_h1", "records", "report", "report_index"]
+           "extra_report", "index_records", "judge_h1", "official_rows", "records", "remeasured", "report",
+           "report_index"]

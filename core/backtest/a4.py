@@ -58,7 +58,7 @@ from pathlib import Path
 from core.backtest.engine import BacktestConfig, compute_metrics, run_backtest
 from core.backtest.history import PRICE_INDEX, SEEN_PERIOD
 from core.backtest.reliability import contribution
-from core.backtest.research import _universe, store_digest
+from core.backtest.research import REMEASURE, _universe, remeasure_line, store_digest
 from core.backtest.run import load_frames
 from core.backtest.stats import bonferroni_level, bootstrap_excess, excess_returns
 from core.market.universe import BENCHMARK
@@ -76,8 +76,6 @@ ORIGINAL_NOTE = ("  Bilgi satırı, hüküm değil: özgün evrende hisse seçim
                  "bakar, yani ileriye bakış içerir (B-009). Hüküm, düzeltilmiş kodun D1 evreniyle hesaplanan üstteki "
                  "satırdır (K-119 (1) Ç3).")
 INFO_VERDICT = "bilgi satırı, hüküm değil (özgün evren, ileriye bakış içerir)"
-# merkez (06.12.2026): a labelled run's line in place of KARAR, saying only whether the gates would pass
-REMEASURE = "Yeniden ölçüm (bilgi, hüküm değil)"
 
 
 @dataclass(frozen=True)
@@ -145,7 +143,7 @@ def report(result: dict, remeasure: bool = False) -> str:
     gates = result["gates"]
     lines = ["", result["rule"].name, *_body(result)]
     if remeasure:  # the same figures and gates, no verdict: the official scan's stays the binding one
-        return "\n".join([*lines, "", f"  {REMEASURE}: kapılar {'geçerdi' if all(gates.values()) else 'geçmezdi'}"])
+        return "\n".join([*lines, "", remeasure_line(all(gates.values()))])
     lines += ["", "  KARAR: " + ("kabul – holdout'a girer, yalnız canlı ölçüm ve sanal hesap (gerçek para yok)"
                                  if all(gates.values()) else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")]
     return "\n".join(lines)

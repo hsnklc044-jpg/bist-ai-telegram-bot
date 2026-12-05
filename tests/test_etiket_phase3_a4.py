@@ -84,7 +84,9 @@ class OldRowsTest(_Phase3Run):
         self.assertEqual(header.decode("utf-8"), ",".join(history.FIELDS))  # only the header line is widened
         self.assertTrue(rest.startswith(OLD_A3.encode("utf-8")))  # the old row, byte for byte
         self.assertIsNone(rows[0]["label"])  # it reads as a row without a label
-        self.assertEqual([r["label"] for r in rows[1:]], [SEEN] * 2 + [""] * 4)  # H1 pending; H2/H3 (task 6)
+        # H1 pending; H2 re-measured, because the stored row is H2's first verdict row, its official one (merkez,
+        # 06.12.2026, rule (a); was "" * 2 under task 6); H3, with no row yet, official (task 6)
+        self.assertEqual([r["label"] for r in rows[1:]], [SEEN] * 2 + [SEEN] * 2 + [""] * 2)
 
 
 class A4Test(_Market):

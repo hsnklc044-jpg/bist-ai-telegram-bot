@@ -9,8 +9,9 @@ row with an official scan verdict never gets it, because a rejection is binding.
   KARAR line it says only whether the gates would pass, "Yeniden ölçüm (bilgi, hüküm değil): kapılar geçerdi" or
   "... geçmezdi" (06.12, (ii)). Its verdict cells are computed as before and never replace the official one;
 - a run without --records cannot be proven official, so it is labelled too (06.12, (iv));
-- history.compare(): an a4 row of the official scan beside a labelled one says "yeniden ölçüm; resmî karar: ..."
-  instead of "karar değişti"; two labelled rows, and research rows, compare as before (06.12, (ii)).
+- history.compare(): an a4 row of the official scan beside a labelled one says "yeniden ölçüm; resmî sonuç: ..."
+  instead of "karar değişti"; two labelled rows, and research rows, compare as before (06.12, (ii); the word
+  "resmî sonuç" and the official row as its source: merkez 06.12, tests/test_a3_resmi_ilk_satir.py).
 
 A run is later when the history.csv it appends to already holds an a4 row that is not an information row, i.e. an H4
 or H5 verdict row of an earlier run (a4.official_scan). Rows already in history.csv stay byte for byte. Synthetic
@@ -182,13 +183,13 @@ class CompareTest(unittest.TestCase):
     def test_the_official_scan_beside_a_remeasurement_is_not_a_changed_decision(self):
         self.append(FIRST, "a4", "anlamlı değil")  # the official scan
         self.append(LATER, "a4", history.SIGNIFICANT, label=SEEN)
-        self.assertEqual(self.line(), f"  {a4.H4.name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; resmî karar: "
+        self.assertEqual(self.line(), f"  {a4.H4.name}: yıllık +10.0% (önceki +10.0%) yeniden ölçüm; resmî sonuç: "
                                       f"anlamlı değil | {history.SIGNIFICANT}; anlamlı yüksek 1/2 çalışmada")
 
     def test_the_official_verdict_is_named_also_when_the_remeasurement_agrees(self):
         self.append(FIRST, "a4", "anlamlı değil")
         self.append(LATER, "a4", "anlamlı değil", label=SEEN)
-        self.assertIn(" (önceki +10.0%) yeniden ölçüm; resmî karar: anlamlı değil | anlamlı değil", self.line())
+        self.assertIn(" (önceki +10.0%) yeniden ölçüm; resmî sonuç: anlamlı değil | anlamlı değil", self.line())
 
     def test_a4_rows_have_a_heading_name(self):
         self.append(FIRST, "a4", "anlamlı değil")
