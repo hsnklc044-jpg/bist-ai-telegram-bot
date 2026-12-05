@@ -32,15 +32,26 @@ Bu kılavuz ile o belgeler çelişirse belgeler geçerlidir. Çelişki de bir bu
 3. Fark neden oluştu?
 4. Neyi sürdürüyoruz, neyi iyileştiriyoruz?
 
-Her cevabın yanında bir kanıt olur: test sonucu, sağlık kontrolü, log satırı ya da Telegram mesajı. "Çalıştı sanıyorum" kanıt sayılmaz. Kanıtı bulunamayan iş "anlaşılamadı" etiketiyle yazılır, tahminle kapatılmaz.
+Her cevabın yanında bir kanıt olur: test sonucu, sağlık kontrolü, log satırı ya da Telegram mesajı. "Çalıştı sanıyorum" kanıt sayılmaz. Kanıtı bulunamayan iş "anlaşılamadı" etiketiyle yazılır, tahminle kapatılmaz. Cevaplar adım 5'teki biçimle yazılır: soru, iki nokta ve aynı satırda cevap. İki noktası olmayan satırı kapı eksik sayar.
 
 **3. Bulguyu sınıflandır.** Önem kritik, orta ya da düşüktür. Emin değilsen bir üst önemi seç.
 
 **4. Kök neden.** Kritik ve orta bulguda en az beş kez "neden" sorulur. Asıl nedene inilmeden bulgu kapatılmaz. İnceleme suçlamasızdır: kişiye değil sürece bakılır.
 
-**5. Deftere yaz.** `docs/DERS_DEFTERI.md` dosyasına **yalnız ekleme** yapılır:
-- Eski satır değiştirilmez, silinmez, yeri değişmez. Durum değişikliği yeni satır olarak eklenir.
-- Bütün sütunlar doldurulur. Hücre içinde `|` kullanılmaz.
+**5. Deftere yaz.** Akşam tekrarı bölümü araçlar klasöründeki `cikti\DERS_DEFTERI_TASLAK_1911.md` taslağına yazılır; AAR kapısı (adım 12) bu dosyayı okur. Bölüm bu biçimdedir, `GG.AA.YYYY` yerine o günün tarihi yazılır:
+
+```
+## GG.AA.YYYY akşam tekrarı
+1. Ne olmalıydı: <cevap ve kanıt>
+2. Ne oldu: <cevap ve kanıt>
+3. Fark neden: <cevap ve kanıt>
+4. Sürdür: <cevap ve kanıt> İyileştir: <cevap ve kanıt>
+```
+
+- Başlık satırı tam böyle başlar: iki diyez, gün ve ay iki haneli, "akşam tekrarı" küçük harfle. Açıklama gerekirse başlığın sonuna eklenir.
+- Dört satırın her biri satırın en başında sorunun numarası, nokta ve boşlukla başlar; önüne boşluk ya da `-` konmaz. Soru sözcüğü (olmalı, oldu, neden, sürdür ya da iyileştir) satırın başında kalır; cevap iki noktadan sonra aynı satıra yazılır. İki nokta yoksa ya da cevap boşsa kapı o soruyu eksik sayar.
+- Kalıcı `docs/DERS_DEFTERI.md` doğrudan yazılmaz; bulgular ona ayrı dalda, tablo biçimiyle aktarılır (adım 11). Orada bütün sütunlar doldurulur, hücre içinde `|` kullanılmaz.
+- İki dosyaya da **yalnız ekleme** yapılır: eski satır değiştirilmez, silinmez, yeri değişmez. Durum değişikliği yeni satır olarak eklenir.
 - Aynı türden hata daha önce görüldüyse durum "tekrar eden hata" olur. Kök neden yeniden incelenir ve süreç değişikliği önerilir.
 - Yeni hata yoksa tek satır yeterlidir: "Bugün yeni hata yok."
 
@@ -63,9 +74,9 @@ Bu liste kapanmadan yeni özellik, yeni dalga ya da yeni madde açılmaz. Kapat�
 **11. Kaydet.** Defter ve kontrol listesi değişiklikleri ayrı dalda yapılır, CI'dan ve `surum-kapisi` kılavuzundan geçer. Kapıdan önce KAPI_KONTROL_LISTESI okunur ve işaretlenir. Kapıya tam SHA verilir.
 
 **12. Bildir.**
-- Önce AAR kapısı (K-141): sinyalden önce araçlar klasöründe `scripts\sistem_kontrol.py --aar` komutu o günün tarihiyle çalıştırılır. O günün akşam tekrarı bölümü ya da AAR'ın dört sorusu eksikse sinyal yazılmaz; önce bölüm yazılır. Sinyal `rapor_ekle` ile yazılır; araç, o günün bölümü yoksa sinyal satırını reddeder.
+- Önce AAR kapısı (K-141; K-122 kılavuzuna eklenen adım): sinyalden önce araçlar klasöründe `python scripts\sistem_kontrol.py --aar GG.AA.YYYY` komutu o günün tarihiyle çalıştırılır. Kapı, araçlardaki `cikti\DERS_DEFTERI_TASLAK_1911.md` taslağında o günün akşam tekrarı bölümünü arar; başlık ve dört satır adım 5'teki biçimde olmalıdır. Çıkış kodu 0 değilse sinyal yazılmaz: önce bölüm yazılır ya da düzeltilir, sonra komut yeniden çalıştırılır. Sinyal `rapor_ekle` ile yazılır; araç da o günün bölümü ya da dört cevabı yoksa sinyal satırını reddeder.
 - Gün sonu sinyalini ("GÜN SONU HAZIR") OPERATIONS §0 "Gün sonu sinyali (K-122)" satırındaki saatten önce yaz ve merkez oturuma bildir. Sinyal, bekleyen sağlık doğrulaması ya da yaşam sinyali yüzünden ertelenmez: bekleyen doğrulama varsa sinyale o satırdaki not eklenir ve doğrulama sabahki önce onarım listesine girer. Sinyalin saati `Get-Date` ile okunur.
-- `cikti\OTONOM_RAPOR.md` dosyasına tek satır yaz (saat `Get-Date` ile): "aksam-tekrari kılavuzuyla" atfı ve deneme günü (ör. "deneme 3/7", K-122; K-141 denemesinde her gün "akşam tekrarı deneme n/7" ifadesi, n K-141'in kurulduğu günden sayılır), kaç iş gözden geçirildi, kaç yeni bulgu çıktı (kritik/orta/düşük), kaç bulgu kapandı, önce onarım listesinin ilk üç maddesi, sinyal geç kaldıysa nedeni.
+- `cikti\OTONOM_RAPOR.md` dosyasına tek satır yaz (saat `Get-Date` ile): "aksam-tekrari kılavuzuyla" atfı ve deneme günü ("akşam tekrarı deneme n/7", K-141; K-122'deki sayımla 1. gün, K-141'in canlıya girişinden sonraki ilk akşam tekrarıdır), kaç iş gözden geçirildi, kaç yeni bulgu çıktı (kritik/orta/düşük), kaç bulgu kapandı, önce onarım listesinin ilk üç maddesi, sinyal geç kaldıysa nedeni. Deneme sonunda karar, K-122'deki gibi, 7. günden sonraki ilk haftalık karnede verilir: Devam / Düzelt / Geri al.
 
 ## Yapma
 - Geçmiş defter ya da kontrol listesi satırını değiştirme veya silme.
