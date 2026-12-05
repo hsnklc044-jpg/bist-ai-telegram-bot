@@ -72,6 +72,16 @@ class FileResult:
     name: str
     rows: list[Row] = field(default_factory=list)
     rejected: str | None = None
+    invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "XU030 2026-10-01 close -13000.0"
+
+    def add(self, row: Row) -> None:
+        """S106: a row with a bad index value (prices.bad_prices) is not kept; it is named in `invalid`."""
+
+        bad = prices.bad_prices(close=row.close, low=row.low, high=row.high, return_close=row.return_close)
+        if bad:
+            self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
+        else:
+            self.rows.append(row)
 
 
 def _day(text: str) -> date:
@@ -139,8 +149,8 @@ def read_file(path: Path) -> FileResult:
                             value=_lira(day, prices._num(get(cells, "ISLEM HACMI"))))
         for (code, day), item in sorted(found.items(), key=lambda kv: (kv[0][1], kv[0][0])):
             if "close" in item:
-                result.rows.append(Row(code, day, item["close"], item["low"], item["high"],
-                                       item.get("return_close"), item["value"]))
+                result.add(Row(code, day, item["close"], item["low"], item["high"],
+                               item.get("return_close"), item["value"]))
         return result
 
     sessions: dict[tuple[str, date], list[tuple[int, list[str]]]] = defaultdict(list)
@@ -156,7 +166,7 @@ def read_file(path: Path) -> FileResult:
         lows = [v for v in (prices._num(get(c, "FIYAT ENDEKSI MINIMUM DEGERI")) for _, c in traded) if v]
         highs = [v for v in (prices._num(get(c, "FIYAT ENDEKSI MAXIMUM DEGERI")) for _, c in traded) if v]
         close = prices._num(get(last, "FIYAT ENDEKSI KAPANIS DEGERI"))
-        result.rows.append(Row(
+        result.add(Row(
             code, day, _scale(day, close), _scale(day, min(lows) if lows else close),
             _scale(day, max(highs) if highs else close),
             _scale(day, prices._num(get(last, "GETIRI ENDEKSI KAPANIS DEGERI")) or None),
@@ -204,11 +214,15 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> prices.
                                  [(r.code, r.day.isoformat(), r.close, r.low, r.high, r.return_close, r.value, key)
                                   for r in got.rows])
                 result.rows += len(got.rows)
+                result.invalid += [f"{key}: {row}" for row in got.invalid]
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (key, stat.st_size, stat.st_mtime_ns, "endeks", len(got.rows),
                           "reddedildi" if got.rejected else "okundu", got.rejected,
                           datetime.now().isoformat(timespec="seconds")))
             conn.commit()
+    if result.invalid:  # S106: one line per import, never a silent drop
+        logger.warning("Official indices: rows not stored (zero, negative or not finite value, S106) | %s | %s",
+                       len(result.invalid), "; ".join(result.invalid[:20]))
     logger.info("Official indices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result
