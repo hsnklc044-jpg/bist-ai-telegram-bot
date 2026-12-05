@@ -44,7 +44,7 @@ from core.analytics.provenance import digest
 from core.backtest import overfit
 from core.backtest.cash import parse_cash_option
 from core.backtest.engine import BacktestConfig, buy_and_hold, compute_metrics, run_backtest
-from core.backtest.history import RETURN_INDEX
+from core.backtest.history import RETURN_INDEX, SEEN_PERIOD
 from core.backtest.reliability import contribution, yearly_returns
 from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
 from core.backtest.stats import (
@@ -119,6 +119,15 @@ def data_options(price_fixes: str | None = None, exclude_suspects: str | None = 
         if path:
             parts.append(f"{label}={Path(path).name}@{hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]}")
     return "; ".join(parts)
+
+
+def seen_label(last_day) -> str:
+    """merkez (05.12.2026, K-118): a result measured only on sessions before HOLDOUT_START is on the period already seen,
+    so it is information only: SEEN_PERIOD ("bilgi (görülmüş dönem)"), on the report and on every history.csv row of
+    the run. research_report cuts every run there, so every research run carries it; "" for a window reaching the
+    holdout. Which other runs (phase3, a4) count as seen is not decided here."""
+
+    return SEEN_PERIOD if pd.Timestamp(last_day) < HOLDOUT_START else ""
 
 
 def _index_digest(series: pd.Series) -> str:
@@ -305,6 +314,9 @@ def research_report(
         f"Komisyon %{base.commission * 100:.2f} + kayma %{base.slippage * 100:.2f} (her yön) | "
         f"nakit: {repr(cash) if cash is not None else 'faizsiz (%0)'}",
     ]
+    label = seen_label(window[-1])  # merkez (05.12.2026): the period already seen is information only
+    if label:
+        lines.insert(1, f"Sonuç türü: {label}: ölçülen dönem holdout başlangıcından ({HOLDOUT_START:%d.%m.%Y}) önce.")
     if excluded:
         lines.append(f"İkinci kaynakta şüpheli, dışarıda ({len(excluded)}): {', '.join(excluded)}")
     if skipped:
@@ -369,6 +381,7 @@ def research_report(
                 "index_digest": index_sha,  # S93 second eye: the official return index read ("" when none)
                 "data_options": options,  # and the --price-fixes / --exclude-suspects files used
                 "benchmark": RETURN_INDEX,  # S93 (5): the ölçüt of excess and verdict (measured or not)
+                "label": label,  # merkez (05.12.2026): SEEN_PERIOD, the period already seen
                 # the old measure, price index (not in history.csv, whose columns are fixed)
                 "excess_price": old.mean if old else None,
                 "excess_price_low": old.low if old else None,

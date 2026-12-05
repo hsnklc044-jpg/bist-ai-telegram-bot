@@ -71,7 +71,7 @@ def _main(tmp: Path, *options: str) -> tuple[str, list[dict]]:
 
 class ColumnsTest(unittest.TestCase):
     def test_the_two_columns_go_at_the_end(self):
-        self.assertEqual(history.FIELDS, (*V3, "index_digest", "data_options"))
+        self.assertEqual(history.FIELDS, (*V3, "index_digest", "data_options", "label"))  # label: merkez, 05.12.2026
 
     def test_a_header_that_ends_with_benchmark_is_widened_in_place(self):
         with tempfile.TemporaryDirectory() as tmp:

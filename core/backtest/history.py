@@ -25,9 +25,12 @@ SHA-256 of the official XU100 getiri endeksi a research run read
 empty when it read none, and for phase3 and a4), and `data_options` the
 --price-fixes and --exclude-suspects files it used, each by name and
 the first 12 characters of its SHA-256 (empty without options), so
-data_digest itself stays K-133 (2)'s store digest. A file written before
-these columns gets only its header line widened; its rows stay byte for
-byte.
+data_digest itself stays K-133 (2)'s store digest. `label` (merkez,
+05.12.2026) is SEEN_PERIOD, "bilgi (görülmüş dönem)", on every row of a
+research run measured only before HOLDOUT_START (the period already
+seen: information only; core.backtest.research.seen_label), empty for
+phase3 and a4. A file written before these columns gets only its header
+line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
@@ -58,9 +61,12 @@ FIELDS_V2 = (*FIELDS_V1, "code_version", "data_digest")
 # S93 (5): the index `excess` and `verdict` were measured against (ölçüt)
 FIELDS_V3 = (*FIELDS_V2, "benchmark")
 # S93 second eye (03.12.2026): the official return index a research run read, and the data options it used
-FIELDS = (*FIELDS_V3, "index_digest", "data_options")
+FIELDS_V4 = (*FIELDS_V3, "index_digest", "data_options")
+# merkez (05.12.2026, K-118): the run's label, SEEN_PERIOD on a research run measured before HOLDOUT_START
+FIELDS = (*FIELDS_V4, "label")
 SIGNIFICANT = "XU100'den anlamlı yüksek"
 UNMEASURED = "ölçülemedi"
+SEEN_PERIOD = "bilgi (görülmüş dönem)"  # merkez (05.12.2026): a result on the period already seen is information
 RETURN_INDEX = "XU100 getiri endeksi"  # research since D2 (B-007, K-134): official files, measured on this PC
 PRICE_INDEX = "XU100 fiyat endeksi"  # XU100.IS: phase3 and a4 (K-133 (4)), and every row before the column
 UNIVERSE_NAMES = {"pit": "geçmiş üyelik", "today": "bugünkü liste", "a3": "Aşama 3 ön kayıtlı"}
@@ -101,9 +107,9 @@ def _header_line(fields) -> bytes:
 
 def _has_header(path: Path) -> bool:
     """True when the file starts with the FIELDS header; False for a missing or empty file (header still to write).
-    A FIELDS_V1, FIELDS_V2 or FIELDS_V3 header is widened in place first: only that line is rewritten, the old rows stay
-    byte for byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError, file
-    untouched."""
+    A FIELDS_V1, FIELDS_V2, FIELDS_V3 or FIELDS_V4 header is widened in place first: only that line is rewritten, the old
+    rows stay byte for byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError,
+    file untouched."""
 
     if not path.exists() or path.stat().st_size == 0:
         return False
@@ -112,7 +118,7 @@ def _has_header(path: Path) -> bool:
     header = tuple(next(csv.reader([first.decode("utf-8", errors="replace").rstrip("\r\n")]), ()))
     if header == FIELDS:
         return True
-    if header not in (FIELDS_V1, FIELDS_V2, FIELDS_V3):
+    if header not in (FIELDS_V1, FIELDS_V2, FIELDS_V3, FIELDS_V4):
         raise ValueError(f"{path}: ilk satır araştırma geçmişinin ne eski ne yeni başlığı; dosyaya dokunulmadı "
                          f"({','.join(header)[:200]!r})")
     rest = path.read_bytes()[len(first):]
@@ -126,7 +132,7 @@ def append_records(records: list[dict], path: Path | str, run_date: str | None =
                    code_version: str | None = None, data_digest: str = "") -> int:
     """One row per record. `code_version` (default current_code_version()) and `data_digest` (the caller's
     research.store_digest(), K-133 (2); empty when it cannot give one) are written to every row; a record's own
-    `benchmark`, `index_digest` and `data_options` as given (empty when it has none)."""
+    `benchmark`, `index_digest`, `data_options` and `label` as given (empty when it has none)."""
 
     path = Path(path)
     run_date = run_date or now_istanbul().strftime("%Y-%m-%d %H:%M")
@@ -215,4 +221,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["PRICE_INDEX", "RETURN_INDEX", "append_records", "compare", "current_code_version"]
+__all__ = ["PRICE_INDEX", "RETURN_INDEX", "SEEN_PERIOD", "append_records", "compare", "current_code_version"]
