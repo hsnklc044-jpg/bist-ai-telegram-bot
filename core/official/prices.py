@@ -20,6 +20,7 @@ first fill runs at night (IMPORT_AT), never at bot start or during the 18:00–2
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from collections import defaultdict
@@ -102,12 +103,31 @@ class Row:
     corp_action: str | None = None
 
 
+def bad_prices(**values: float | None) -> str:
+    """S106 (merkez, 03.12.2026): the prices of one row that may not be stored, as "close -5.0, open nan"; "" when
+    every one is fine. Zero, negative, NaN and ±infinite are bad. None is no value: an empty field, or a 0 that the
+    reader already took as "no open" (or as the close for high and low); a 0 close is a day without trade, skipped."""
+
+    return ", ".join(f"{name} {value}" for name, value in values.items()
+                     if value is not None and not (math.isfinite(value) and value > 0))
+
+
 @dataclass
 class FileResult:
     name: str
     system: str | None = None
     rows: list[Row] = field(default_factory=list)
     rejected: str | None = None
+    invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "GARAN 2026-10-01 close -5.0"
+
+    def add(self, row: Row) -> None:
+        """S106: a row with a bad price (bad_prices) is not kept; it is named in `invalid`."""
+
+        bad = bad_prices(open=row.open, high=row.high, low=row.low, close=row.close, prev_close=row.prev_close)
+        if bad:
+            self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
+        else:
+            self.rows.append(row)
 
 
 def _decode(raw: bytes) -> str:
@@ -200,7 +220,7 @@ def read_file(path: Path) -> FileResult:
             close = _num(get(cells, "KAPANIS FIYATI"))
             if not close:
                 continue  # no trade that day
-            result.rows.append(Row(
+            result.add(Row(
                 code=code[:-2], day=day, open=_num(get(cells, "ACILIS FIYATI")) or None,
                 high=_num(get(cells, "EN YUKSEK FIYAT")) or close, low=_num(get(cells, "EN DUSUK FIYAT")) or close,
                 close=close, prev_close=_num(get(cells, "ONCEKI KAPANIS FIYATI")) or None,
@@ -232,7 +252,7 @@ def read_file(path: Path) -> FileResult:
         close = _num(get(last, "KAPANIS FIYAT"))
         opening = _num(get(first, "ACILIS SEANSI FIYAT")) or None
         p = OLD_PRICE
-        result.rows.append(Row(
+        result.add(Row(
             code=code, day=day,
             open=_old(opening, day, p),
             high=_old(max(highs) if highs else close, day, p), low=_old(min(lows) if lows else close, day, p),
@@ -280,6 +300,7 @@ class ImportResult:
     rows: int = 0  # share-days read
     rejected: list[str] = field(default_factory=list)  # "name: reason"
     overlaps: list[tuple[str, date]] = field(default_factory=list)  # the same share-day in two files
+    invalid: list[str] = field(default_factory=list)  # S106: "name: row" not stored for a bad price
 
 
 def _order(path: Path) -> tuple[str, int]:
@@ -327,6 +348,7 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
                     [(r.code, r.day.isoformat(), r.open, r.high, r.low, r.close, r.prev_close, r.value,
                       r.quantity, r.bist100, r.bist30, r.corp_action, path.name) for r in got.rows])
                 result.rows += len(got.rows)
+                result.invalid += [f"{path.name}: {row}" for row in got.invalid]
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (path.name, stat.st_size, stat.st_mtime_ns, got.system, len(got.rows),
                           "reddedildi" if got.rejected else "okundu", got.rejected, stamp))
@@ -334,6 +356,9 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
     result.overlaps.sort(key=lambda x: (x[1], x[0]))
     if result.overlaps:
         logger.warning("Official prices: a share-day in two files | %s", result.overlaps[:20])
+    if result.invalid:  # S106: one line per import, never a silent drop
+        logger.warning("Official prices: rows not stored (zero, negative or not finite price, S106) | %s | %s",
+                       len(result.invalid), "; ".join(result.invalid[:20]))
     logger.info("Official prices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result

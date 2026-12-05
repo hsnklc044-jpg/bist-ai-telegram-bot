@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from core.config.paths import MARKET_DB
@@ -33,6 +34,8 @@ HISTORY_YEARS = 5
 OVERLAP_DAYS = 10
 ADJUSTMENT_TOLERANCE = 0.005
 REFRESH_MINUTES = 15
+PRICE_COLUMNS = ("open", "high", "low", "close")
+REFUSED_SHOWN = 20  # S106: refused candles named in the WARNING line; the count is always given
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS prices (
@@ -205,6 +208,24 @@ def _checked_recently(symbol: str, now: datetime) -> bool:
     return _istanbul(now) - checked < timedelta(minutes=REFRESH_MINUTES)
 
 
+def _refuse_invalid(symbol: str, df: pd.DataFrame | None, refused: list[str]) -> pd.DataFrame | None:
+    """S106 (merkez, 03.12.2026): a candle whose open, high, low or close is zero, negative, NaN or ±infinite is
+    never stored. It is dropped right after the download, before the overlap check and the write, so it neither
+    replaces nor deletes a stored candle; each one is named in `refused` ("AAA.IS 2026-11-03 open 0.0")."""
+
+    if df is None or df.empty:
+        return df
+    values = df[list(PRICE_COLUMNS)].astype(float)
+    good = np.isfinite(values.to_numpy()) & (values.to_numpy() > 0)
+    keep = good.all(axis=1)
+    if keep.all():
+        return df
+    for i in np.flatnonzero(~keep):
+        bad = ", ".join(f"{c} {values.iat[i, j]}" for j, c in enumerate(PRICE_COLUMNS) if not good[i, j])
+        refused.append(f"{symbol} {values.index[i]:%Y-%m-%d} {bad}")
+    return df[keep]
+
+
 def _overlap_matches(stored: pd.DataFrame, fresh: pd.DataFrame) -> bool:
     common = stored.index.intersection(fresh.index)
 
@@ -230,11 +251,16 @@ def update(
     "fresh" (checked recently, nothing done), "full", "incremental",
     "readjusted" (overlap mismatch, history replaced), "empty",
     "failed" (provider error; stored data, if any, is kept).
+
+    S106: a candle with a zero, negative, NaN or infinite price is never stored (_refuse_invalid);
+    one WARNING line per update names them. A download whose every candle is refused counts as
+    an empty one ("empty" when full, "failed" when incremental): nothing stored is deleted.
     """
 
     now = _istanbul(now or datetime.now())
     provider = get_provider()
     status: dict[str, str] = {}
+    refused: list[str] = []
 
     full: list[str] = []
     incremental: dict[str, date] = {}
@@ -274,7 +300,7 @@ def update(
 
             with _connect() as conn:
                 for symbol in batch:
-                    df = fetched.get(symbol)
+                    df = _refuse_invalid(symbol, fetched.get(symbol), refused)
 
                     if df is None or df.empty:
                         status.setdefault(symbol, "empty" if mode == "full" else "failed")
@@ -306,7 +332,7 @@ def update(
 
             with _connect() as conn:
                 for symbol in readjust:
-                    df = fetched.get(symbol)
+                    df = _refuse_invalid(symbol, fetched.get(symbol), refused)
 
                     if df is None or df.empty:
                         status[symbol] = "failed"
@@ -322,6 +348,10 @@ def update(
     changed = {k: v for k, v in status.items() if v != "fresh"}
     if changed:
         logger.info("Price store updated | %s", changed)
+    if refused:  # S106: one line per update, never a silent drop (a re-download names a candle once)
+        named = list(dict.fromkeys(refused))
+        logger.warning("Price candles not stored (zero, negative or not finite price, S106) | %s | %s",
+                       len(named), "; ".join(named[:REFUSED_SHOWN]))
 
     return status
 
