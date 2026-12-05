@@ -810,17 +810,17 @@ def _sessions_between(first: date, last: date) -> list[date]:
     return [d for d in pd.date_range(first, last).date if is_session_day(d)]
 
 
-@pytest.mark.xfail(**XFAIL, reason="S110: 26.12 portföy sağlık raporu hesabı 25.12'ye, BIST 100'ü 24.12'ye kadar ölçer "
-                                   "ve farkı not düşmeden yazar")
 def test_portfoy_sagligi_26_12_bist100u_sessizce_24_12de_bitirmez(tmp_path, monkeypatch):
-    """Güvenli beklenti: dönem 25.12'de bitiyorsa BIST 100 ya 'ölçülemedi' der ya da eksik mumu yazar.
-    Bugün: 'Son 4 hafta (27.11.2026 – 25.12.2026) ... BIST 100 +x' XU100'ün 24.12 kapanışıyla."""
+    """S110 X8: 'Son 4 hafta (27.11.2026 – 25.12.2026)' hesabı 25.12'ye kadar; BIST 100 XU100'ün 24.12 kapanışıyla
+    ölçülür (K-129 günü). Rapor bunu not düşer: 'XU100 eksik: 25.12.2026 mumu yok; BIST 100 karşılaştırması
+    24.12.2026 kapanışıyla'. 7226f5a'da not yoktu."""
 
     market(DAY, BEFORE)
     sent = _portfolio_health(tmp_path, monkeypatch, date(2026, 12, 26), _sessions_between(date(2026, 11, 27), DAY))
-    (line,) = [x for x in sent[0].splitlines() if "Son 4 hafta" in x]
-    assert "27.11.2026 – 25.12.2026" in line
-    assert "BIST 100 ölçülemedi" in line or "XU100 eksik" in sent[0], line
+    lines = sent[0].splitlines()
+    (at_line,) = [i for i, x in enumerate(lines) if "Son 4 hafta" in x]
+    assert "27.11.2026 – 25.12.2026" in lines[at_line]
+    assert "XU100 eksik: 25.12.2026 mumu yok; BIST 100 karşılaştırması 24.12.2026 kapanışıyla" in lines[at_line + 1]
 
 
 def test_portfoy_sagligi_02_01_kendiliginden_hizalanir(tmp_path, monkeypatch, caplog):
@@ -833,6 +833,7 @@ def test_portfoy_sagligi_02_01_kendiliginden_hizalanir(tmp_path, monkeypatch, ca
     (line,) = [x for x in sent[0].splitlines() if "Son 4 hafta" in x]
     bench = close(BENCHMARK, date(2026, 12, 31)) / close(BENCHMARK, date(2026, 12, 4)) - 1
     assert "04.12.2026 – 31.12.2026" in line and f"BIST 100 {daily.pct(bench)}," in line
+    assert "XU100 eksik" not in sent[0]
     assert errors(caplog) == []
 
 

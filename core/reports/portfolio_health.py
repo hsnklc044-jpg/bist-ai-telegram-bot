@@ -41,6 +41,7 @@ class Period:
     usd: float | None = None
     bench: float | None = None
     why: str = ""  # when nominal is None
+    bench_note: str = ""  # S110 X8: the index window lags the account's (an XU100 candle is missing, K-129)
 
 
 @dataclass
@@ -107,6 +108,10 @@ def period(label: str, index: pd.Series, start: pd.Timestamp, end: pd.Timestamp,
     a = bench.loc[:a_day]
     if len(a) and len(b):
         out.bench = float(b.iloc[-1] / a.iloc[-1] - 1)
+        # S110 X8: an end of the index window before the account's (XU100 had no candle that day, K-129) is said
+        out.bench_note = "; ".join(
+            f"XU100 eksik: {day:%d.%m.%Y} mumu yok; BIST 100 karşılaştırması {s.index[-1]:%d.%m.%Y} kapanışıyla"
+            for day, s in ((a_day, a), (b_day, b)) if s.index[-1] < day)
     return out
 
 
@@ -189,6 +194,8 @@ def text(health: Health) -> str:
         excess = _pct(p.nominal - p.bench) if p.bench is not None else "ölçülemedi"
         lines.append(f"  {p.label} ({p.start:%d.%m.%Y} – {p.end:%d.%m.%Y}): nominal {_pct(p.nominal)}, "
                      f"reel {_pct(p.real)}, dolar bazında {_pct(p.usd)}; BIST 100 {_pct(p.bench)}, fark {excess}")
+        if p.bench_note:
+            lines.append(f"    ⚠️ {p.bench_note}")
     if any(p.nominal is not None and p.real is None for p in health.periods):
         lines.append("  Reel getiri, dönemi kapsayan TÜFE ayı yayımlanınca hesaplanır.")
     if health.events:
