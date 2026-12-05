@@ -2,6 +2,26 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 05.12.2026
+
+**K-142. Güvenlik taraması için iki paket yükseltildi; K-79 paket kilidi özeti güncellendi (05.12.2026 13:44; sahibin kendi yazısı, koordinatör oturumu: "Onay yalnız bu iki paketle sınırlı olmalı. Dondurulmuş diğer parçalara dokunulmamalı. Hepsine onay veriyorum").**
+- **Ne:** `requirements.lock`'ta yalnız iki satır değişti: `opentelemetry-api` 1.45.1 → 1.45.2 ve `soupsieve` 3.0.4 → 4.0.1. `tests/test_k64_freeze.py`'de yalnız `requirements.lock` özeti değişti (9b4cec2e2372fcd1 → 2a7a755deb2781ef). K-79'un kod parçaları, eşikler, holdout ve 03.02.2027 ileri testi değişmedi.
+- **Neden:** Haftalık güvenlik taraması (`security.yml`, pip-audit) 16.11, 23.11 ve 30.11.2026'da kırmızıydı (çalışmalar 43878908597, 45212976291, 46469136590). İki kayıt var:
+  - GHSA-mf5v-w3w3-f6cg (CVE-2026-126360, orta): `traceparent` çözümlemesi karesel zaman alıyor; düzeltme 1.45.2.
+  - GHSA-mmhr-3c5m-f64f (CVE-2026-126190, yüksek): soy birleştiricisi (`a b`) polinom zaman alıyor; düzeltme 4.0.
+  - Kilitteki 59 paketin PyPI açık kaydı 05.12'de yalnız bu ikisini gösterdi. Beklenirse tarama 03.02.2027'ye kadar her hafta kırmızı kalır ve yeni bir açığı gizler.
+- **K-64 ve `/tara ai` etkilenmez (kanıt):**
+  - Proje kodu iki paketi de içe aktarmıyor. Koddaki `.select(` çağrıları yalnız `np.select` (`core/strategy/score.py`).
+  - soupsieve yalnız bs4 yüklenirken yüklenir. Projenin bs4 kullanımı (`core/market/kap.py`, `detail`) ve yfinance'inki `find`, `find_all`, `get_text`; CSS seçicisi yok. pandas'ın seçici kullanan bs4 okuyucusu html5lib ister; html5lib kilitte yok.
+  - opentelemetry-api yalnız FastAPI paneli yüklenirken yüklenir. İzleme sağlayıcısı kurulu olmadığı için açıklı çözümleme (`propagate.extract`) çağrılmaz; panel yalnız 127.0.0.1'de dinler.
+  - K-64 ölçümünün ve canlı modelin paketleri (numpy, pandas, scikit-learn, scipy, joblib) değişmedi.
+- **Sürüm seçimi:**
+  - opentelemetry-api: düzeltmeyi taşıyan ilk sürüm. 1.45.3'ün değişiklik kaydında madde yok.
+  - soupsieve: 4.0 çizgisinin yaması 4.0.1. 4.0'a ek olarak iki karesel zaman düzeltmesi var (`:has()`, `a > b`), yeni bozucu değişiklik yok. 4.0'ın iki bozucu değişikliği (`template` ve `iframe` içeriği) yalnız CSS seçicilerini etkiler.
+  - soupsieve 4, Python 3.11.5 ve üstünü ister; canlı ortam 3.11.8, CI 3.11.
+- **Doğrulama (05.12):** `tests/test_lock_advisories.py` eski kilitte kırmızı (2 alt test), yenisinde yeşil. Yeni kilitle kurulan geçici ortamda (Python 3.11.8) `pip freeze` kilitle aynı (59 paket); tam test (2143 geçti, 2 atlandı) ve ruff geçti. Kapıdan önce aynı SHA'da CI ve dr-drill başarılı olmalı.
+- **Kurulum:** `requirements.lock` kapıda TEK BAŞINA (satır 7). Güncelleyici yeni paketleri önce geçici ortamda dener, sonra canlıya kurar (`scripts/guncelle.py`, paket adımı). Zincir bittikten sonra ayrı birim olarak kurulur; en erken 13.12.2026.
+
 ## 29.11.2026
 
 **K-140. K-139 eşiği: hesaplanamayan hisse oranı %5 (29.11.2026; sahibin kararı: "eşik değeri %5 olsun"; K-139'daki [SAHİP: eşik] yerini doldurur).**
