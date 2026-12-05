@@ -18,7 +18,7 @@ DECISIONS = ROOT / "docs" / "DECISIONS.md"
 TASLAK = re.compile(r"cikti[\\/]DERS_DEFTERI_TASLAK_1911\.md")  # kapının okuduğu taslak (araçlar klasöründe)
 BASLIK = "## GG.AA.YYYY akşam tekrarı"
 CIKIS_KURALI = "Çıkış kodu 0 değilse sinyal yazılmaz"
-BIRINCI_GUN = "1. gün, K-141'in canlıya girişinden sonraki ilk akşam tekrarıdır"
+BIRINCI_GUN = "1. gün, K-141'in canlıya girdiği günden sonraki ilk akşam tekrarıdır"
 K122_SOZLERI = "Devam / Düzelt / Geri al"
 
 AAR_SORU = {1: ("olmalı",), 2: ("oldu",), 3: ("neden",), 4: ("sürdür", "iyileştir")}
@@ -152,7 +152,7 @@ def test_kural_kopyasi_eksigi_yakalar():
 
 
 def test_deneme_gunu_satiri_ve_k122_sayimi():
-    """(f, g) Adım 12 deneme satırını ister; 1. gün K-141'in canlıya girişinden sonraki ilk akşam tekrarıdır;
+    """(f, g) Adım 12 deneme satırını ister; 1. gün, K-141'in canlıya girdiği günden sonraki ilk akşam tekrarıdır;
     deneme sonunda karar K-122'nin sözcükleriyle verilir."""
     bildir = _adim(12)
     assert "akşam tekrarı deneme n/7" in bildir and "K-141" in bildir
