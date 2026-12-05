@@ -92,6 +92,32 @@ class TheEighteenthPathDefaultsTest(unittest.TestCase):
         self.assertEqual(parameters["start"].default, "2023-08-01")
         self.assertEqual(parameters["positions"].default, 10)
 
+    def test_costs_are_commission_0_10_and_slippage_0_05_percent_per_side(self):
+        """merkez (05.12.2026): research.main has no cost option and research_report builds its BacktestConfig with
+        the engine defaults (BacktestConfig(max_positions=positions, cash=cash)); every config of a run and the
+        report's cost line are pinned by value (tests/test_maliyet_sabitleri.py ties them to config/trading.py)."""
+
+        from core.backtest.engine import BacktestConfig
+        from tests.test_ikinci_goz_c91bd5c_etiket import _synthetic_report
+
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit):
+            research.main(["--help"])
+        for word in ("commission", "slippage", "komisyon", "kayma", "maliyet", "cost", "fee"):
+            self.assertNotIn(word, out.getvalue().lower())
+
+        made: list[BacktestConfig] = []
+
+        def recording(*args, **kwargs):
+            made.append(BacktestConfig(*args, **kwargs))
+            return made[-1]
+
+        with mock.patch.object(research, "BacktestConfig", side_effect=recording):
+            text, _ = _synthetic_report()
+        self.assertTrue(made)
+        self.assertEqual({(c.commission, c.slippage) for c in made}, {(0.001, 0.0005)})
+        self.assertIn("Komisyon %0.10 + kayma %0.05 (her yön)", text)
+
     def test_no_workflow_command_sets_other_positions_or_a_fixed_start(self):
         commands = [c for c in _commands(WORKFLOW.read_text(encoding="utf-8")) if "core.backtest.research" in c
                     and c.lstrip("-# ").startswith(("run:", "python"))]
