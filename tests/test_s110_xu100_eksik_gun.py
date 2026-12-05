@@ -430,36 +430,66 @@ def filter_record(ledger):
     return add
 
 
-@pytest.mark.xfail(**XFAIL, reason="S110: filtre kaydının 20 seansı XU100 günleriyle sayılır; penceresi 25.12'yi içeren "
-                                   "kayıtlar 21 seans sonra sonuçlanır")
 def test_filtre_sonucu_20_seansi_takvime_gore_sayar(filter_record):
-    """01.12 referanslı kaydın 20. seansı 29.12'dir. Güvenli beklenti: sonuç 29.12 akşamı, bitiş 29.12.
-    Bugün: XU100'de 25.12 olmadığından 30.12'de, bitiş 30.12 (21 seans) yazılır."""
+    """S110 X4: 01.12 referanslı kaydın 20. seansı takvime göre 29.12'dir. Sonuç 29.12 akşamı, bitiş 29.12; XU100'e
+    göre getiri aynı iki günle (01.12 → 29.12). 7226f5a'da: XU100 günleriyle sayıldığı için 30.12 (21 seans)."""
+
+    from core.screen import filtre_kayitlari as fk
 
     filter_record(date(2026, 12, 2), date(2026, 12, 1))
     for day in (date(2026, 12, 29), date(2026, 12, 30)):
         market(day, day)
         _ledger_job(day)
-    from core.screen import filtre_kayitlari as fk
 
     (row,) = read_csv(fk.RESULTS)
-    assert (row["bitis_tarihi"], row["isaretlendi"]) == ("2026-12-29", "2026-12-29")
+    assert (row["bitis_tarihi"], row["isaretlendi"], row["not"]) == ("2026-12-29", "2026-12-29", "")
+    nominal = close(STOCK, date(2026, 12, 29)) / close(STOCK, date(2026, 12, 1)) - 1
+    xu100 = close(BENCHMARK, date(2026, 12, 29)) / close(BENCHMARK, date(2026, 12, 1)) - 1
+    assert float(row["xu100_goreli_yuzde"]) == pytest.approx(100 * (nominal - xu100), abs=1e-3)
 
 
-@pytest.mark.xfail(**XFAIL, reason="S110: 28.12 sabah kayıtlarının (referans 25.12) XU100'e göre sonucu kalıcı boş kalır, "
-                                   "'not' sütunu nedenini söylemez")
-def test_filtre_kaydi_referans_25_12_xu100_goreli_bosken_nedenini_yazar(filter_record):
-    """Referans günü 25.12 olan kayıt 25.01.2027'de sonuçlanır; XU100'ün 25.12 kapanışı olmadığından göreli getiri boş.
-    Güvenli beklenti: boşluğun nedeni 'not' sütununda (XU100). Bugün: 'not' boş, 'veri yok' yalnız hisse için yazılır."""
+def test_filtre_kaydi_bitisi_25_12_olunca_xu100_sonucu_beklemede_kalir(filter_record):
+    """S110 X4/X5: 27.11 referanslı kaydın 20. seansı 25.12'dir. 25.12 akşamı sonuç yazılır (nominal hisse kapanışıyla);
+    XU100'ün 25.12 kapanışı olmadığından XU100'e göre sonuç boş kalmaz, beklemede kalır ve 'not' nedenini söyler.
+    7226f5a'da: 25.12 akşamı satır yok (XU100 günleriyle bitiş 28.12)."""
+
+    from core.screen import filtre_kayitlari as fk
+
+    filter_record(date(2026, 11, 30), date(2026, 11, 27))
+    market(DAY, BEFORE)
+    _ledger_job(DAY)
+
+    (row,) = read_csv(fk.RESULTS)
+    assert (row["bitis_tarihi"], row["xu100_goreli_yuzde"]) == ("2026-12-25", "")
+    assert row["nominal_yuzde"] and row["not"] == "beklemede: XU100 25.12.2026 kapanışı yok"
+
+
+def test_filtre_kaydi_referans_25_12_xu100_sonucu_beklemede_kalir_veri_gelince_tamamlanir(filter_record):
+    """S110 X5: referansı 25.12 olan kayıt (28.12 sabahı yazılır) 25.01.2027'de sonuçlanır. XU100'e göre sonuç kalıcı boş
+    kalmaz: 'beklemede: XU100 25.12.2026 kapanışı yok' yazılır, sonraki akşamlarda tekrar yazılmaz. XU100'ün 25.12
+    mumu bir gün gelirse ertesi akşam tamamlanmış satır eklenir (ekleme-yalnız dosya; kayıt başına son satır geçerli).
+    7226f5a'da: 'not' boştu ve satır kalıcıydı."""
+
+    from core.screen import filtre_kayitlari as fk
 
     filter_record(NEXT, DAY)
     market(date(2027, 1, 25), date(2027, 1, 25))
     _ledger_job(date(2027, 1, 25))
-    from core.screen import filtre_kayitlari as fk
+    market(date(2027, 1, 26), date(2027, 1, 26))
+    _ledger_job(date(2027, 1, 26))
 
     (row,) = read_csv(fk.RESULTS)
     assert row["bitis_tarihi"] == "2027-01-25" and row["nominal_yuzde"] and row["xu100_goreli_yuzde"] == ""
-    assert "XU100" in row["not"], row
+    assert row["not"] == "beklemede: XU100 25.12.2026 kapanışı yok"
+
+    market(date(2027, 1, 27), date(2027, 1, 27), xu_has_day=True)  # the 25.12 candle arrives after all
+    _ledger_job(date(2027, 1, 27))
+
+    first, done = read_csv(fk.RESULTS)
+    assert first == row and (done["bitis_tarihi"], done["isaretlendi"], done["not"]) == ("2027-01-25", "2027-01-27", "")
+    nominal = close(STOCK, date(2027, 1, 25)) / close(STOCK, DAY) - 1
+    xu100 = close(BENCHMARK, date(2027, 1, 25)) / close(BENCHMARK, DAY) - 1
+    assert float(done["xu100_goreli_yuzde"]) == pytest.approx(100 * (nominal - xu100), abs=1e-3)
 
 
 # ---------------------------------------------------------------------------------------------------------------
