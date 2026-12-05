@@ -19,7 +19,10 @@ written with empty returns and "veri yok" in the `not` column (final). S110 (K-1
 candle, not XU100's): the 20 sessions are counted on the calendar, never on XU100's stored days (a missing XU100
 day made it 21); and when XU100 has no close on the reference or the 20th day, the XU100-relative field waits:
 the row says "beklemede: XU100 GG.AA.YYYY kapanışı yok" in `not`, is not written again while it waits, and a
-completed row is appended once XU100 has the close. The latest row of a record counts. The record file holds the
+completed row is appended once XU100 has the close. XU100's 25 December close never came later in the last three
+years, so once GRACE more XU100 sessions have passed after the 20th session the row is completed with the K-129 fill
+(XU100's previous close) and is final: "K-129 dolgusu: XU100 GG.AA kapanışı yok, GG.AA kapanışı kullanıldı". The
+latest row of a record counts. The record file holds the
 record only; files written before this rule keep their four always-empty sonuc_* columns and are still read and
 appended to. This is a record, not a test: no statistics and no hit rates are computed here. Both files are
 personal (not in git).
@@ -117,6 +120,13 @@ def _close_on(s: pd.Series | None, day: pd.Timestamp) -> float | None:
     return value if value > 0 else None
 
 
+def _close_before(s: pd.Series, day: date) -> tuple[date, float] | None:
+    """K-129 fill: the last positive close before `day` and its day (XU100's previous close)."""
+
+    earlier = s[(s.index.date < day) & (s > 0)]
+    return (earlier.index[-1].date(), float(earlier.iloc[-1])) if len(earlier) else None
+
+
 def _num(value: float | None) -> str:
     return "" if value is None else f"{100 * value:.4f}"
 
@@ -140,7 +150,9 @@ def outcome(row: dict, bench: pd.Series, read, usd, cpi, today: date) -> dict | 
     """The results row of a due record; None while its 20 trading days have not passed, and None while the
     stock has no close on the 20th session until GRACE more XU100 sessions have passed in the store: then the row
     is written with empty returns and "veri yok" in `not` (final). Without XU100's close on the reference or the
-    20th day the XU100-relative field waits and `not` says "beklemede: XU100 <gün> kapanışı yok" (S110)."""
+    20th day the XU100-relative field waits and `not` says "beklemede: XU100 <gün> kapanışı yok" (S110); once GRACE
+    more XU100 sessions have passed after the 20th session, the K-129 fill (XU100's previous close) completes it
+    and the row is final."""
 
     from core.market import macro
 
@@ -156,17 +168,25 @@ def outcome(row: dict, bench: pd.Series, read, usd, cpi, today: date) -> dict | 
         stock = None
     end_close = _close_on(stock, end)
     later = bench.index[bench.index.date > end_day]  # the store's progress after the 20th session
-    if end_close is None and (len(later) < GRACE or later[GRACE - 1].date() > today):
+    grace_over = len(later) >= GRACE and later[GRACE - 1].date() <= today
+    if end_close is None and not grace_over:
         return None  # tried again on a later evening
     nominal = end_close / ref_close - 1 if end_close is not None and ref_close > 0 else None
     relative = usd_value = real = None
     note = "" if nominal is not None else NO_DATA
     if nominal is not None:
         a, b = _close_on(bench, pd.Timestamp(ref)), _close_on(bench, end)
+        fills = {d: _close_before(bench, d) for d, close in ((ref, a), (end_day, b)) if close is None}
         if a is not None and b is not None:
             relative = nominal - (b / a - 1)
+        elif grace_over and all(fills.values()):  # S110 ek: the close never came; K-129 fill, final
+            a = a if a is not None else fills[ref][1]
+            b = b if b is not None else fills[end_day][1]
+            relative = nominal - (b / a - 1)
+            note = "; ".join(f"K-129 dolgusu: XU100 {d:%d.%m} kapanışı yok, {used:%d.%m} kapanışı kullanıldı"
+                             for d, (used, _) in fills.items())
         else:  # S110 (K-129 day): never a silently empty field; it waits for XU100's close
-            missing = ", ".join(f"{d:%d.%m.%Y}" for d, close in ((ref, a), (end_day, b)) if close is None)
+            missing = ", ".join(f"{d:%d.%m.%Y}" for d in fills)
             note = f"{PENDING}: XU100 {missing} kapanışı yok"
         usd_value = macro.usd_return(nominal, ref, end_day, usd) if usd is not None and len(usd) else None
         real = macro.real_return(nominal, ref, end_day, cpi) if cpi is not None and len(cpi) else None

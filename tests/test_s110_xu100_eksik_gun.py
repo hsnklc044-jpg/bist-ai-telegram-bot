@@ -486,6 +486,67 @@ def test_filtre_kaydi_referans_25_12_xu100_sonucu_beklemede_kalir_veri_gelince_t
     xu100 = close(BENCHMARK, date(2027, 1, 25)) / close(BENCHMARK, DAY) - 1
     assert float(done["xu100_goreli_yuzde"]) == pytest.approx(100 * (nominal - xu100), abs=1e-3)
 
+    market(date(2027, 2, 9), date(2027, 2, 9), xu_has_day=True)  # GRACE is over: a completed record stays as it is
+    _ledger_job(date(2027, 2, 9))
+    assert read_csv(fk.RESULTS) == [first, done]
+
+
+def test_filtre_kaydi_referans_25_12_grace_bitince_k129_dolgusuyla_kesinlesir(filter_record):
+    """S110 X4/X5 eki: XU100'ün 25.12 kapanışı hiç gelmez (Yahoo son üç yılın 25 Aralık'ını sonradan doldurmadı).
+    GRACE (20. seanstan sonra fiyat veritabanında 10 XU100 seansı) bitene kadar kayıt beklemede kalır; bitince K-129
+    dolgusuyla (XU100'ün önceki kapanışı) son satır yazılır ve kayıt kesinleşir: 'K-129 dolgusu: XU100 25.12 kapanışı
+    yok, 24.12 kapanışı kullanıldı'. Sonra yeni satır yazılmaz. cfb8c03'te kayıt sonsuza dek beklemede kalırdı."""
+
+    from core.screen import filtre_kayitlari as fk
+
+    filter_record(NEXT, DAY)
+    for day in (date(2027, 1, 25), date(2027, 2, 5)):  # the 20th session, then the 9th XU100 session after it
+        market(day, day)
+        _ledger_job(day)
+    (waiting,) = read_csv(fk.RESULTS)
+    assert waiting["not"] == "beklemede: XU100 25.12.2026 kapanışı yok"
+
+    for day in (date(2027, 2, 8), date(2027, 2, 9)):  # 08.02: the 10th XU100 session after the 20th, GRACE is over
+        market(day, day)
+        _ledger_job(day)
+
+    rows = read_csv(fk.RESULTS)
+    assert len(rows) == 2, rows
+    first, final = rows
+    assert first == waiting and (final["bitis_tarihi"], final["isaretlendi"]) == ("2027-01-25", "2027-02-08")
+    assert final["not"] == "K-129 dolgusu: XU100 25.12 kapanışı yok, 24.12 kapanışı kullanıldı"
+    nominal = close(STOCK, date(2027, 1, 25)) / close(STOCK, DAY) - 1
+    xu100 = close(BENCHMARK, date(2027, 1, 25)) / close(BENCHMARK, BEFORE) - 1
+    assert float(final["xu100_goreli_yuzde"]) == pytest.approx(100 * (nominal - xu100), abs=1e-3)
+
+
+def test_filtre_kaydi_bitisi_25_12_grace_bitince_k129_dolgusuyla_kesinlesir(filter_record):
+    """Aynı kural, 20. seansı 25.12 olan kayıtta (referans 27.11): 08.01.2027'ye kadar beklemede; 11.01.2027'de (25.12'den
+    sonraki 10. XU100 seansı) K-129 dolgusuyla kesinleşir; 12.01'de yeni satır yok."""
+
+    from core.screen import filtre_kayitlari as fk
+
+    filter_record(date(2026, 11, 30), date(2026, 11, 27))
+    market(DAY, BEFORE)
+    _ledger_job(DAY)
+    market(date(2027, 1, 8), date(2027, 1, 8))
+    _ledger_job(date(2027, 1, 8))
+    (waiting,) = read_csv(fk.RESULTS)
+    assert waiting["not"] == "beklemede: XU100 25.12.2026 kapanışı yok"
+
+    for day in (date(2027, 1, 11), date(2027, 1, 12)):
+        market(day, day)
+        _ledger_job(day)
+
+    rows = read_csv(fk.RESULTS)
+    assert len(rows) == 2, rows
+    first, final = rows
+    assert first == waiting and (final["bitis_tarihi"], final["isaretlendi"]) == ("2026-12-25", "2027-01-11")
+    assert final["not"] == "K-129 dolgusu: XU100 25.12 kapanışı yok, 24.12 kapanışı kullanıldı"
+    nominal = close(STOCK, DAY) / close(STOCK, date(2026, 11, 27)) - 1
+    xu100 = close(BENCHMARK, BEFORE) / close(BENCHMARK, date(2026, 11, 27)) - 1
+    assert float(final["xu100_goreli_yuzde"]) == pytest.approx(100 * (nominal - xu100), abs=1e-3)
+
 
 # ---------------------------------------------------------------------------------------------------------------
 # otonom_summary_job (21:00) and the weekly SLO series (Saturday)
