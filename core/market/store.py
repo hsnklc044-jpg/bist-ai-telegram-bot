@@ -91,6 +91,17 @@ def read(
 ) -> pd.DataFrame:
     """Stored candles for a symbol, oldest first."""
 
+    with _connect() as conn:
+        return _read(conn, symbol, start)
+
+
+def _read(
+    conn: sqlite3.Connection,
+    symbol: str,
+    start: date | None = None,
+) -> pd.DataFrame:
+    """read() through a given connection: update() reads the stored overlap through its own write connection (S122)."""
+
     query = "SELECT date, open, high, low, close, volume FROM prices WHERE symbol = ?"
     params: list = [symbol]
 
@@ -100,8 +111,7 @@ def read(
 
     query += " ORDER BY date"
 
-    with _connect() as conn:
-        df = pd.read_sql_query(query, conn, params=params)
+    df = pd.read_sql_query(query, conn, params=params)
 
     if df.empty:
         return pd.DataFrame(columns=list(COLUMNS))
@@ -281,7 +291,10 @@ def update(
                         continue
 
                     if mode == "incremental":
-                        stored = read(symbol, start=incremental[symbol])
+                        # S122: through this write connection. read() opened a second one, which waited for this
+                        # one's own lock once the open transaction outgrew the page cache and spilled to the file
+                        # (rollback journal): "database is locked" after 30 s, and the whole batch rolled back.
+                        stored = _read(conn, symbol, start=incremental[symbol])
 
                         if not _overlap_matches(stored, df):
                             readjust.append(symbol)
