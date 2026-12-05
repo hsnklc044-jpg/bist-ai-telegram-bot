@@ -495,7 +495,10 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if now.weekday() == 5:  # K-93 (3), (7): the Saturday row of the weekly series
         try:
-            text += "\n" + "\n".join(await asyncio.to_thread(_weekly_series_lines, now))
+            series = await asyncio.to_thread(_weekly_series_lines, now)
+            text += "\n" + "\n".join(series)
+            if _k129_unchecked(series):  # K-129 EK eki: the row waits; one repeat the same evening
+                _repeat_weekly_series(context)
         except Exception:  # noqa: BLE001 - the series never stops the summary
             logger.exception("Weekly SLO series could not be written")
     try:
@@ -537,6 +540,50 @@ def _weekly_series_lines(now) -> list[str]:
     weekly_series.backfill()  # saved Saturdays before the series existed (14.11.2026)
     weekly_series.record(now, slo.measure(now))
     return weekly_series.summary_lines(weekly_series.read())
+
+
+# K-129 EK eki (06.12.2026): a Saturday row written while the price store could not be read waits (weekly_series
+# skips it) until the measurement is repeated once the same evening, as soon as the store reads again
+WEEKLY_REPEAT_JOB = "weekly_series_repeat"
+WEEKLY_REPEAT_WAIT = timedelta(minutes=15)
+WEEKLY_REPEAT_LAST = time(23, 45)  # the row is the day's: no repeat after this, it stays pending
+
+
+def _k129_unchecked(lines: list[str]) -> bool:
+    from core.reports.slo import K129_UNCHECKED
+
+    return any(K129_UNCHECKED in line for line in lines)
+
+
+def _repeat_weekly_series(context) -> None:
+    context.job_queue.run_once(weekly_series_repeat_job, when=WEEKLY_REPEAT_WAIT, name=WEEKLY_REPEAT_JOB,
+                               chat_id=getattr(getattr(context, "job", None), "chat_id", None))
+
+
+async def weekly_series_repeat_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """K-129 EK eki: the Saturday SLO row says "K-129 denetlenemedi" (the price store could not be read at 21:00).
+    While the store still cannot be read this looks again every WEEKLY_REPEAT_WAIT until WEEKLY_REPEAT_LAST and
+    writes nothing; once it reads, the measurement is repeated once, the day's row replaced and one line sent. A row
+    still noted at the end of the day stays pending; the coordinator writes the evidence line (DECISIONS K-129 EK)."""
+
+    from core.reports import slo
+
+    now = now_istanbul()
+    if not await asyncio.to_thread(slo.k129_checkable):
+        later = now + WEEKLY_REPEAT_WAIT
+        if later.date() == now.date() and later.time() <= WEEKLY_REPEAT_LAST:
+            _repeat_weekly_series(context)
+        else:
+            logger.warning("Weekly SLO row stays pending: the price store could not be read this evening (K-129 EK)")
+        return
+    lines = await asyncio.to_thread(_weekly_series_lines, now)
+    logger.info("Weekly SLO row measured again (K-129 EK) | %s", " | ".join(lines))
+    chat = getattr(getattr(context, "job", None), "chat_id", None)
+    if chat:
+        from core.infrastructure import outbox
+
+        with outbox.source("haftalık SLO tekrarı"):
+            await context.bot.send_message(chat, "\n".join(["🔁 Haftalık SLO satırı yeniden ölçüldü (K-129 EK):", *lines]))
 
 
 def schedule_otonom_summary(app: Application, chat_id: int | None = None) -> bool:

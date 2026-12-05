@@ -209,6 +209,9 @@ FRESH_SHARE = 0.98  # a session is fresh when this share of the universe has its
 # K-129 EK (06.12.2026, DECISIONS; written before the measurement): at most one K-129 session left out in any 4 weeks,
 # the 4 weeks of the S2 series (weekly_series.NEEDED)
 K129_GUARD = timedelta(weeks=4)
+# K-129 EK eki (06.12.2026): the store could not be read, so a possible K-129 day was counted as a miss; said, never
+# silent (weekly_series keeps such a Saturday row pending and the bot repeats the measurement once the same day)
+K129_UNCHECKED = "K-129 denetlenemedi (fiyat veritabanı okunamadı)"
 
 
 def _xu100_days() -> set[date] | None:
@@ -221,6 +224,12 @@ def _xu100_days() -> set[date] | None:
         return {stamp.date() for stamp in store.read(BENCHMARK).index}
     except Exception:  # noqa: BLE001 - nothing is left out without seeing the candle's absence
         return None
+
+
+def k129_checkable() -> bool:
+    """K-129 EK eki: whether the price store can be read now (the K-129 rule needs XU100's stored days)."""
+
+    return _xu100_days() is not None
 
 
 def _k129_days(by_day: dict[str, list[dict]], on_time, now: datetime,
@@ -255,7 +264,8 @@ def freshness(now: datetime, path: Path, index_days: set[date] | None = None) ->
     "GG.AA XU100 yok (K-129, sayılmadı)". Still missed: XU100 that came after 19:00 (a delay), a day under
     FRESH_SHARE, and a second such day within K129_GUARD. The record itself keeps xu100=0; thresholds unchanged.
     `index_days`: XU100's stored days (tests); None reads the price store, and a store that cannot be read leaves
-    nothing out."""
+    nothing out. K-129 EK eki: then, when a window session lacked XU100 by 19:00 with at least FRESH_SHARE fresh,
+    the text says K129_UNCHECKED (the Saturday row waits for a repeat, weekly_series and bot/scheduler.py)."""
 
     name = "Veri tazeliği"
     path = Path(path)
@@ -276,8 +286,9 @@ def freshness(now: datetime, path: Path, index_days: set[date] | None = None) ->
         found = [r for r in by_day.get(day.isoformat(), []) if (t := _when(r["checked_at"])) and t <= _deadline(day)]
         return found[-1] if found else None
 
-    left_out, second = _k129_days(by_day, on_time, now, _xu100_days() if index_days is None else index_days)
-    good, counted, notes = 0, 0, []
+    days = _xu100_days() if index_days is None else index_days
+    left_out, second = _k129_days(by_day, on_time, now, days)
+    good, counted, notes, unchecked = 0, 0, [], False
     for d in sessions:
         if d in left_out:
             notes.append(f"{d:%d.%m} XU100 yok (K-129, sayılmadı)")
@@ -290,10 +301,13 @@ def freshness(now: datetime, path: Path, index_days: set[date] | None = None) ->
         share = int(r["have"]) / max(int(r["total"]), 1)
         if r["xu100"] != "1":
             notes.append(f"{d:%d.%m} XU100 yok" + (" (K-129: 4 haftada ikinci gün, sayıldı)" if d in second else ""))
+            unchecked = unchecked or (days is None and share >= FRESH_SHARE)
         elif share < FRESH_SHARE:
             notes.append(f"{d:%d.%m} %{share * 100:.0f}")
         else:
             good += 1
+    if unchecked:  # K-129 EK eki: the rule could not be applied; never silently off
+        notes.append(K129_UNCHECKED)
     tail = (f"; {', '.join(notes)}" if notes else "") + (f"; {started}" if started else "")
     if not counted:
         return SloResult(name, UNKNOWN, None, "pencerede sayılan seans yok" + tail)
