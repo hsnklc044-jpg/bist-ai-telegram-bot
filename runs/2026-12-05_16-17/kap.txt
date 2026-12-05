@@ -1,0 +1,17 @@
+KAP kurumsal işlem bildirimleri, son 14 gün (05.12.2026); hiçbir şey kendiliğinden uygulanmaz.
+
+Sermaye artırımı / azaltımı (bedelsiz, bedelli, bölünme):
+  BUCIM 02.12 – Şirketimiz Bedelli ve Bedelsiz Sermaye Artırımına İlişkin SPK Onayı Hakkında – ⚠️ corporate_actions.csv'de yok: KAP'ta doğrula, hak kullanım günü eklenecek
+    https://www.kap.org.tr/tr/Bildirim/1705658
+  BUCIM 03.12 – Şirketimiz Bedelli ve Bedelsiz Sermaye Artırımına İlişkin SPK Onayı Hakkında – ⚠️ corporate_actions.csv'de yok: KAP'ta doğrula, hak kullanım günü eklenecek
+    https://www.kap.org.tr/tr/Bildirim/1706008
+  BUCIM 04.12 – Bedelli ve Bedelsiz Sermaye Artırımına İlişkin Rüçhan Hakkı Kullanım Tarihleri – ⚠️ corporate_actions.csv'de yok: KAP'ta doğrula, hak kullanım günü eklenecek
+    https://www.kap.org.tr/tr/Bildirim/1706661
+
+Kâr payı (temettü; fiyat düzeltmesini Yahoo yapar, elinde varsa deftere temettü işlenir):
+  FROTO 24.11 – Olağanüstü Genel Kurul Kar Dağıtım Sonucu
+    https://www.kap.org.tr/tr/Bildirim/1701842
+  GLYHO 24.11 – Kesinleşen Nakit Kar Payı Hak Kullanım Tarihi
+    https://www.kap.org.tr/tr/Bildirim/1701875
+  OYAKC 02.12 – Olağanüstü Genel Kurul Toplantısı Kar Dağıtım Sonucu
+    https://www.kap.org.tr/tr/Bildirim/1705722
