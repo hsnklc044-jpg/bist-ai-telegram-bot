@@ -125,9 +125,16 @@ def seen_label(last_day) -> str:
     """merkez (05.12.2026, K-118): a result measured only on sessions before HOLDOUT_START is on the period already seen,
     so it is information only: SEEN_PERIOD ("bilgi (görülmüş dönem)"), on the report and on every history.csv row of
     the run. research_report cuts every run there, so every research run carries it; "" for a window reaching the
-    holdout. Which other runs (phase3, a4) count as seen is not decided here."""
+    holdout. phase3 (a3) uses the same rule. a4 does not: its screening window also ends at SCREEN_END, so the rule
+    would label its official 27.04.2027 run too; that is merkez's decision (task 5, 05.12.2026)."""
 
     return SEEN_PERIOD if pd.Timestamp(last_day) < HOLDOUT_START else ""
+
+
+def seen_line(label: str) -> str:
+    """The report line of seen_label's label, the same in the research report and in phase3's."""
+
+    return f"Sonuç türü: {label}: ölçülen dönem holdout başlangıcından ({HOLDOUT_START:%d.%m.%Y}) önce."
 
 
 def _index_digest(series: pd.Series) -> str:
@@ -316,7 +323,7 @@ def research_report(
     ]
     label = seen_label(window[-1])  # merkez (05.12.2026): the period already seen is information only
     if label:
-        lines.insert(1, f"Sonuç türü: {label}: ölçülen dönem holdout başlangıcından ({HOLDOUT_START:%d.%m.%Y}) önce.")
+        lines.insert(1, seen_line(label))
     if excluded:
         lines.append(f"İkinci kaynakta şüpheli, dışarıda ({len(excluded)}): {', '.join(excluded)}")
     if skipped:

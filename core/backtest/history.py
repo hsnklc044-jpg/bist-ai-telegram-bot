@@ -27,10 +27,10 @@ empty when it read none, and for phase3 and a4), and `data_options` the
 the first 12 characters of its SHA-256 (empty without options), so
 data_digest itself stays K-133 (2)'s store digest. `label` (merkez,
 05.12.2026) is SEEN_PERIOD, "bilgi (görülmüş dönem)", on every row of a
-research run measured only before HOLDOUT_START (the period already
-seen: information only; core.backtest.research.seen_label), empty for
-phase3 and a4. A file written before these columns gets only its header
-line widened; its rows stay byte for byte.
+research or phase3 (a3) run measured only before HOLDOUT_START (the
+period already seen: information only; core.backtest.research.seen_label),
+empty for a4 (task 5: merkez's decision). A file written before these
+columns gets only its header line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
