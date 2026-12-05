@@ -5,10 +5,11 @@
   (research.seen_label on the row's own window). The label only describes the measured period: H1 still gives no
   official verdict (PENDING_VERDICT in the text and in both H1 rows, madde 8). Task 6 (merkez, 05.12.2026): the H2
   and H3 rows carry the official screening verdict and so no label (tests/test_a3_etiket_daralt.py).
-- a4 stays unlabelled, its official run on 27.04.2027 (OPEN_DATE) included. That run's window does not end after
+- a4's official run on 27.04.2027 (OPEN_DATE) stays unlabelled. That run's window does not end after
   HOLDOUT_START, though: the screening window is 2023-08-01 – 30.10.2026 (docs/RESEARCH_PROGRAM.md §2) and load_frames
-  cuts at SCREEN_END whenever it runs, so the window rule would label it too. Labelling a4 needs merkez's decision; the
-  test pins both facts.
+  cuts at SCREEN_END whenever it runs, so the window rule would label it too. The test pins both facts. merkez
+  (05.12.2026) labels a4 by another criterion: every a4 run after its official scan, the first official run itself
+  unlabelled (tests/test_a4_etiket_sonraki_kosu.py).
 - Rows already in history.csv stay byte for byte; a header from before the label column is only widened.
 Synthetic candles only (the S104 two-universe market, holdout candles included): no network, no real data."""
 

@@ -28,11 +28,14 @@ the first 12 characters of its SHA-256 (empty without options), so
 data_digest itself stays K-133 (2)'s store digest. `label` (merkez,
 05.12.2026) is SEEN_PERIOD, "bilgi (görülmüş dönem)", on every row of a
 research run measured only before HOLDOUT_START (the period already
-seen: information only; core.backtest.research.seen_label) and on the a3
-rows with no official verdict (pending H1, information row); a row with
-an official screening verdict (a3 H2/H3, a4) has none, so a rejection
-stays binding (task 6). A file written before these columns gets only
-its header line widened; its rows stay byte for byte.
+seen: information only; core.backtest.research.seen_label), on the a3
+rows with no official verdict (pending H1, information row) and on every
+row of an a4 run made after a4's official scan, the first a4 run in the
+file (a re-measurement of the period already seen; a4.official_scan); a
+row with an official screening verdict (a3 H2/H3, a4's official scan)
+has none, so a rejection stays binding (task 6). A file written before
+these columns gets only its header line widened; its rows stay byte for
+byte.
 
 Looking at the same strategies every week is itself repeated testing:
 a single week that comes out "significant" is not evidence. The
