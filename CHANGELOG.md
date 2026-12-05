@@ -2,6 +2,14 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.179 – 05.12.2026 (güvenlik taraması: iki paket yükseltmesi, K-142)
+- Haftalık güvenlik taraması (pip-audit) 16.11'den beri kırmızıydı. Sahibin 05.12 onayıyla (K-142) kilitte yalnız iki paket yükseltildi: `opentelemetry-api` 1.45.1 → 1.45.2 (GHSA-mf5v-w3w3-f6cg) ve `soupsieve` 3.0.4 → 4.0.1 (GHSA-mmhr-3c5m-f64f).
+- Proje kodu iki paketi de doğrudan kullanmıyor. K-64 ölçümü ve `/tara ai` modeli etkilenmez.
+- K-79 dondurma testinde yalnız paket kilidinin özeti güncellendi; dondurulmuş diğer parçalar değişmedi.
+- Yeni test `tests/test_lock_advisories.py`: kilit bu iki paketin düzeltilmiş sürümünün altına inemez. Test eski kilitte kırmızıydı.
+- Doğrulama: yeni kilitle kurulan geçici ortamda tam test ve ruff geçti; `pip freeze` çıktısı kilitle aynı.
+- Paket kilidi değiştiği için kapıda TEK BAŞINA kurulur. Güncelleyici yeni paketleri önce geçici ortamda dener, sonra canlıya kurar.
+
 ## v0.99.178 – 02.12.2026 (zincir birim 11: S3 sayacı ve olgunluk başlığı, onarım haftası, ders defteri aktarımı, haftalık özet testi)
 - K-116 EK (02.12.2026): /tara şablon karneleri sahibin kararıyla K-116'dan muaf; 2023-08 – 30.10.2026 sonuçları görülmüş sayılır (merkez denetimi 01.12 bulgu 1). Yalnız belge; sürüm değişmedi.
 - Zincir birim 11; kapsam Z23, Z24, S76. İçerik `cherry-pick -x 9d9442d..531ed2d` ile .171 üstüne alındı; 4 commit: ders defteri satır 45–77 ve kapı kontrol maddeleri (S22, yalnız belge), MATURITY S2 satırları (yalnız belge), S3 sayacı 20.11'den ve olgunluk başlığı (Z23) ile OPERATIONS 0a onarım haftası 30.11–06.12 (Z24), B-001'in Pazar haftalık özetini de yeniden denediğini gösteren test.
