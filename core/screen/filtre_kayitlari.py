@@ -4,9 +4,9 @@ The filter record (owner's instruction #15): every morning table's rows are appe
 data/filtre_kayitlari.csv (append-only, once per day per stock; past rows are never rewritten). The
 reference is the last stored close before the message.
 
-When 20 trading days (counted on the stored XU100.IS days after the reference day) have passed, the
-weekday 19:15 job appends the record's outcome to a SEPARATE file, data/filtre_sonuclari.csv (append-only,
-written once per record, the same pattern as core.research.tahmin_defteri daily()/RESULTS):
+When 20 trading days (market-calendar sessions after the reference day, data/bist_holidays.csv) have passed,
+the weekday 19:15 job appends the record's outcome to a SEPARATE file, data/filtre_sonuclari.csv (append-only,
+the same pattern as core.research.tahmin_defteri daily()/RESULTS):
 
 - nominal: close on the 20th trading day / reference close - 1;
 - XU100-relative: nominal minus XU100.IS's return over the same two days (percentage points);
@@ -14,10 +14,15 @@ written once per record, the same pattern as core.research.tahmin_defteri daily(
 - real: macro.real_return (TÜFE, months after the last published one are never estimated).
 
 Missing data leaves the field empty; nothing is guessed. A stock with no close on the 20th session (halted,
-or the store is behind) is tried again on later evenings; after 10 more XU100 sessions its row is written with
-empty returns and "veri yok" in the `not` column (final). The record file holds the record only; files written
-before this rule keep their four always-empty sonuc_* columns and are still read and appended to. This is a record, not a test: no statistics and
-no hit rates are computed here. Both files are personal (not in git).
+or the store is behind) is tried again on later evenings; after 10 more XU100 sessions in the store its row is
+written with empty returns and "veri yok" in the `not` column (final). S110 (K-129 day: Yahoo gives the stocks'
+candle, not XU100's): the 20 sessions are counted on the calendar, never on XU100's stored days (a missing XU100
+day made it 21); and when XU100 has no close on the reference or the 20th day, the XU100-relative field waits:
+the row says "beklemede: XU100 GG.AA.YYYY kapanışı yok" in `not`, is not written again while it waits, and a
+completed row is appended once XU100 has the close. The latest row of a record counts. The record file holds the
+record only; files written before this rule keep their four always-empty sonuc_* columns and are still read and
+appended to. This is a record, not a test: no statistics and no hit rates are computed here. Both files are
+personal (not in git).
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ RESULT_COLUMNS = ("kayit_tarihi", "hisse", "referans_tarihi", "bitis_tarihi", "n
 SESSIONS = 20
 GRACE = 10  # more XU100 sessions to wait for a missing 20th-session close before the result is final
 NO_DATA = "veri yok"
+PENDING = "beklemede"  # S110: the XU100-relative result waits for XU100's close
 BENCH = "XU100.IS"
 
 
@@ -115,37 +121,59 @@ def _num(value: float | None) -> str:
     return "" if value is None else f"{100 * value:.4f}"
 
 
+def _sessions_after(day: date, count: int) -> list[date]:
+    """The first `count` market-calendar sessions after `day` (S110: never XU100's stored days)."""
+
+    from datetime import timedelta
+
+    from core.market.calendar import is_session_day
+
+    out = []
+    while len(out) < count:
+        day += timedelta(days=1)
+        if is_session_day(day):
+            out.append(day)
+    return out
+
+
 def outcome(row: dict, bench: pd.Series, read, usd, cpi, today: date) -> dict | None:
     """The results row of a due record; None while its 20 trading days have not passed, and None while the
-    stock has no close on the 20th session until GRACE more XU100 sessions have passed: then the row is written
-    with empty returns and "veri yok" in `not` (final)."""
+    stock has no close on the 20th session until GRACE more XU100 sessions have passed in the store: then the row
+    is written with empty returns and "veri yok" in `not` (final). Without XU100's close on the reference or the
+    20th day the XU100-relative field waits and `not` says "beklemede: XU100 <gün> kapanışı yok" (S110)."""
 
     from core.market import macro
 
     ref = date.fromisoformat(row["referans_tarihi"])
     ref_close = float(row["referans_kapanis"])
-    after = bench.index[bench.index.date > ref]
-    if len(after) < SESSIONS or after[SESSIONS - 1].date() > today:
+    end_day = _sessions_after(ref, SESSIONS)[-1]
+    if end_day > today:
         return None
-    end = after[SESSIONS - 1]
+    end = pd.Timestamp(end_day)
     try:
         stock = _days(read(f"{row['hisse']}.IS"))
     except KeyError:
         stock = None
     end_close = _close_on(stock, end)
-    if end_close is None and (len(after) < SESSIONS + GRACE or after[SESSIONS + GRACE - 1].date() > today):
+    later = bench.index[bench.index.date > end_day]  # the store's progress after the 20th session
+    if end_close is None and (len(later) < GRACE or later[GRACE - 1].date() > today):
         return None  # tried again on a later evening
     nominal = end_close / ref_close - 1 if end_close is not None and ref_close > 0 else None
     relative = usd_value = real = None
+    note = "" if nominal is not None else NO_DATA
     if nominal is not None:
         a, b = _close_on(bench, pd.Timestamp(ref)), _close_on(bench, end)
-        relative = nominal - (b / a - 1) if a is not None and b is not None else None
-        usd_value = macro.usd_return(nominal, ref, end.date(), usd) if usd is not None and len(usd) else None
-        real = macro.real_return(nominal, ref, end.date(), cpi) if cpi is not None and len(cpi) else None
+        if a is not None and b is not None:
+            relative = nominal - (b / a - 1)
+        else:  # S110 (K-129 day): never a silently empty field; it waits for XU100's close
+            missing = ", ".join(f"{d:%d.%m.%Y}" for d, close in ((ref, a), (end_day, b)) if close is None)
+            note = f"{PENDING}: XU100 {missing} kapanışı yok"
+        usd_value = macro.usd_return(nominal, ref, end_day, usd) if usd is not None and len(usd) else None
+        real = macro.real_return(nominal, ref, end_day, cpi) if cpi is not None and len(cpi) else None
     return {"kayit_tarihi": row["kayit_tarihi"], "hisse": row["hisse"], "referans_tarihi": ref.isoformat(),
-            "bitis_tarihi": end.date().isoformat(), "nominal_yuzde": _num(nominal),
+            "bitis_tarihi": end_day.isoformat(), "nominal_yuzde": _num(nominal),
             "xu100_goreli_yuzde": _num(relative), "usd_yuzde": _num(usd_value), "reel_yuzde": _num(real),
-            "isaretlendi": today.isoformat(), "not": "" if nominal is not None else NO_DATA}
+            "isaretlendi": today.isoformat(), "not": note}
 
 
 def _store_read(symbol: str) -> pd.DataFrame:
@@ -155,7 +183,8 @@ def _store_read(symbol: str) -> pd.DataFrame:
 
 
 def fill_results(today: date, records=None, results=None, read=None, usd=None, cpi=None) -> list[str]:
-    """Append the outcome of every record whose 20 trading days have passed and that has no result yet.
+    """Append the outcome of every record whose 20 trading days have passed and that has no final result yet.
+    A record whose latest row waits for XU100 ("beklemede") gets a new row only once its result is complete.
     One line per new result (for the log). A bad record is skipped and logged; never raises for one."""
 
     from core.market import macro
@@ -164,7 +193,9 @@ def fill_results(today: date, records=None, results=None, read=None, usd=None, c
     rows = _read(records)
     if not rows:
         return []
-    done = {(r.get("kayit_tarihi"), r.get("hisse")) for r in _read(results)}
+    latest = {(r.get("kayit_tarihi"), r.get("hisse")): r for r in _read(results)}  # the latest row of a record counts
+    waiting = {key for key, r in latest.items() if (r.get("not") or "").startswith(PENDING)}
+    done = set(latest) - waiting
     todo = [r for r in rows if (r.get("kayit_tarihi"), r.get("hisse")) not in done]
     if not todo:
         return []
@@ -181,6 +212,8 @@ def fill_results(today: date, records=None, results=None, read=None, usd=None, c
         except Exception as exc:  # noqa: BLE001 - one bad record never stops the others
             logger.warning("Filtre kaydı atlandı: %s %s | %s: %s", *key, type(exc).__name__, exc)
             continue
+        if got and key in waiting and got["not"].startswith(PENDING):
+            continue  # still waiting for XU100: its row is already there
         if got:
             new.append(got)
             done.add(key)
@@ -194,8 +227,8 @@ def fill_results(today: date, records=None, results=None, read=None, usd=None, c
             out.writeheader()
         out.writerows(new)
     return [f"{r['hisse']} ({r['kayit_tarihi']} → {r['bitis_tarihi']}): nominal {r['nominal_yuzde'] or '—'}"
-            for r in new]
+            + (f" ({r['not']})" if r["not"] else "") for r in new]
 
 
-__all__ = ["GRACE", "NO_DATA", "OLD_RECORD_COLUMNS", "RECORDS", "RECORD_COLUMNS", "RESULTS", "RESULT_COLUMNS", "Record", "append_records", "fill_results",
-           "outcome"]
+__all__ = ["GRACE", "NO_DATA", "OLD_RECORD_COLUMNS", "PENDING", "RECORDS", "RECORD_COLUMNS", "RESULTS", "RESULT_COLUMNS",
+           "Record", "append_records", "fill_results", "outcome"]
