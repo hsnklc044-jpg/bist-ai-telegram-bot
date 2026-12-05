@@ -158,16 +158,17 @@ class OfficialPricesTest(_Official):
             new_row("2026-10-01", "AKBNK.E", opening="nan"),
             new_row("2026-10-01", "EREGL.E", high="inf"),
             new_row("2026-10-01", "SISE.E", low="-inf"),
-            new_row("2026-10-01", "KCHOL.E", prev="-1"),
+            new_row("2026-10-01", "KCHOL.E", prev="-1"),  # task 7: kept, prev_close NULL (tests/test_s106_onceki_kapanis.py)
             new_row("2026-10-01", "ASELS.E", opening="0", high="0", low="0"),  # the old conventions
         ])
         got, warn = self.import_(self.inbox)
-        self.assertEqual(sorted(self.stored()), ["ASELS", "THYAO"])
+        self.assertEqual(sorted(self.stored()), ["ASELS", "KCHOL", "THYAO"])
         self.assertEqual(self.stored("code, open, high, low, close")["ASELS"], (None, 10.5, 10.5, 10.5))
-        self.assertEqual((got.files, got.rows, got.rejected), (1, 2, []))
+        self.assertEqual(self.stored("code, prev_close")["KCHOL"], (None,))
+        self.assertEqual((got.files, got.rows, got.rejected), (1, 3, []))
         self.assertEqual(got.invalid, [f"{self.NAME}: {x}" for x in (
             "GARAN 2026-10-01 close -5.0", "AKBNK 2026-10-01 open nan", "EREGL 2026-10-01 high inf",
-            "SISE 2026-10-01 low -inf", "KCHOL 2026-10-01 prev_close -1.0")])
+            "SISE 2026-10-01 low -inf")])
         warn.assert_called_once()
         self.assertIn("S106", _line(warn))
         self.assertIn("GARAN 2026-10-01 close -5.0", _line(warn))

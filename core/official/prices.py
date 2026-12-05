@@ -25,7 +25,7 @@ import re
 import sqlite3
 from collections import defaultdict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -119,15 +119,22 @@ class FileResult:
     rows: list[Row] = field(default_factory=list)
     rejected: str | None = None
     invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "GARAN 2026-10-01 close -5.0"
+    prev_close_cleared: int = 0  # S106 (task 7): kept rows whose bad prev_close was stored as None
 
     def add(self, row: Row) -> None:
-        """S106: a row with a bad price (bad_prices) is not kept; it is named in `invalid`."""
+        """S106: a row whose own prices (open, high, low, close) are bad (bad_prices) is not kept; it is named in
+        `invalid`. A bad prev_close alone does not drop the day (merkez, 05.12.2026, task 7): it is kept as None, no
+        value, and counted in `prev_close_cleared`. Up to 1999 the old files' first session gives "-1" there when
+        there was no previous close."""
 
-        bad = bad_prices(open=row.open, high=row.high, low=row.low, close=row.close, prev_close=row.prev_close)
+        bad = bad_prices(open=row.open, high=row.high, low=row.low, close=row.close)
         if bad:
             self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
-        else:
-            self.rows.append(row)
+            return
+        if bad_prices(prev_close=row.prev_close):
+            row = replace(row, prev_close=None)
+            self.prev_close_cleared += 1
+        self.rows.append(row)
 
 
 def _decode(raw: bytes) -> str:
@@ -301,6 +308,7 @@ class ImportResult:
     rejected: list[str] = field(default_factory=list)  # "name: reason"
     overlaps: list[tuple[str, date]] = field(default_factory=list)  # the same share-day in two files
     invalid: list[str] = field(default_factory=list)  # S106: "name: row" not stored for a bad price
+    prev_close_cleared: int = 0  # S106 (task 7): stored rows whose bad prev_close went in as NULL
 
 
 def _order(path: Path) -> tuple[str, int]:
@@ -349,6 +357,7 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
                       r.quantity, r.bist100, r.bist30, r.corp_action, path.name) for r in got.rows])
                 result.rows += len(got.rows)
                 result.invalid += [f"{path.name}: {row}" for row in got.invalid]
+                result.prev_close_cleared += got.prev_close_cleared
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (path.name, stat.st_size, stat.st_mtime_ns, got.system, len(got.rows),
                           "reddedildi" if got.rejected else "okundu", got.rejected, stamp))
@@ -356,9 +365,10 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
     result.overlaps.sort(key=lambda x: (x[1], x[0]))
     if result.overlaps:
         logger.warning("Official prices: a share-day in two files | %s", result.overlaps[:20])
-    if result.invalid:  # S106: one line per import, never a silent drop
-        logger.warning("Official prices: rows not stored (zero, negative or not finite price, S106) | %s | %s",
-                       len(result.invalid), "; ".join(result.invalid[:20]))
+    if result.invalid or result.prev_close_cleared:  # S106: one line per import, never a silent drop
+        logger.warning("Official prices: rows not stored (zero, negative or not finite price, S106) | %s | %s | "
+                       "prev_close not stored: %s", len(result.invalid), "; ".join(result.invalid[:20]),
+                       result.prev_close_cleared)
     logger.info("Official prices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result
