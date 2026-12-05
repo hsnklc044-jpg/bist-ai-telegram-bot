@@ -88,7 +88,8 @@ FROZEN = {
     "core/ml/signal_filter.py:load_live": "3611d9a980b6e36b",
     "core/ml/signal_filter.py:model_file": "34efe3abbe11c293",
     "core/ml/signal_filter.py:text": "e2b6a56c409f2748",
-    "requirements.lock": "9b4cec2e2372fcd1",
+    # K-142 (owner's approval 05.12.2026): only opentelemetry-api 1.45.2 and soupsieve 4.0.1 changed
+    "requirements.lock": "2a7a755deb2781ef",
 }
 
 
