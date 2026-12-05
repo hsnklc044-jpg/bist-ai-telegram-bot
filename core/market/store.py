@@ -35,7 +35,8 @@ OVERLAP_DAYS = 10
 ADJUSTMENT_TOLERANCE = 0.005
 REFRESH_MINUTES = 15
 PRICE_COLUMNS = ("open", "high", "low", "close")
-REFUSED_SHOWN = 20  # S106: refused candles named in the WARNING line; the count is always given
+VOLUME_COLUMNS = ("volume",)  # S120: 0 is valid (no trade); a negative, NaN or ±infinite volume refuses the candle
+REFUSED_SHOWN = 20  # S106, S120: refused candles named in the WARNING line; the counts are always given
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS prices (
@@ -208,21 +209,34 @@ def _checked_recently(symbol: str, now: datetime) -> bool:
     return _istanbul(now) - checked < timedelta(minutes=REFRESH_MINUTES)
 
 
-def _refuse_invalid(symbol: str, df: pd.DataFrame | None, refused: list[str]) -> pd.DataFrame | None:
+def _refuse_invalid(symbol: str, df: pd.DataFrame | None, refused: list[str],
+                    refused_volume: list[str]) -> pd.DataFrame | None:
     """S106 (merkez, 03.12.2026): a candle whose open, high, low or close is zero, negative, NaN or ±infinite is
     never stored. It is dropped right after the download, before the overlap check and the write, so it neither
-    replaces nor deletes a stored candle; each one is named in `refused` ("AAA.IS 2026-11-03 open 0.0")."""
+    replaces nor deletes a stored candle; each one is named in `refused` ("AAA.IS 2026-11-03 open 0.0").
+    S120 (merkez, 05.12.2026): the same for a candle whose volume is negative, NaN or ±infinite; it is named apart,
+    in `refused_volume` ("AAA.IS 2026-11-03 volume -5.0"), unless a bad price already names it in `refused`. A 0
+    volume is valid (the provider gives 0 for a missing one, normalize_ohlcv); None is no value, not refused here."""
 
     if df is None or df.empty:
         return df
     values = df[list(PRICE_COLUMNS)].astype(float)
     good = np.isfinite(values.to_numpy()) & (values.to_numpy() > 0)
-    keep = good.all(axis=1)
+    raw = df[list(VOLUME_COLUMNS)]
+    volumes = raw.astype(float).to_numpy()
+    good_volume = (np.isfinite(volumes) & (volumes >= 0)) | raw.map(lambda v: v is None).to_numpy(dtype=bool)
+    good_price = good.all(axis=1)
+    keep = good_price & good_volume.all(axis=1)
     if keep.all():
         return df
     for i in np.flatnonzero(~keep):
-        bad = ", ".join(f"{c} {values.iat[i, j]}" for j, c in enumerate(PRICE_COLUMNS) if not good[i, j])
-        refused.append(f"{symbol} {values.index[i]:%Y-%m-%d} {bad}")
+        day = f"{values.index[i]:%Y-%m-%d}"
+        if not good_price[i]:  # counted once, as S106's
+            bad = ", ".join(f"{c} {values.iat[i, j]}" for j, c in enumerate(PRICE_COLUMNS) if not good[i, j])
+            refused.append(f"{symbol} {day} {bad}")
+        else:
+            bad = ", ".join(f"{c} {volumes[i, j]}" for j, c in enumerate(VOLUME_COLUMNS) if not good_volume[i, j])
+            refused_volume.append(f"{symbol} {day} {bad}")
     return df[keep]
 
 
@@ -255,12 +269,14 @@ def update(
     S106: a candle with a zero, negative, NaN or infinite price is never stored (_refuse_invalid);
     one WARNING line per update names them. A download whose every candle is refused counts as
     an empty one ("empty" when full, "failed" when incremental): nothing stored is deleted.
+    S120: the same for a negative, NaN or infinite volume (0 is valid), counted apart in that line.
     """
 
     now = _istanbul(now or datetime.now())
     provider = get_provider()
     status: dict[str, str] = {}
     refused: list[str] = []
+    refused_volume: list[str] = []
 
     full: list[str] = []
     incremental: dict[str, date] = {}
@@ -300,7 +316,7 @@ def update(
 
             with _connect() as conn:
                 for symbol in batch:
-                    df = _refuse_invalid(symbol, fetched.get(symbol), refused)
+                    df = _refuse_invalid(symbol, fetched.get(symbol), refused, refused_volume)
 
                     if df is None or df.empty:
                         status.setdefault(symbol, "empty" if mode == "full" else "failed")
@@ -332,7 +348,7 @@ def update(
 
             with _connect() as conn:
                 for symbol in readjust:
-                    df = _refuse_invalid(symbol, fetched.get(symbol), refused)
+                    df = _refuse_invalid(symbol, fetched.get(symbol), refused, refused_volume)
 
                     if df is None or df.empty:
                         status[symbol] = "failed"
@@ -348,10 +364,13 @@ def update(
     changed = {k: v for k, v in status.items() if v != "fresh"}
     if changed:
         logger.info("Price store updated | %s", changed)
-    if refused:  # S106: one line per update, never a silent drop (a re-download names a candle once)
+    if refused or refused_volume:  # S106, S120: one line per update, never silent (a re-download names a candle once)
         named = list(dict.fromkeys(refused))
-        logger.warning("Price candles not stored (zero, negative or not finite price, S106) | %s | %s",
-                       len(named), "; ".join(named[:REFUSED_SHOWN]))
+        named_volume = list(dict.fromkeys(refused_volume))
+        logger.warning("Price candles not stored (zero, negative or not finite price, S106) | %s | %s | "
+                       "candles not stored (negative or not finite volume, S120) | %s | %s",
+                       len(named), "; ".join(named[:REFUSED_SHOWN]),
+                       len(named_volume), "; ".join(named_volume[:REFUSED_SHOWN]))
 
     return status
 

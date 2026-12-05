@@ -112,6 +112,15 @@ def bad_prices(**values: float | None) -> str:
                      if value is not None and not (math.isfinite(value) and value > 0))
 
 
+def bad_volumes(**values: float | None) -> str:
+    """S120 (merkez, 05.12.2026): the traded amounts of one row (value, quantity) that may not be stored, as
+    "value -5.0, quantity nan"; "" when every one is fine. Negative, NaN and ±infinite are bad; 0 is valid (no trade).
+    None is no value, as in bad_prices: the readers store an empty field as 0, as before."""
+
+    return ", ".join(f"{name} {value}" for name, value in values.items()
+                     if value is not None and not (math.isfinite(value) and value >= 0))
+
+
 @dataclass
 class FileResult:
     name: str
@@ -120,16 +129,22 @@ class FileResult:
     rejected: str | None = None
     invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "GARAN 2026-10-01 close -5.0"
     prev_close_cleared: int = 0  # S106 (task 7): kept rows whose bad prev_close was stored as None
+    invalid_volume: list[str] = field(default_factory=list)  # S120: rows not kept, "GARAN 2026-10-01 value -5.0"
 
     def add(self, row: Row) -> None:
         """S106: a row whose own prices (open, high, low, close) are bad (bad_prices) is not kept; it is named in
-        `invalid`. A bad prev_close alone does not drop the day (merkez, 05.12.2026, task 7): it is kept as None, no
-        value, and counted in `prev_close_cleared`. Up to 1999 the old files' first session gives "-1" there when
-        there was no previous close."""
+        `invalid`. S120: nor is a row whose value or quantity is bad (bad_volumes); it is named apart, in
+        `invalid_volume` (a row with a bad price is named once, in `invalid`). A bad prev_close alone does not drop
+        the day (merkez, 05.12.2026, task 7): it is kept as None, no value, and counted in `prev_close_cleared`. Up to
+        1999 the old files' first session gives "-1" there when there was no previous close."""
 
         bad = bad_prices(open=row.open, high=row.high, low=row.low, close=row.close)
         if bad:
             self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
+            return
+        bad = bad_volumes(value=row.value, quantity=row.quantity)
+        if bad:
+            self.invalid_volume.append(f"{row.code} {row.day.isoformat()} {bad}")
             return
         if bad_prices(prev_close=row.prev_close):
             row = replace(row, prev_close=None)
@@ -309,6 +324,7 @@ class ImportResult:
     overlaps: list[tuple[str, date]] = field(default_factory=list)  # the same share-day in two files
     invalid: list[str] = field(default_factory=list)  # S106: "name: row" not stored for a bad price
     prev_close_cleared: int = 0  # S106 (task 7): stored rows whose bad prev_close went in as NULL
+    invalid_volume: list[str] = field(default_factory=list)  # S120: "name: row" not stored for a bad value or quantity
 
 
 def _order(path: Path) -> tuple[str, int]:
@@ -357,6 +373,7 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
                       r.quantity, r.bist100, r.bist30, r.corp_action, path.name) for r in got.rows])
                 result.rows += len(got.rows)
                 result.invalid += [f"{path.name}: {row}" for row in got.invalid]
+                result.invalid_volume += [f"{path.name}: {row}" for row in got.invalid_volume]
                 result.prev_close_cleared += got.prev_close_cleared
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (path.name, stat.st_size, stat.st_mtime_ns, got.system, len(got.rows),
@@ -365,10 +382,11 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
     result.overlaps.sort(key=lambda x: (x[1], x[0]))
     if result.overlaps:
         logger.warning("Official prices: a share-day in two files | %s", result.overlaps[:20])
-    if result.invalid or result.prev_close_cleared:  # S106: one line per import, never a silent drop
+    if result.invalid or result.prev_close_cleared or result.invalid_volume:  # S106, S120: one line, never silent
         logger.warning("Official prices: rows not stored (zero, negative or not finite price, S106) | %s | %s | "
-                       "prev_close not stored: %s", len(result.invalid), "; ".join(result.invalid[:20]),
-                       result.prev_close_cleared)
+                       "prev_close not stored: %s | rows not stored (negative or not finite value or quantity, "
+                       "S120) | %s | %s", len(result.invalid), "; ".join(result.invalid[:20]),
+                       result.prev_close_cleared, len(result.invalid_volume), "; ".join(result.invalid_volume[:20]))
     logger.info("Official prices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result

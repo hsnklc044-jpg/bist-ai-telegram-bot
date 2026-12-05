@@ -73,15 +73,22 @@ class FileResult:
     rows: list[Row] = field(default_factory=list)
     rejected: str | None = None
     invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "XU030 2026-10-01 close -13000.0"
+    invalid_volume: list[str] = field(default_factory=list)  # S120: rows not kept, "XU030 2026-10-01 value -5.0"
 
     def add(self, row: Row) -> None:
-        """S106: a row with a bad index value (prices.bad_prices) is not kept; it is named in `invalid`."""
+        """S106: a row with a bad index value (prices.bad_prices) is not kept; it is named in `invalid`. S120: nor is
+        a row whose traded value is negative, NaN or ±infinite (prices.bad_volumes; 0 is valid); it is named apart, in
+        `invalid_volume` (a row with a bad index value is named once, in `invalid`)."""
 
         bad = prices.bad_prices(close=row.close, low=row.low, high=row.high, return_close=row.return_close)
         if bad:
             self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
-        else:
-            self.rows.append(row)
+            return
+        bad = prices.bad_volumes(value=row.value)
+        if bad:
+            self.invalid_volume.append(f"{row.code} {row.day.isoformat()} {bad}")
+            return
+        self.rows.append(row)
 
 
 def _day(text: str) -> date:
@@ -215,14 +222,17 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> prices.
                                   for r in got.rows])
                 result.rows += len(got.rows)
                 result.invalid += [f"{key}: {row}" for row in got.invalid]
+                result.invalid_volume += [f"{key}: {row}" for row in got.invalid_volume]
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (key, stat.st_size, stat.st_mtime_ns, "endeks", len(got.rows),
                           "reddedildi" if got.rejected else "okundu", got.rejected,
                           datetime.now().isoformat(timespec="seconds")))
             conn.commit()
-    if result.invalid:  # S106: one line per import, never a silent drop
-        logger.warning("Official indices: rows not stored (zero, negative or not finite value, S106) | %s | %s",
-                       len(result.invalid), "; ".join(result.invalid[:20]))
+    if result.invalid or result.invalid_volume:  # S106, S120: one line per import, never a silent drop
+        logger.warning("Official indices: rows not stored (zero, negative or not finite value, S106) | %s | %s | "
+                       "rows not stored (negative or not finite traded value, S120) | %s | %s",
+                       len(result.invalid), "; ".join(result.invalid[:20]),
+                       len(result.invalid_volume), "; ".join(result.invalid_volume[:20]))
     logger.info("Official indices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result
