@@ -10,13 +10,17 @@ Read only, never changed; not in git or the daily backup. Formats (found on 11.1
   The leveraged and risk control files are not read.
 Index points were rescaled ÷ 100 on 02.01.1997 and on 01.07.2020 in these files (SCALE_STEPS; the request named
 only 27.07.2020, which would also divide 01–24.07.2020 twice). Index
-points did not change on 01.01.2005 (29.12.2004 24.971,68; 03.01.2005 25.445,15); lira values did (÷ 1 000 000)."""
+points did not change on 01.01.2005 (29.12.2004 24.971,68; 03.01.2005 25.445,15); lira values did (÷ 1 000 000).
+
+value (TL traded): 0 means "sıfır, boş ya da bozuk değer (S120)", that is zero in the file, an empty field, or a
+negative, NaN or ±infinite one. The last kind is written as 0 so that the day is kept, together with its index values
+and XU100's return index (merkez, 06.12.2026); each import's WARNING line counts and names those rows."""
 
 from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -64,7 +68,7 @@ class Row:
     low: float
     high: float
     return_close: float | None
-    value: float
+    value: float  # TL traded; 0 = "sıfır, boş ya da bozuk değer (S120)" (module docstring)
 
 
 @dataclass
@@ -73,12 +77,13 @@ class FileResult:
     rows: list[Row] = field(default_factory=list)
     rejected: str | None = None
     invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "XU030 2026-10-01 close -13000.0"
-    invalid_volume: list[str] = field(default_factory=list)  # S120: rows not kept, "XU030 2026-10-01 value -5.0"
+    volume_zeroed: list[str] = field(default_factory=list)  # S120: kept rows whose bad traded value went in as 0
 
     def add(self, row: Row) -> None:
-        """S106: a row with a bad index value (prices.bad_prices) is not kept; it is named in `invalid`. S120: nor is
-        a row whose traded value is negative, NaN or ±infinite (prices.bad_volumes; 0 is valid); it is named apart, in
-        `invalid_volume` (a row with a bad index value is named once, in `invalid`)."""
+        """S106: a row with a bad index value (prices.bad_prices) is not kept; it is named in `invalid`. S120 (merkez,
+        06.12.2026): a negative, NaN or ±infinite traded value (prices.bad_volumes) does not drop the day, whose row
+        may carry XU100's return index: it is kept as 0, as an empty field is, and the row is named in
+        `volume_zeroed` (a row with a bad index value is named once, in `invalid`)."""
 
         bad = prices.bad_prices(close=row.close, low=row.low, high=row.high, return_close=row.return_close)
         if bad:
@@ -86,8 +91,8 @@ class FileResult:
             return
         bad = prices.bad_volumes(value=row.value)
         if bad:
-            self.invalid_volume.append(f"{row.code} {row.day.isoformat()} {bad}")
-            return
+            row = replace(row, value=prices.volume_or_zero(row.value))
+            self.volume_zeroed.append(f"{row.code} {row.day.isoformat()} {bad}")
         self.rows.append(row)
 
 
@@ -183,6 +188,7 @@ def read_file(path: Path) -> FileResult:
 
 
 def _schema(conn) -> None:
+    # official_indices.value: 0 is "sıfır, boş ya da bozuk değer (S120)" (module docstring)
     conn.execute("""CREATE TABLE IF NOT EXISTS official_indices (
         code TEXT NOT NULL, date TEXT NOT NULL, close REAL NOT NULL, low REAL NOT NULL, high REAL NOT NULL,
         return_close REAL, value REAL NOT NULL, file TEXT NOT NULL, PRIMARY KEY (code, date))""")
@@ -222,17 +228,17 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> prices.
                                   for r in got.rows])
                 result.rows += len(got.rows)
                 result.invalid += [f"{key}: {row}" for row in got.invalid]
-                result.invalid_volume += [f"{key}: {row}" for row in got.invalid_volume]
+                result.volume_zeroed += [f"{key}: {row}" for row in got.volume_zeroed]
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (key, stat.st_size, stat.st_mtime_ns, "endeks", len(got.rows),
                           "reddedildi" if got.rejected else "okundu", got.rejected,
                           datetime.now().isoformat(timespec="seconds")))
             conn.commit()
-    if result.invalid or result.invalid_volume:  # S106, S120: one line per import, never a silent drop
+    if result.invalid or result.volume_zeroed:  # S106, S120: one line per import, never silent
         logger.warning("Official indices: rows not stored (zero, negative or not finite value, S106) | %s | %s | "
-                       "rows not stored (negative or not finite traded value, S120) | %s | %s",
+                       "traded value written as 0 (negative or not finite, S120): %s | %s",
                        len(result.invalid), "; ".join(result.invalid[:20]),
-                       len(result.invalid_volume), "; ".join(result.invalid_volume[:20]))
+                       len(result.volume_zeroed), "; ".join(result.volume_zeroed[:20]))
     logger.info("Official indices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result

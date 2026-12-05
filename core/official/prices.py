@@ -16,7 +16,11 @@ the reason. Before 1 January 2005: price ÷ 1 000, share count ÷ 1 000, lira va
 The BIST 100 flag (BSIT100 ENDEKS, "E"/"H") is filled in the old files from 2001; BIST 30 only from 16.11.2015.
 
 The result goes to data/official.db (ordinary shares, the needed columns only); market.db is not touched. The heavy
-first fill runs at night (IMPORT_AT), never at bot start or during the 18:00–20:00 report window."""
+first fill runs at night (IMPORT_AT), never at bot start or during the 18:00–20:00 report window.
+
+value (TL traded) and quantity (shares traded): 0 means "sıfır, boş ya da bozuk değer (S120)", that is zero in the
+file, an empty field, or a negative, NaN or ±infinite one. The last kind is written as 0 so that the day and its
+prices are kept (merkez, 06.12.2026); each import's WARNING line counts and names those rows."""
 
 from __future__ import annotations
 
@@ -93,8 +97,8 @@ class Row:
     low: float
     close: float
     prev_close: float | None
-    value: float  # TL traded
-    quantity: float  # shares traded
+    value: float  # TL traded; 0 = "sıfır, boş ya da bozuk değer (S120)" (module docstring)
+    quantity: float  # shares traded; 0 = "sıfır, boş ya da bozuk değer (S120)"
     bist100: int | None  # the day's membership flag; None = not in the file
     bist30: int | None
     # OZSERMAYE HALI (new system): the exchange's corporate action code on that day, e.g. "03" on TUKAS's bonus
@@ -113,12 +117,19 @@ def bad_prices(**values: float | None) -> str:
 
 
 def bad_volumes(**values: float | None) -> str:
-    """S120 (merkez, 05.12.2026): the traded amounts of one row (value, quantity) that may not be stored, as
-    "value -5.0, quantity nan"; "" when every one is fine. Negative, NaN and ±infinite are bad; 0 is valid (no trade).
-    None is no value, as in bad_prices: the readers store an empty field as 0, as before."""
+    """S120 (merkez, 05.12.2026): the traded amounts of one row (value, quantity) that may not be stored as they came,
+    as "value -5.0, quantity nan"; "" when every one is fine. Negative, NaN and ±infinite are bad; 0 is valid (no
+    trade). None is no value, as in bad_prices: the readers store an empty field as 0, as before."""
 
     return ", ".join(f"{name} {value}" for name, value in values.items()
                      if value is not None and not (math.isfinite(value) and value >= 0))
+
+
+def volume_or_zero(value: float | None) -> float | None:
+    """S120 (merkez, 06.12.2026): a bad traded amount (bad_volumes) becomes 0, as an empty field does; any other
+    value, None included, is returned as it is."""
+
+    return 0.0 if bad_volumes(value=value) else value
 
 
 @dataclass
@@ -129,26 +140,26 @@ class FileResult:
     rejected: str | None = None
     invalid: list[str] = field(default_factory=list)  # S106: rows not kept, "GARAN 2026-10-01 close -5.0"
     prev_close_cleared: int = 0  # S106 (task 7): kept rows whose bad prev_close was stored as None
-    invalid_volume: list[str] = field(default_factory=list)  # S120: rows not kept, "GARAN 2026-10-01 value -5.0"
+    volume_zeroed: list[str] = field(default_factory=list)  # S120: kept rows whose bad value or quantity went in as 0
 
     def add(self, row: Row) -> None:
         """S106: a row whose own prices (open, high, low, close) are bad (bad_prices) is not kept; it is named in
-        `invalid`. S120: nor is a row whose value or quantity is bad (bad_volumes); it is named apart, in
-        `invalid_volume` (a row with a bad price is named once, in `invalid`). A bad prev_close alone does not drop
-        the day (merkez, 05.12.2026, task 7): it is kept as None, no value, and counted in `prev_close_cleared`. Up to
-        1999 the old files' first session gives "-1" there when there was no previous close."""
+        `invalid`. A bad prev_close alone does not drop the day (merkez, 05.12.2026, task 7): it is kept as None, no
+        value, and counted in `prev_close_cleared`. Up to 1999 the old files' first session gives "-1" there when
+        there was no previous close. S120 (merkez, 06.12.2026): a bad value or quantity (bad_volumes) does not drop
+        the day either: it is kept as 0, as an empty field is, and the row is named in `volume_zeroed`."""
 
         bad = bad_prices(open=row.open, high=row.high, low=row.low, close=row.close)
         if bad:
             self.invalid.append(f"{row.code} {row.day.isoformat()} {bad}")
             return
-        bad = bad_volumes(value=row.value, quantity=row.quantity)
-        if bad:
-            self.invalid_volume.append(f"{row.code} {row.day.isoformat()} {bad}")
-            return
         if bad_prices(prev_close=row.prev_close):
             row = replace(row, prev_close=None)
             self.prev_close_cleared += 1
+        bad = bad_volumes(value=row.value, quantity=row.quantity)
+        if bad:
+            row = replace(row, value=volume_or_zero(row.value), quantity=volume_or_zero(row.quantity))
+            self.volume_zeroed.append(f"{row.code} {row.day.isoformat()} {bad}")
         self.rows.append(row)
 
 
@@ -288,6 +299,7 @@ def read_file(path: Path) -> FileResult:
 
 # --- data/official.db ---------------------------------------------------------------------------------------------
 
+# official_prices.value and .quantity: 0 is "sıfır, boş ya da bozuk değer (S120)" (module docstring)
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS official_prices (
     code TEXT NOT NULL, date TEXT NOT NULL,
@@ -324,7 +336,7 @@ class ImportResult:
     overlaps: list[tuple[str, date]] = field(default_factory=list)  # the same share-day in two files
     invalid: list[str] = field(default_factory=list)  # S106: "name: row" not stored for a bad price
     prev_close_cleared: int = 0  # S106 (task 7): stored rows whose bad prev_close went in as NULL
-    invalid_volume: list[str] = field(default_factory=list)  # S120: "name: row" not stored for a bad value or quantity
+    volume_zeroed: list[str] = field(default_factory=list)  # S120: "name: row" stored with its bad value/quantity as 0
 
 
 def _order(path: Path) -> tuple[str, int]:
@@ -373,7 +385,7 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
                       r.quantity, r.bist100, r.bist30, r.corp_action, path.name) for r in got.rows])
                 result.rows += len(got.rows)
                 result.invalid += [f"{path.name}: {row}" for row in got.invalid]
-                result.invalid_volume += [f"{path.name}: {row}" for row in got.invalid_volume]
+                result.volume_zeroed += [f"{path.name}: {row}" for row in got.volume_zeroed]
                 result.prev_close_cleared += got.prev_close_cleared
             conn.execute("INSERT OR REPLACE INTO official_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (path.name, stat.st_size, stat.st_mtime_ns, got.system, len(got.rows),
@@ -382,11 +394,11 @@ def import_folder(folder: Path | None = None, db: Path | None = None) -> ImportR
     result.overlaps.sort(key=lambda x: (x[1], x[0]))
     if result.overlaps:
         logger.warning("Official prices: a share-day in two files | %s", result.overlaps[:20])
-    if result.invalid or result.prev_close_cleared or result.invalid_volume:  # S106, S120: one line, never silent
+    if result.invalid or result.prev_close_cleared or result.volume_zeroed:  # S106, S120: one line, never silent
         logger.warning("Official prices: rows not stored (zero, negative or not finite price, S106) | %s | %s | "
-                       "prev_close not stored: %s | rows not stored (negative or not finite value or quantity, "
-                       "S120) | %s | %s", len(result.invalid), "; ".join(result.invalid[:20]),
-                       result.prev_close_cleared, len(result.invalid_volume), "; ".join(result.invalid_volume[:20]))
+                       "prev_close not stored: %s | value or quantity written as 0 (negative or not finite, S120): "
+                       "%s | %s", len(result.invalid), "; ".join(result.invalid[:20]), result.prev_close_cleared,
+                       len(result.volume_zeroed), "; ".join(result.volume_zeroed[:20]))
     logger.info("Official prices imported | files %s rows %s rejected %s", result.files, result.rows,
                 len(result.rejected))
     return result
