@@ -53,6 +53,8 @@ Sahip Ç1–Ç6 çözümlerini önerildiği gibi onayladı; Ç3'te düzeltilmiş
 
 Not (06.12.2026): G0'daki "karmaşıklık bütçesi içinde" şartı 06.12.2026 sahip kararıyla kalktı, KARARLAR 19.
 
+Not (06.12.2026): F0a satırındaki "K-106 dondurması içinde yalnız onarım" ifadesinin "yeni özellik yok" kısmı 06.12.2026 sahip kararıyla kalktı (KARARLAR 20; §5'teki not ile aynı). Ön kayıt olmadan ölçüm yapılmaz; K-106'nın 18.12'ye kadarki ölçüm dondurması sürüyor (KARARLAR 20, uygulama (3)).
+
 **Kurallar**
 - Bir kapı geçilmeden sonraki fazın yeni işi açılmaz ("önce onarım").
 - Kapı geçişleri karar defterine yazılır.
