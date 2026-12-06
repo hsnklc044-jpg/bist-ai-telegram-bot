@@ -35,7 +35,7 @@ Kurallar başka yerde; burada sayı kopyalanmaz:
 - Koşulu oluşan iş kalmadı; kalanlar yalnız zaman bekliyor (SLO serisi, 30 gün, canlı ölçüm tarihi gibi).
 - Fren devreye girdi.
 - Sıradaki adım kullanıcıya kalanlar listesinde (.env, token, ödeme, hesap, dış izleme ayarları).
-- Kota: haftalık %70 ya da 5 saatlik %60 üstü; yalnız sağlık kontrolü ve rapor (`docs/OTONOM_KURALLAR.md` "Ortam").
+- Kullanım eşiği yok (sahibin 06.12.2026 kararı, KARARLAR 19 ve 20). Kalite kontrolleri sürer: kapı, seans ve rapor penceresi, tek paket, sağlık.
 - Sıradaki iş güncelleyici, yedek ya da geri yükleme birleştirmesi: hafta sonu kullanıcının tek komutuyla olur (K-88 §5); robot hazırlar ve bildirir, kendisi birleştirmez.
 
 Durunca kullanıcıya tek mesaj: bu çalışmada yapılanlar, kurulan sürümler, durma nedeni, bir sonraki zamanlanmış çalışmada ilk iş.

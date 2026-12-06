@@ -152,7 +152,7 @@ Bu dosya iki zamanlanmış görevin tek kaynağıdır: `quantbist-gunluk-bakim` 
 - Python: `C:\Projeler\QuantBIST-yeni\.venv\Scripts\python.exe`; test: `python -m pytest -q -p no:cacheprovider`; lint: `python -m ruff check .`; her komutta `PYTHONPATH=.` ve `PYTHONIOENCODING=utf-8`.
 - GitHub API kimliksiz ve saatte 60 istek: CI'a en fazla 10 dakikada bir bak (istek kotası oturumlar arasında paylaşılıyor; 18.11 Ö59 düzeltmesi, eskiden "üç dakikada bir"); durum için mümkünse `git fetch` kullan.
 - Commit mesajı sonuna: `Co-Authored-By: Claude <noreply@anthropic.com>` (CLAUDE.md; 18.11 Ö59 düzeltmesi).
-- Kota: görev başında `get_usage` ile bak. Haftalık %70 ya da 5 saatlik %60 üstündeyse işe başlama, nedenini rapora yaz.
+- Kullanım eşiği yok (sahibin 06.12.2026 kararı, KARARLAR 19 ve 20). Kalite kontrolleri sürer: kapı, seans ve rapor penceresi, tek paket, sağlık.
 
 ## Asla otomatik yapma (kullanıcının açık, her seferinde ayrı onayı olmadan)
 - K-79 dondurma parçaları, eşikler, holdout (HOLDOUT_START 02.11.2026), 03.02.2027 ileri testi, K-64 kodu, K-78/K-80 kuralları, tek seferlik K-78 `measure`.
