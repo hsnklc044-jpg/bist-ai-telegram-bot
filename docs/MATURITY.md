@@ -6,6 +6,8 @@ Kullanıcının "olgunluk merdiveni" döngüsü (27.10.2026). CHARTER ve dönem 
 
 **Son ölçüm (05.12.2026 23:40, `olgunluk`; tam kanıt 1, kısmi 0,5):** S1 %100 (5/5) · S2 %60 (3/5) · S3 %87,5 (3,5/4) · S4 %60 (3/5) · S5 açılamaz. Genel ~%77. Resmî seviye S1. Önceki: 29.11 S4 %50 (2,5/5), genel ~%74; 17.11 S2 %80 · S3 %87,5 (S2 28.11'de düştü: öz-denetimde yüksek bulgu, aşağıdaki S2 satırı). Günlük ölçüm geçmişi: `QuantBIST-araclar/cikti/OLGUNLUK_GECMISI.md`.
 
+Saat notu (07.12.2026): bu belgedeki "05.12.2026 23:40", ölçüm geçmişindeki satırın etiketidir, yazım saati değildir; o satır 23:37'de yazıldı (dosyanın son yazımı 23:37:29).
+
 ## S1 ÇALIŞIR — ✅ kapandı 27.10.2026
 
 | Çıkış kanıtı | Kanıt |

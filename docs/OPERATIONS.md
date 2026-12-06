@@ -16,16 +16,17 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Günlük rapor | hafta içi `DAILY_REPORT_AT` (18:30) | `.env`; `bot/scheduler.py` `report_time` |
 | Rapor gözcüsü | hafta içi 20:00 | `bot/scheduler.py` `WATCH_AT` |
 | Yedek telafisi, otonom özet | 21:00 (yedek hafta içi, özet her gün) | `bot/scheduler.py` `BACKUP_AT`, `OTONOM_AT` |
+| Tahmin defteri | hafta içi 19:15 | `bot/scheduler.py` `LEDGER_AT` |
 | Resmî fiyat içe aktarma | 02:30 | `core/official/prices.py` `IMPORT_AT` |
 | Portföy sağlığı | cumartesi 10:00 | `bot/scheduler.py` `HEALTH_AT` |
 | Haftalık özet | pazar 18:00 | `bot/scheduler.py` `WEEKLY_AT` |
 | Haftalık izleme | pazartesi 09:00 | `bot/scheduler.py` `WEEKLY_WATCH_AT` |
-| Robot turları | 07:00; hafta içi 13:00 (yalnız hazırlık); 20:15, 21:15, 22:15; hafta sonu 10:15, 13:00, 17:15 | zamanlanmış görevler `quantbist-otonom-*` |
+| Robot turları | her gün 07:00, 20:15, 22:15; hafta sonu ayrıca 13:00 | zamanlanmış görevler `quantbist-otonom-*` (03.12'de sadeleşti) |
 | Günlük bakım (salt okunur) | hafta içi 19:15 | `quantbist-gunluk-bakim` |
-| Hazırlık turları (kurulum yok) | her gün 01:17 ve 04:17; hafta içi 10:17 ve 16:17 | `quantbist-hazirlik-gece`, `quantbist-hazirlik-ikindi` (27.11 eklendi) |
+| Hazırlık turları (kurulum yok) | her gün 01:17 | `quantbist-hazirlik-gece` (`quantbist-hazirlik-ikindi` 03.12'de kapatıldı) |
 | Merkez gözetimi ve gelişim döngüsü (salt okunur) | 08:47; 18:37 | `quantbist-merkez-gozetim`, `quantbist-gelisim-dongusu` |
 | Gün sonu kapanış denetimi (salt okunur) | 23:37 (gün sonu sinyaliyle ya da bu yedek saatte) | `quantbist-gun-sonu-kapanis` |
-| Olgunluk ölçümü | 08:30 ve 23:30 | `quantbist-olgunluk-olcum`, `cikti/OLGUNLUK_GECMISI.md` |
+| Olgunluk ölçümü | 23:30 | `quantbist-olgunluk-olcum`, `cikti/OLGUNLUK_GECMISI.md` |
 | Önce onarım (K-117) | günün ilk robot turunun ilk işi (07:00) | §0a, `docs/OTONOM_KURALLAR.md` |
 | Akşam tekrarı (K-117) | her gün, günün son kurulumunun sağlık kontrolünden hemen sonra; kurulum yoksa son robot turunun sonunda | §0a, `docs/DERS_DEFTERI.md`; yöntem: `aksam-tekrari` kılavuzu |
 | Gün sonu sinyali (K-122) | akşam tekrarının sonunda, 23:40'tan önce (merkezin gün sonu denetiminden önce); sağlık doğrulaması ya da yaşam sinyali bekliyorsa sinyal ertelenmez, "doğrulama 07:00 turunda" notuyla yazılır | §0a, `aksam-tekrari` kılavuzu adım 12, DERS_DEFTERI bulgu 13 |
@@ -160,7 +161,7 @@ koşulların hepsini ✅ bulursa bot dalı ileri sarılır, güncelleyici sonrak
 | 6–7 | Zincir ileri sarılabilir; pakette güncelleyici, yedek, geri yükleme ya da kişisel kayıt biçimi değişikliği yok |
 | 8 | Bilgisayar şebekede (prizde). Pildeyse birleştirme ertelenir; her çalışma güç durumunu `cikti/kapi_guc.csv`'ye yazar (18.11, D.1b: 17.11 20:40 ve 21:40 kurulumları pilde hız testinden düştü). Satır yalnız birleştirme anını görür: kurulum :40'ta olduğu için bilgisayar o saate kadar prizde kalmalı |
 
-- **Kuyruk sınırı (10.11.2026):** canlıya çıkmamış sürüm sayısı 5'i geçerse yeni dal açılmaz; önce kuyruk canlıya çıkarılır. Bu sırada yalnız kurtarma ve kuyruktaki dalların düzeltmeleri yapılır.
+- **Kuyruk sınırı (10.11.2026):** canlıya çıkmamış sürüm sayısı 5'i geçerse yeni dal açılmaz; önce kuyruk canlıya çıkarılır. Bu sırada yalnız kurtarma ve kuyruktaki dalların düzeltmeleri yapılır. **06.12.2026: bu sınır sahibin kararıyla kalktı** (koordinatör karar kaydı, KARARLAR 20); kapı, seans ve rapor penceresi, tek paket ve her kurulumdan sonra sağlık sürer.
 - **Paketleme:** zincir halinde bekleyen dallar küçük paketlere bölünür (düşük risk ve bot davranışı ayrı); her paket bir öncekinin canlıda sağlıklı olduğu görüldükten sonra birleştirilir. Paketteki her dalın kendi CI'ı yeşil, tam test paketi geçmiş olmalı.
 - **Paket dışı:** güncelleyici, yedek, geri yükleme tek başına ve yalnız hafta sonu; önce aynı SHA'da `dr-drill` başarılı; güncelleyicinin önceki sürümü `C:\Projeler\QuantBIST_otomasyon\` altına kopyalanır; ilk güncelleyici çalışması ve ilk yedek doğrulanana kadar başka birleştirme yok. Kişisel kayıt biçimi yalnız geriye uyumlu, geri yükleme testi geçerek.
 - **Sorun:** bot başlamaz, ERROR görülür ya da bir SLO düşerse önceki sürüme dönülür (bot dalına revert commit'i; geçmiş yeniden yazılmaz), sorunlu dal tek tek denenerek bulunur.
