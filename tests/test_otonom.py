@@ -2,8 +2,9 @@
 
 import asyncio
 import json
+import os
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -174,6 +175,84 @@ def test_the_s4_decision_and_s5_notice_follow_the_summary(tmp_path, monkeypatch)
     bot.send_message.reset_mock()
     asyncio.run(scheduler.otonom_summary_job(context))
     assert [c.args[1] for c in bot.send_message.await_args_list] == ["ROBOT"]
+
+
+TOURS = ("# K-127 (1) robot turu beklentisi\n"
+         "gorev,dakika,saatler,gunler\n"
+         "quantbist-otonom-sabah,0,7,0-6\n"
+         "quantbist-otonom-haftasonu,0,13,0;6\n"
+         "quantbist-otonom-aksam,15,20,0-6\n"
+         "quantbist-otonom-gece,15,22,0-6\n"
+         "quantbist-hazirlik-gece,17,1,0-6\n")
+SUNDAY_21 = datetime(2026, 12, 6, 21, 0, tzinfo=ISTANBUL)  # window 05.12 19:00 - 06.12 20:40: six turns
+STARTED = ["- 05.12.2026 20:26 Robot turu (quantbist-otonom-aksam) turu başladı",
+           "- 05.12.2026 22:29 Robot turu (quantbist-otonom-gece) turu başladı",
+           "- 06.12.2026 01:29 Robot hazırlık turu (quantbist-hazirlik-gece) turu başladı",
+           "- 06.12.2026 07:12 Robot turu (quantbist-otonom-sabah) turu başladı",
+           "- 06.12.2026 07:40 Robot turu bitti: iş yok"]
+
+
+def _tour_files(tours: str, report: list[str]) -> None:
+    cikti = otonom.TOOLS_DIR / "cikti"
+    (cikti / "koordinator").mkdir(parents=True, exist_ok=True)
+    (cikti / "koordinator" / "beklenen_turlar.csv").write_text(tours, encoding="utf-8")
+    (cikti / "OTONOM_RAPOR.md").write_text("# Otonom rapor\n" + "\n".join(report) + "\n", encoding="utf-8")
+
+
+class RobotToursTest(unittest.TestCase):
+    """G0 (4): a robot turn that silently did not start reached no one; only the 21:00 summary goes to Telegram."""
+
+    def test_a_missing_turn_is_a_warning_with_the_last_start(self):
+        _tour_files(TOURS, STARTED)
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "⚠️ Robot turu eksik: 2 (son: 06.12 07:12) · son 26 saatte beklenen 6: "
+                         "quantbist-otonom-haftasonu 06.12 13:00, quantbist-otonom-aksam 06.12 20:15")
+
+    def test_every_turn_started(self):
+        _tour_files(TOURS, [*STARTED, "- 06.12.2026 13:03 Robot turu (quantbist-otonom-haftasonu) turu başladı",
+                            "- 06.12.2026 20:26 Robot turu (quantbist-otonom-aksam) turu başladı"])
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "✅ Robot turları: son 26 saatte beklenen 6, eksik 0 (son: 06.12 20:26)")
+
+    def test_a_missing_or_unreadable_file_is_a_warning(self):
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "⚠️ Robot turları: beklenen_turlar.csv okunamadı (FileNotFoundError)")
+        _tour_files(TOURS, STARTED)
+        (otonom.TOOLS_DIR / "cikti" / "OTONOM_RAPOR.md").unlink()
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "⚠️ Robot turları: OTONOM_RAPOR.md okunamadı (FileNotFoundError)")
+        _tour_files("gorev,dakika,saatler\nquantbist-otonom-sabah,0,7\n", STARTED)
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "⚠️ Robot turları: beklenen_turlar.csv okunamadı (KeyError)")
+
+    def test_an_old_list_is_not_trusted(self):
+        """sistem_kontrol k_turlar: a list older than 30 days is unverified (K-127 (9))."""
+        _tour_files(TOURS, STARTED)
+        old = (SUNDAY_21 - timedelta(days=40)).timestamp()
+        os.utime(otonom.TOOLS_DIR / "cikti" / "koordinator" / "beklenen_turlar.csv", (old, old))
+        self.assertEqual(otonom.robot_tours_line(SUNDAY_21),
+                         "⚠️ Robot turları: doğrulanmadı, beklenen_turlar.csv 40 günlük")
+
+    def test_a_sunday_night_turn_that_started_after_midnight(self):
+        monday = datetime(2026, 12, 7, 21, 0, tzinfo=ISTANBUL)
+        sunday_night = "gorev,dakika,saatler,gunler\npazar-gecesi,30,23,0\n"
+        _tour_files(sunday_night, ["- 07.12.2026 00:05 Robot turu (pazar-gecesi) turu başladı"])
+        self.assertEqual(otonom.robot_tours_line(monday),
+                         "✅ Robot turları: son 26 saatte beklenen 1, eksik 0 (son: 07.12 00:05)")
+        _tour_files(sunday_night, ["- 07.12.2026 00:16 Robot turu (pazar-gecesi) turu başladı"])  # 46 min late
+        self.assertEqual(otonom.robot_tours_line(monday),
+                         "⚠️ Robot turu eksik: 1 (son: 07.12 00:16) · son 26 saatte beklenen 1: "
+                         "pazar-gecesi 06.12 23:30")
+
+    def test_the_21_00_summary_carries_the_line_next_to_the_stale_record_note(self):
+        _tour_files(TOURS, STARTED)
+        otonom.day_file().write_text(json.dumps({"day": "2026-12-03", "next": "eski is"}), encoding="utf-8")
+        with mock.patch("core.reports.slo.measure", return_value=SLO), \
+                mock.patch.object(otonom, "LOG_DIR", otonom.TOOLS_DIR):
+            lines = otonom.build_summary(SUNDAY_21).splitlines()
+        self.assertIn(otonom.robot_tours_line(SUNDAY_21), lines)
+        self.assertIn("Yarın sıradaki iş: eski is (⚠️ kayıt 03.12 tarihli, güncel değil)", lines)
+        self.assertTrue(any(line.startswith("⚠️ Robot turu eksik: 2 (son: 06.12 07:12)") for line in lines))
 
 
 

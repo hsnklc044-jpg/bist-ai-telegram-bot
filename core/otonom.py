@@ -9,15 +9,18 @@ The autonomous development's stop switch and its 21:00 summary (the user's 10.11
 - summary_text(): the daily 21:00 message: installs today (from the bot's own start lines), what the autonomous
   run recorded (<tools>/cikti/otonom_gunluk.json: package branches, CI links, rollbacks, maturity, next job),
   the 7 SLOs, whether every local branch equals its GitHub copy and how old the newest copy of the files
-  outside the repository is (L, 11.11.2026); on Saturdays the full SLO table. Information only, never a question.
+  outside the repository is (L, 11.11.2026), whether every robot turn of the last 26 hours started (G0 (4),
+  06.12.2026); on Saturdays the full SLO table. Information only, never a question.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from core.config.paths import DATA_DIR, LOG_DIR
@@ -176,6 +179,85 @@ def outside_copy_line(folder: Path | None, now: datetime) -> str:
     return f"{mark} Depo dışı dosyalar: son kopya {at:%d.%m} ({days} gün önce)"
 
 
+TOURS_HOURS = 26
+TOUR_STARTED = re.compile(r"^- (\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}) .*turu başladı")
+
+
+def tours_file() -> Path:
+    return TOOLS_DIR / "cikti" / "koordinator" / "beklenen_turlar.csv"
+
+
+def tour_report_file() -> Path:
+    return TOOLS_DIR / "cikti" / "OTONOM_RAPOR.md"
+
+
+def expected_tours(text: str, start: datetime, end: datetime) -> list[tuple[str, datetime]]:
+    """Robot turns planned in [start, end]; rows gorev,dakika,saatler,gunler (cron days, 0 = Sunday)."""
+
+    rows = [s for s in text.splitlines() if s.strip() and not s.startswith("#")]
+    out = []
+    for r in csv.DictReader(io.StringIO("\n".join(rows))):
+        days: set[int] = set()
+        for part in r["gunler"].split(";"):
+            a, _, b = part.partition("-")
+            days |= set(range(int(a), int(b or a) + 1))
+        d = start.date()
+        while d <= end.date():
+            if d.isoweekday() % 7 in days:
+                for hour in r["saatler"].split(";"):
+                    at = datetime(d.year, d.month, d.day, int(hour), int(r["dakika"]))
+                    if start <= at <= end:
+                        out.append((r["gorev"], at))
+            d += timedelta(days=1)
+    return sorted(out, key=lambda x: x[1])
+
+
+def missing_tours(expected: list[tuple[str, datetime]], started: list[datetime], late_min: int = 45) -> list[str]:
+    """A planned turn needs one 'turu başladı' line in [plan - 5 min, plan + 45 min]; each line counts once."""
+
+    used: set[int] = set()
+    missing = []
+    for name, at in expected:
+        i = next((i for i, s in enumerate(started) if i not in used
+                  and at - timedelta(minutes=5) <= s <= at + timedelta(minutes=late_min)), None)
+        if i is None:
+            missing.append(f"{name} {at:%d.%m %H:%M}")
+        else:
+            used.add(i)
+    return missing
+
+
+def robot_tours_line(now: datetime) -> str:
+    """G0 (4), 06.12.2026: a robot turn that silently did not start reached no one; the 21:00 summary says it.
+
+    k_turlar of the tools folder's scripts/sistem_kontrol.py, carried here (never imported): the turns
+    beklenen_turlar.csv plans in the last 26 hours (up to 20 minutes ago) against the 'turu başladı' lines the
+    robots write into OTONOM_RAPOR.md. A missing or unreadable file is a warning too, never a silent pass."""
+
+    path = tours_file()
+    try:
+        age = int((now.timestamp() - path.stat().st_mtime) // 86400)
+        if age > 30:  # K-127 (9): an old list is not trusted
+            return f"⚠️ Robot turları: doğrulanmadı, {path.name} {age} günlük"
+        if now.tzinfo is not None:  # the robots write the machine's local (Istanbul) time
+            from core.market.calendar import ISTANBUL
+
+            now = now.astimezone(ISTANBUL).replace(tzinfo=None)
+        expected = expected_tours(path.read_text(encoding="utf-8-sig"), now - timedelta(hours=TOURS_HOURS),
+                                  now - timedelta(minutes=20))
+        path = tour_report_file()
+        started = sorted(datetime(int(m[3]), int(m[2]), int(m[1]), int(m[4]), int(m[5]))
+                         for m in map(TOUR_STARTED.match, path.read_text(encoding="utf-8-sig").splitlines()) if m)
+    except Exception as exc:  # noqa: BLE001 - the summary must still go out
+        return f"⚠️ Robot turları: {path.name} okunamadı ({type(exc).__name__})"
+    last = f"{started[-1]:%d.%m %H:%M}" if started else "yok"
+    missing = missing_tours(expected, started)
+    if missing:
+        return (f"⚠️ Robot turu eksik: {len(missing)} (son: {last}) · son {TOURS_HOURS} saatte beklenen "
+                f"{len(expected)}: " + ", ".join(missing))
+    return f"✅ Robot turları: son {TOURS_HOURS} saatte beklenen {len(expected)}, eksik 0 (son: {last})"
+
+
 def build_summary(now: datetime) -> str:
     from core.reports import slo
 
@@ -193,7 +275,7 @@ def build_summary(now: datetime) -> str:
             record = {"next": nxt}
     except (OSError, ValueError):
         record = None
-    checks = [branches_line(), outside_copy_line(None, now)]
+    checks = [branches_line(), outside_copy_line(None, now), robot_tours_line(now)]
     return summary_text(now, log, changelog, slo.measure(now), record, checks=checks)
 
 
