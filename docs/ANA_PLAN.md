@@ -53,6 +53,8 @@ Sahip Ç1–Ç6 çözümlerini önerildiği gibi onayladı; Ç3'te düzeltilmiş
 
 Not (06.12.2026): G0'daki "karmaşıklık bütçesi içinde" şartı 06.12.2026 sahip kararıyla kalktı, KARARLAR 19.
 
+Not (06.12.2026): G0'daki "yeni defterler git'te ve yedekte" ve "03.12 felaket kurtarma tatbikatı geçti" şartları 06.12.2026 sahip kararıyla okunur (KARARLAR 21). Sahibin sözü: "G0'daki iki şartı şöyle okuyun: (3) Kişisel ya da resmî veri taşıyan defterler açık depoya girmez; günlük yedekte olmaları ve geri yükleme testinden geçmeleri yeterlidir. Veri taşımayan defterler git'te tutulur. (5) 03.12 tatbikatı koşmadığı için 18.12'den önceki son başarılı felaket kurtarma tatbikatı sayılır." G0 satırındaki özgün metin değişmedi.
+
 Not (06.12.2026): F0a satırındaki "K-106 dondurması içinde yalnız onarım" ifadesinin "yeni özellik yok" kısmı 06.12.2026 sahip kararıyla kalktı (KARARLAR 20; §5'teki not ile aynı). Ön kayıt olmadan ölçüm yapılmaz; K-106'nın 18.12'ye kadarki ölçüm dondurması sürüyor (KARARLAR 20, uygulama (3)).
 
 **Kurallar**
