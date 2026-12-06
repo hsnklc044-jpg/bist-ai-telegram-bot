@@ -36,7 +36,7 @@ Kurallar başka yerde; burada sayı kopyalanmaz:
 - Fren devreye girdi.
 - Sıradaki adım kullanıcıya kalanlar listesinde (.env, token, ödeme, hesap, dış izleme ayarları).
 - Kullanım eşiği yok (sahibin 06.12.2026 kararı, KARARLAR 19 ve 20). Kalite kontrolleri sürer: kapı, seans ve rapor penceresi, tek paket, sağlık.
-- Sıradaki iş güncelleyici, yedek ya da geri yükleme birleştirmesi: hafta sonu kullanıcının tek komutuyla olur (K-88 §5); robot hazırlar ve bildirir, kendisi birleştirmez.
+- Sıradaki iş güncelleyici, yedek ya da geri yükleme birleştirmesi: robot hazırlar ve bildirir, kendisi birleştirmez. Bu paketleri koordinatör kurar (K-128). KARARLAR 20'den beri ayrı hafta sonu ve paket başına sahip onayı yok; kapı ve surum-kapisi 'Paket dışı' kuralları sürer.
 
 Durunca kullanıcıya tek mesaj: bu çalışmada yapılanlar, kurulan sürümler, durma nedeni, bir sonraki zamanlanmış çalışmada ilk iş.
 Soru sorulmaz.
