@@ -56,6 +56,29 @@ class BranchesTest(unittest.TestCase):
 
         self.assertIn("kontrol edilemedi", otonom.branches_line(run=broken))
 
+    def test_a_branch_that_vanishes_while_checking_is_named_not_a_crash(self):
+        # The 05.12.2026 weekly summary said "⚠️ Dallar: kontrol edilemedi (TypeError)". Reproduced with real git: a branch listed
+        # by for-each-ref but gone when verified, its GitHub copy still there, sent None into `git merge-base`; the whole check failed.
+        inner = fake_git({"a": ("1", "1"), "gone": (None, "9")})
+
+        def run(args, **kwargs):
+            if not all(isinstance(arg, str) for arg in args):  # what subprocess.run does with a None in the command
+                raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
+            return inner(args, **kwargs)
+
+        self.assertEqual(otonom.branches_line(run=run), "⚠️ Dallar: 2 dalın 1'ü farklı: gone (yerelde okunamadı)")
+
+    def test_a_failure_names_the_git_step_it_happened_in(self):
+        inner = fake_git({"a": ("1", "2")})
+        for step in ("for-each-ref", "rev-parse", "merge-base"):
+            with self.subTest(step=step):
+                def run(args, step=step, **kwargs):
+                    if args[1] == step:
+                        raise OSError("git")
+                    return inner(args, **kwargs)
+
+                self.assertEqual(otonom.branches_line(run=run), f"⚠️ Dallar: kontrol edilemedi (OSError, adım: {step})")
+
     def test_it_only_reads(self):
         import inspect
 
