@@ -139,6 +139,8 @@ def branches_line(repo: Path | None = None, run=None) -> str:
             local, remote = sha(f"refs/heads/{name}"), sha(f"refs/remotes/origin/{name}")
             if remote is None:
                 problems.append(f"{name} (GitHub'da yok)")
+            elif local is None:  # listed, but gone or unreadable when verified: None must never reach `git merge-base`
+                problems.append(f"{name} (yerelde okunamadı)")
             elif local != remote:
                 if contains(local, remote):
                     problems.append(f"{name} (GitHub ileride)")
