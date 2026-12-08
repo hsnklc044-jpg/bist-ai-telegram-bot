@@ -33,7 +33,7 @@ def main(argv: list[str]) -> int:
     print(text)
     settings = require_bot_settings()
     try:
-        # B-061: recorded in logs/telegram_giden.jsonl as the updater's, not as the daily report (the default)
+        # B-061, S139: recorded in logs/telegram_giden.jsonl as the updater's, not as the daily report (the default)
         send_telegram("🤖 Otomasyon\n" + text, settings.bot_token, settings.chat_id, source="güncelleyici")
     except Exception:  # noqa: BLE001 - B-003: the updater logs this output, so it never carries the token
         sys.stderr.write(scrub(traceback.format_exc()))
