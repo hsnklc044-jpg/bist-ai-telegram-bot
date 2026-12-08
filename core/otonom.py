@@ -125,11 +125,17 @@ def branches_line(repo: Path | None = None, run=None) -> str:
     run = run or (lambda args, **k: subprocess.run(args, cwd=repo, capture_output=True, text=True, encoding="utf-8",
                                                      errors="replace", timeout=30))
 
+    step = "for-each-ref"  # the git step in progress: named in the line when the check fails (05.12.2026: only "TypeError" was left)
+
     def sha(ref: str) -> str | None:
+        nonlocal step
+        step = "rev-parse"
         out = run(["git", "rev-parse", "-q", "--verify", ref])
         return out.stdout.strip() or None if out.returncode == 0 else None
 
     def contains(a: str, b: str) -> bool:
+        nonlocal step
+        step = "merge-base"
         return run(["git", "merge-base", "--is-ancestor", a, b]).returncode == 0
 
     try:
@@ -139,6 +145,8 @@ def branches_line(repo: Path | None = None, run=None) -> str:
             local, remote = sha(f"refs/heads/{name}"), sha(f"refs/remotes/origin/{name}")
             if remote is None:
                 problems.append(f"{name} (GitHub'da yok)")
+            elif local is None:  # listed, but gone or unreadable when verified: None must never reach `git merge-base`
+                problems.append(f"{name} (yerelde okunamadı)")
             elif local != remote:
                 if contains(local, remote):
                     problems.append(f"{name} (GitHub ileride)")
@@ -147,7 +155,7 @@ def branches_line(repo: Path | None = None, run=None) -> str:
                 else:
                     problems.append(f"{name} (ayrışmış)")
     except Exception as exc:  # noqa: BLE001 - the summary must still go out
-        return f"⚠️ Dallar: kontrol edilemedi ({type(exc).__name__})"
+        return f"⚠️ Dallar: kontrol edilemedi ({type(exc).__name__}, adım: {step})"
     if not problems:
         return f"✅ Dallar: {len(names)} yerel dal GitHub'daki kopyasıyla aynı"
     return f"⚠️ Dallar: {len(names)} dalın {len(problems)}'ü farklı: " + ", ".join(problems)
