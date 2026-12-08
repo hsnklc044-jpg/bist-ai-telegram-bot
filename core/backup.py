@@ -12,7 +12,7 @@ The personal records (ledger, paper orders, watchlist and the logs) exist
 only on this machine and are not in git. The daily report backs them up
 after every run into a dated zip with a SHA-256 manifest; every zip is
 read back and verified after writing. The newest BACKUP_KEEP daily
-backups are kept (default 30).
+backups are kept (default 42: one a day, about six weeks).
 
 Backups go to data/backups, or to BACKUP_DIR from .env: point it at a
 synced folder (e.g. OneDrive) so a disk failure does not take the
@@ -239,7 +239,12 @@ def create_backup(
 def catch_up(today: date, target: Path | None = None, create=None):
     """The bot's evening step (v0.99.33): on any day without today's backup, take it.
     The 18:30 report normally has on a session day; 02.11.2026 had none because the report did not run.
-    v0.99.172 (K-127, 28.11.2026): weekends and holidays too, so the newest backup is never older than 24 hours."""
+    v0.99.172 (K-127, 28.11.2026): weekends and holidays too, so every day has a backup.
+    That does not keep the newest one under 24 hours (S73). On schedule two backups are at most
+    26.5 hours apart: 24 h + 18:30 -> 21:00 (calendar.REPORT_TIME, bot.scheduler.BACKUP_AT). The newest
+    can be older than 24 hours only between 18:30 and 21:00, and it is on every first non-session day
+    after a session day (Friday 18:30 -> Saturday 21:00; a holiday after a session day).
+    tests/test_scheduler.py BackupCatchUpTest derives this from the schedule."""
 
     target = Path(target or backup_dir())
     if (target / f"{PREFIX}{today:%Y-%m-%d}.zip").exists():

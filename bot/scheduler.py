@@ -256,7 +256,7 @@ def schedule_signal_tracking(app: Application, chat_id: int) -> bool:
 
 BACKUP_JOB = "backup_catch_up"
 BACKUP_AT = time(21, 0, tzinfo=ISTANBUL)  # after the 18:30 report and the 20:00 watch
-BACKUP_DAYS = (0, 1, 2, 3, 4, 5, 6)  # v0.99.172: every day (K-127 son yedek ≤24 saat)
+BACKUP_DAYS = (0, 1, 2, 3, 4, 5, 6)  # v0.99.172: every day (K-127); still up to 26.5 h between backups (S73, backup.catch_up)
 
 
 async def backup_catch_up_job(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -275,7 +275,7 @@ async def backup_catch_up_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 "Günün yedeği yok; /durum'un Yedek satırı bunu gösterir. Diski ve OneDrive klasörünü kontrol edin.")
     else:
         if not made:
-            return  # the report already took it, or no session today
+            return  # today's backup exists (usually the 18:30 report took it), or nothing to back up
         logger.info("Backup caught up by the bot | %s", made.path.name)
         from core.market.calendar import is_session_day
 

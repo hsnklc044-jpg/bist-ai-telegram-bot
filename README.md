@@ -183,7 +183,7 @@ yok" olarak gösterilir. Sanal hesabın değeri de aynı günlerde XU100 ile kar
 uydurulamayan tek ölçüm budur: sadece sonuç bilinmeden önce yazılmış kayıtları puanlar.
 
 **Yedekleme:** günlük rapor her çalıştığında bu kişisel dosyaları tarihli bir zip'e yedekler
-(`data\backups\quantbist_<tarih>.zip`, son 30 gün; her yedek SHA-256 ile doğrulanır) ve raporun
+(`data\backups\quantbist_<tarih>.zip`, son 42 gün; her yedek SHA-256 ile doğrulanır) ve raporun
 sonuna "💾 Yedek" satırını ekler. Disk arızasına karşı `.env` içinde `BACKUP_DIR` ile senkronize
 bir klasör (ör. OneDrive) gösterin. Rapor hazırlanamazsa Telegram'a ayrıca uyarı gelir.
 

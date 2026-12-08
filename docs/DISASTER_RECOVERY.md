@@ -39,7 +39,7 @@ Gerekenler: yedek klasörü (OneDrive'daki `QuantBIST-yedek`), Telegram bot toke
 8. **Doğrula**: `powershell -ExecutionPolicy Bypass -File scripts\verify.ps1`. Ardından Telegram'da `/durum`; beklenen "Kişisel dosyalar" SAĞLIKLI ve sürüm doğru.
 9. **Güncelleme görevini** yeniden kur. Güncelleyici depoda (`scripts\guncelle.py`, `scripts\bildir.py`); kilit ve log klasörü `C:\Projeler\QuantBIST_otomasyon` kendiliğinden oluşur. Komut [OPERATIONS](OPERATIONS.md) §5'te.
 
-Beklenen en fazla kayıp: son yedekten sonraki komutlar. Yedek her gün rapordan sonra alınır, yani kayıp en fazla 1 gündür.
+Beklenen en fazla kayıp: son yedekten sonraki komutlar. Yedek her gün alınır: seans günü 18:30 raporu, başka gün bot 21:00'de alır. İki yedek arası en çok 26,5 saat olduğundan kayıp en fazla 26,5 saattir (cuma 18:30 → cumartesi 21:00; OPERATIONS §2).
 
 ## 2. Aylık geri yükleme tatbikatı
 

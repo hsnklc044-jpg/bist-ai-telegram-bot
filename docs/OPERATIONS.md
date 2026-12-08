@@ -63,7 +63,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 
 ## 2. Yedekleme
 
-- **Kişisel kayıtlar:** her günlük raporda `quantbist_YYYY-MM-DD.zip`. İçinde 6 dosya ve SHA-256 manifesti var; zip yazıldıktan sonra geri okunup doğrulanıyor. Son 30 gün tutuluyor (`BACKUP_KEEP`). Hedef `.env`'deki `BACKUP_DIR`, kullanıcıda OneDrive; böylece ayrı fiziksel hedef sağlanıyor. Rapor kilidi altında alındığı için dosyalar tutarlı bir noktayı yansıtıyor.
+- **Kişisel kayıtlar:** her günlük raporda `quantbist_YYYY-MM-DD.zip`. İçinde 6 dosya ve SHA-256 manifesti var; zip yazıldıktan sonra geri okunup doğrulanıyor. Seans günü yedeği 18:30 raporu alır; hafta sonu, tatil ya da raporun almadığı gün bot 21:00'de alır (v0.99.172'den beri her gün). İki yedek arası en çok 26,5 saattir (cuma 18:30 → cumartesi 21:00; tatil öncesi seans gününden tatile de): son yedek yalnız 18:30–21:00 arasında 24 saatten eski olabilir, seans gününden sonraki ilk seanssız günde bu pencerede hep öyledir (S73; `tests/test_scheduler.py` `BackupCatchUpTest`). Son 42 gün tutuluyor (`BACKUP_KEEP`; günde bir yedek, yaklaşık 6 hafta). Hedef `.env`'deki `BACKUP_DIR`, kullanıcıda OneDrive; böylece ayrı fiziksel hedef sağlanıyor. Rapor kilidi altında alındığı için dosyalar tutarlı bir noktayı yansıtıyor.
 - **Fiyat deposu:** haftada bir `quantbist_marketdb_YYYY-MM-DD.zip`. SQLite online backup API ile alınıyor, bot yazarken bile tutarlı. Son 4 hafta tutuluyor.
 - **Haftalık geri yükleme testi:** en yeni iki yedek geçici bir klasöre açılıyor ve her dosya kendi kodu ile okunuyor:
   - defterin yeniden hesaplanması,
@@ -83,7 +83,7 @@ Bilgisayar tamamen bozulursa ya da token sızarsa: **docs/DISASTER_RECOVERY.md**
 
 | Senaryo | Beklenen en fazla kayıp | Geri dönüş | Yol |
 |---|---|---|---|
-| `ledger.csv` / `paper_orders.csv` bozuldu veya silindi | Son yedekten sonraki komutlar (en fazla 1 gün) | Dakikalar | Botu durdur → `python -m core.backup --restore <zip>`. Önce mevcut hâl `before_restore` olarak yedeklenir. Kullanıcı provası 27.10'da başarılı. |
+| `ledger.csv` / `paper_orders.csv` bozuldu veya silindi | Son yedekten sonraki komutlar (en fazla 26,5 saat, §2) | Dakikalar | Botu durdur → `python -m core.backup --restore <zip>`. Önce mevcut hâl `before_restore` olarak yedeklenir. Kullanıcı provası 27.10'da başarılı. |
 | `market.db` bozuldu | Son anlık yedekten sonraki günler; Yahoo'dan yeniden inebilir | Dakikalar | `/durum` KRİTİK → botu durdur → `quantbist_marketdb_*.zip` içindeki dosyayı `data/` içine kopyala → `python -m core.market.update` |
 | Bekleyen emir kayboldu | Aynı | Dakikalar | Yedekten geri yükle; dolum defterde varsa çift dolum koruması tekrar yazmaz |
 | Sanal portföy tutarsız | — | — | `--test-restore` defteri yeniden hesaplar; tutarsızlık hata olarak görünür |

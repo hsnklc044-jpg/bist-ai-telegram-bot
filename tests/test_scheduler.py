@@ -231,7 +231,8 @@ class BackupCatchUpTest(unittest.TestCase):
         self.assertEqual(self._run(date(2026, 11, 3), have_today=True), (None, []))
 
     def test_weekend_and_holiday_backup_is_taken(self):
-        """K-127 (28.11.2026): son yedek en fazla 24 saat; hafta sonu ve tatilde de alınır (eskiden yalnız seans günü)."""
+        """K-127 (28.11.2026): hafta sonu ve tatilde de alınır (eskiden yalnız seans günü). Son yedeği her an
+        24 saatin altında tutmaz: iki yedek arası en çok 26,5 saat (S73, test_backup_gap_bound_and_window_...)."""
         from datetime import date
 
         for day in (date(2026, 11, 28), date(2026, 11, 29), date(2026, 10, 29)):  # cumartesi, pazar, bayram
@@ -242,6 +243,51 @@ class BackupCatchUpTest(unittest.TestCase):
         from core import backup
 
         self.assertGreaterEqual(backup.DEFAULT_KEEP, 42)
+
+    @staticmethod
+    def _scheduled_backup(day):
+        """When `day`'s backup is taken on schedule: on a session day the report takes it (scheduler.WEEKDAYS at
+        calendar.REPORT_TIME; on a full holiday the report sends nothing and takes none), otherwise the bot's
+        catch-up does (scheduler.BACKUP_DAYS at scheduler.BACKUP_AT). None: no backup that day."""
+        from core.market.calendar import REPORT_TIME, is_session_day
+
+        weekday = day.isoweekday() % 7  # python-telegram-bot: 0 = Sunday
+        if weekday in scheduler.WEEKDAYS and is_session_day(day):
+            return datetime.combine(day, REPORT_TIME, tzinfo=ISTANBUL)
+        if weekday in scheduler.BACKUP_DAYS:
+            return datetime.combine(day, scheduler.BACKUP_AT)
+        return None
+
+    def test_backup_gap_bound_and_window_follow_the_schedule(self):
+        """S73: a backup every day does not keep the newest one under 24 hours (the red first version of this
+        test asserted that and failed: Friday 27.11 -> Saturday 28.11 is 26:30). On schedule two backups are at
+        most 24 h + (BACKUP_AT - REPORT_TIME) = 26.5 h apart, reached on every first non-session day after a
+        session day (Friday 18:30 -> Saturday 21:00; the 28.10 half day -> the 29.10 holiday). Window: on that
+        day, from REPORT_TIME to BACKUP_AT (18:30-21:00), the newest backup is older than 24 hours."""
+        from datetime import date, timedelta
+
+        from core.market.calendar import REPORT_TIME, is_session_day
+
+        # 26.10-06.12.2026: six weekends, the 28.10 half day and the 29.10 holiday
+        days = [date(2026, 10, 26) + timedelta(days=n) for n in range(42)]
+        taken = [self._scheduled_backup(day) for day in days]
+        self.assertNotIn(None, taken)  # a backup every day (v0.99.172)
+        bound = timedelta(hours=24) + (datetime.combine(days[0], scheduler.BACKUP_AT)
+                                       - datetime.combine(days[0], REPORT_TIME, tzinfo=ISTANBUL))
+        self.assertEqual(bound, timedelta(hours=26, minutes=30))
+        gaps = {day: at - before for before, day, at in zip(taken, days[1:], taken[1:])}
+        self.assertEqual(max(gaps.values()), bound)
+        over = {day for day, gap in gaps.items() if gap > timedelta(hours=24)}
+        first_off = {day for day in days[1:] if is_session_day(day - timedelta(days=1)) and not is_session_day(day)}
+        self.assertEqual(over, first_off)
+        self.assertIn(date(2026, 11, 28), over)  # Saturday after Friday
+        self.assertIn(date(2026, 10, 29), over)  # Cumhuriyet Bayramı after the half day
+        for day in over:
+            self.assertEqual(gaps[day], bound, day)
+            older_from = taken[days.index(day) - 1] + timedelta(hours=24)  # the previous backup turns 24 h old
+            self.assertEqual((older_from, taken[days.index(day)]),
+                             (datetime.combine(day, REPORT_TIME, tzinfo=ISTANBUL),
+                              datetime.combine(day, scheduler.BACKUP_AT)), day)
 
     def _job(self, **patch):
         sent = []
