@@ -161,6 +161,25 @@ class TestOwnerOnly:
         assert len(documents) == 1
         assert documents[0].callback.owner_id == 777
 
+    def test_only_new_document_messages_reach_the_handler(self):
+        from datetime import datetime, timezone
+
+        from telegram import Chat, Document, Message, Update, User
+        from telegram.constants import ChatType
+        from telegram.ext import MessageHandler
+
+        from bot import handlers
+
+        added = []
+        handlers.register_handlers(SimpleNamespace(add_handler=added.append, add_error_handler=lambda h: None),
+                                   chat_id=OWNER)
+        handler = next(h for h in added if isinstance(h, MessageHandler))
+        now, chat, user = datetime.now(timezone.utc), Chat(OWNER, ChatType.PRIVATE), User(OWNER, "Sahip", False)
+        sent = Message(1, now, chat, from_user=user, document=Document("f", "u", file_name=PRICE, file_size=10))
+        assert handler.check_update(Update(1, message=sent))
+        assert not handler.check_update(Update(2, edited_message=sent))  # an edited caption is not a new file
+        assert not handler.check_update(Update(3, message=Message(2, now, chat, from_user=user, text="/durum")))
+
 
 class TestSize:
     def test_a_document_over_telegrams_20_mb_is_refused_before_the_download(self, inbox):
