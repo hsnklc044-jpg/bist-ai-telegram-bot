@@ -601,6 +601,9 @@ def _main(argv: list[str]) -> int:
         if git:
             error = fast_forward(PROJECT, sha)
             if error:  # checked before the stop, so rare: the old version is started again
+                # merkez review 09.12: a checkout stopped halfway (a locked file on Windows) must not stay, or
+                # every later run says "local changes" until a manual repair; back to the old commit first
+                rollback_git(PROJECT, old_head)
                 if restart:
                     start_bot()
                 summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."
