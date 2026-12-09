@@ -147,6 +147,22 @@ class ReminderTest(unittest.TestCase):
             (index_dir / "202610" / "PP_GUNSONUENDEKS_M.csv").write_text("x", encoding="utf-8")
             self.assertIsNone(compare.reminder(date(2026, 11, 5), price_dir, index_dir))
 
+    def test_only_the_index_file_the_reader_reads_clears_the_line(self):
+        # merkez review 09.12.2026: any file in bist_endeks/YYYYMM counted as the index; a stray one cleared the line
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as d:
+            price_dir, index_dir = Path(d, "bist"), Path(d, "bist_endeks")
+            price_dir.mkdir()
+            (index_dir / "202610").mkdir(parents=True)
+            (price_dir / "PP_GUNSONUFIYATHACIM.M.202610.csv").write_text("x", encoding="utf-8")
+            for stray in ("PP_KALDIRACLIENDEKSLER_M.csv", ".gelen-abc.tmp", "notlar.txt"):
+                (index_dir / "202610" / stray).write_text("x", encoding="utf-8")
+            self.assertIsNotNone(compare.reminder(date(2026, 11, 5), price_dir, index_dir))
+            (index_dir / "202610" / "PP_GUNSONUENDEKS_M.csv").write_text("x", encoding="utf-8")
+            self.assertIsNone(compare.reminder(date(2026, 11, 5), price_dir, index_dir))
+
     def test_nothing_when_the_official_data_is_not_used_here(self):
         from pathlib import Path
 
