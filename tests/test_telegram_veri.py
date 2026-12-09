@@ -267,6 +267,25 @@ class TestSaved:
         assert "zaten var" in upload.message(again)
         assert files_in(inbox.root) == [f"bist/{PRICE}"]
 
+    def test_a_temporary_file_a_power_cut_left_is_cleared_and_a_fresh_one_kept(self, inbox, tmp_path):
+        # merkez 09.12.2026: a power cut between the copy and the link leaves .gelen-*.tmp in the inbox. A fresh one
+        # may be another upload in progress (the handler does not block), so only an old one goes.
+        import os
+        import time
+
+        from core.official import upload
+
+        inbox.prices.mkdir(parents=True)
+        for name, age in ((".gelen-eski.tmp", 2 * 3600), (".gelen-eski2.tmp", 2 * 3600), (".gelen-simdi.tmp", 0)):
+            (inbox.prices / name).write_bytes(b"yarim")
+            os.utime(inbox.prices / name, (time.time() - age, time.time() - age))
+        assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.SAVED]
+        assert files_in(inbox.root) == ["bist/.gelen-simdi.tmp", f"bist/{PRICE}"]
+        (inbox.prices / ".gelen-eski.tmp").write_bytes(b"yarim")  # also when the file is already there
+        os.utime(inbox.prices / ".gelen-eski.tmp", (time.time() - 7200, time.time() - 7200))
+        assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.SAME]
+        assert files_in(inbox.root) == ["bist/.gelen-simdi.tmp", f"bist/{PRICE}"]
+
     def test_a_different_file_already_there_is_kept_and_said(self, inbox, tmp_path):
         from core.official import upload
 
