@@ -314,6 +314,16 @@ class TestRefused:
         assert statuses(send(tmp_path, INDEX, index_csv("202701"))) == [upload.REFUSED]
         assert files_in(inbox.root) == []
 
+    def test_the_current_month_is_refused_until_it_is_over(self, inbox, tmp_path):
+        # merkez 09.12.2026: a half month saved early would block the full file later (nothing is ever replaced)
+        from core.official import upload
+
+        price = send(tmp_path, "PP_GUNSONUFIYATHACIM.M.202612.csv", price_csv("202612"))
+        assert statuses(price) == [upload.REFUSED] and "bitmedi" in price.outcomes[0].reason
+        assert statuses(send(tmp_path, INDEX, index_csv("202612"))) == [upload.REFUSED]
+        assert "bitmedi" in send(tmp_path, "veri.zip", zipped({f"202612/{INDEX}": index_csv("202612")})).refused
+        assert files_in(inbox.root) == []
+
     def test_dates_must_agree_with_the_name_and_the_month_folder(self, inbox, tmp_path):
         from core.official import upload
 
