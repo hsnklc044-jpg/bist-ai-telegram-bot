@@ -55,6 +55,17 @@ def zipped(members: dict) -> bytes:
     return buffer.getvalue()
 
 
+def encrypted(data: bytes) -> bytes:
+    """Python cannot write an encrypted zip: bit 0 (encrypted) is set in the one member's local and central header."""
+
+    raw = bytearray(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        (info,) = zf.infolist()
+        raw[info.header_offset + 6] |= 0x1  # local file header: general purpose flag at offset 6
+        raw[zf.start_dir + 8] |= 0x1  # central directory header: general purpose flag at offset 8
+    return bytes(raw)
+
+
 @pytest.fixture
 def inbox(tmp_path, monkeypatch):
     folders = SimpleNamespace(root=tmp_path / "inbox", prices=tmp_path / "inbox" / "bist",
@@ -214,6 +225,13 @@ class TestSize:
     def test_a_zip_bomb_is_refused_before_anything_is_unpacked(self, inbox, tmp_path):
         result = send(tmp_path, "veri.zip", zipped({PRICE: b"0" * 5_000_000}))
         assert "zip bombası" in result.refused and result.outcomes == []
+        assert files_in(inbox.root) == []
+
+    def test_an_encrypted_zip_is_refused(self, inbox, tmp_path):
+        data = encrypted(zipped({PRICE: price_csv()}))
+        assert zipfile.ZipFile(io.BytesIO(data)).infolist()[0].flag_bits & 0x1  # the zip really says "encrypted"
+        result = send(tmp_path, "veri.zip", data)
+        assert "şifreli" in result.refused and result.outcomes == []
         assert files_in(inbox.root) == []
 
     def test_the_unpacked_size_has_a_limit(self, inbox, tmp_path, monkeypatch):
