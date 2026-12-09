@@ -38,11 +38,11 @@ class Updater:
     """One hourly run that may restart the bot (no --no-restart), in a git clone at v1.0.0. `events` keeps the order
     of the git steps and of the bot's stops and starts. The exit code of a git step is set per step."""
 
-    def __init__(self, tmp: Path, monkeypatch, version: str = "1.0.1", **codes: int):
-        self.version = version
+    def __init__(self, tmp: Path, monkeypatch, version: str = "1.0.1", half_merge: bool = False, **codes: int):
+        self.version, self.half_merge = version, half_merge
         self.codes = {"fetch": codes.get("fetch", 0), "merge-base": codes.get("ancestor", 0),
                       "merge": codes.get("merge", 0)}
-        self.events, self.notified = [], []
+        self.events, self.notified, self.git = [], [], []
         self.project = tmp / "proj"
         (self.project / "core").mkdir(parents=True)
         (self.project / ".git").mkdir()
@@ -73,11 +73,15 @@ class Updater:
             return subprocess.CompletedProcess(cmd, 0, "1 passed in 0.1s\n", "")
         step = cmd[1]
         self.events.append(f"git {step}")
+        self.git.append(cmd[1:])
         code = self.codes.get(step, 0)
         out = {"rev-parse": OLD + "\n", "branch": g.BRANCH + "\n"}.get(step, "")
         err = NO_HOST if step == "fetch" and code else ""
-        if step == "merge" and code == 0:  # the clone moved: the new version is in the folder
+        if step == "merge" and (code == 0 or self.half_merge):
+            # the clone moved, or (half_merge) the checkout stopped halfway: either way new files are in the folder
             (self.project / "core" / "__init__.py").write_text(f'__version__ = "{self.version}"\n', encoding="utf-8")
+        if step == "reset":  # git reset --hard <old>: the old commit's files again
+            (self.project / "core" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
         return subprocess.CompletedProcess(cmd, code, out, err)
 
     def start_bot(self) -> bool:
@@ -166,3 +170,25 @@ def test_a_merge_that_still_fails_after_the_stop_starts_the_old_version(tmp_path
     assert u.bot() == ["stop", "start"]
     assert told.startswith("KURULMADI") and "ileri sarılamadı" in told and "v1.0.0 çalışmaya devam ediyor" in told
     assert u.installed() == "1.0.0"
+
+
+def test_a_merge_that_stops_halfway_after_the_stop_is_reset_before_the_old_bot_starts(tmp_path, monkeypatch, capsys):
+    # merkez review of 350d920 (09.12.2026): on Windows a locked file can stop the checkout halfway. Starting the old
+    # bot on that mixed tree leaves every later run at "local changes" until a manual repair (an S3 intervention).
+    u = Updater(tmp_path, monkeypatch, merge=1, half_merge=True)
+
+    assert g._main([]) == 1
+    at = u.events.index
+    assert at("stop") < at("git merge") < at("git reset") < at("start")
+    assert ["reset", "--hard", OLD] in u.git
+    assert u.installed() == "1.0.0"  # the old bot starts from the old commit's files
+    assert summary(capsys).startswith("KURULMADI")
+
+
+def test_a_halfway_merge_is_reset_in_a_no_restart_run_too(tmp_path, monkeypatch, capsys):
+    u = Updater(tmp_path, monkeypatch, merge=1, half_merge=True)
+
+    assert g._main(["--no-restart"]) == 1
+    assert u.bot() == []
+    assert ["reset", "--hard", OLD] in u.git and u.installed() == "1.0.0"
+    assert summary(capsys).startswith("KURULMADI")
