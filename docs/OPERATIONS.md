@@ -130,6 +130,26 @@ $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-T
 Register-ScheduledTask -TaskName "QuantBIST Guncelle" -Action $a -Trigger $t -Settings $s
 ```
 
+### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-paket-0912`)
+
+Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
+- Bot **ölü** sayılır yalnız şu ikisi birlikte olunca: bot süreci yok **ve** `logs/heartbeats.csv`'deki son nabız 10 dakikadan eski ya da hiç yok.
+- Ölü bot "QuantBIST Bot" göreviyle yeniden başlatılır (ikinci kopya açılmaz) ve Telegram'a tek satır "BEKÇİ: ..." gelir.
+- Elle `--no-restart` ile çalıştırılan güncelleyici botu hiç başlatmaz.
+- 23:40–07:40 arasında ve güncelleyici görevi çalışmadığında bekçi de yoktur.
+
+**Kural: botu bilerek durdurmadan önce "QuantBIST Guncelle" görevini duraklat.** Bekçi bir durdurma ya da bakım işaretine bakmaz; görev açıkken bilerek durdurulan bot, son nabzından 10 dakika sonraki ilk :40 çalışmasında yeniden başlatılır. Sıra:
+
+```
+Disable-ScheduledTask -TaskName "QuantBIST Guncelle"
+Stop-ScheduledTask -TaskName "QuantBIST Bot"
+# ... bakım ...
+Start-ScheduledTask -TaskName "QuantBIST Bot"
+Enable-ScheduledTask -TaskName "QuantBIST Guncelle"
+```
+
+Görev duraklatıldığı sürece kurulum da olmaz. Görevi açmayı unutmak, güncellemeleri ve bekçiyi birlikte durdurur.
+
 Elle güncelleme (görev çalışmıyorsa):
 
 1. Güncellemeden önce `python -m core.backup` ile yedek al.
