@@ -62,6 +62,22 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | GitHub iş akışları | `.github/workflows` | GitHub, Yahoo, İş Yatırım | Haftalık araştırma ve veri kontrolü yapılmaz | Yok | pipefail (çöken adım başarılı görünmez), `/durum` son çalışma kontrolü |
 | Log kayıtları | `logs/` | — | Kanıt kaybolur | Düşük | Dönen log dosyası (5 × 5 MB) |
 
+## 1a. Aylık resmî dosyalar: elle ya da Telegram ile (KARARLAR 24, 09.12.2026)
+
+Borsa İstanbul DataStore'un aylık dosyalarını gece 02:30'daki içe aktarma okur (`core/official/prices.py`, `core/official/indices.py`; ayrıntı `docs/DATA_SOURCES.md`). Dosyalar iki yoldan gelir:
+
+- **Elle kopya (değişmedi, çalışmaya devam eder):** fiyat dosyası `data/inbox/bist`'e, endeks dosyası `data/inbox/bist_endeks/YYYYMM/` klasörüne.
+- **Telegram ile:** sahip dosyayı bota gönderir; bot `core/official/upload.py` ile denetleyip aynı klasörlere koyar ve kısa Türkçe yanıt verir (kaydedilince "Dosya alındı: …"; reddedilince nedeni). İçe aktarmanın kendisi değişmedi.
+  - Yalnız sahibin özel sohbeti: sohbet türü özel ve gönderenin kullanıcı kimliği `.env`'deki CHAT_ID. Başka sohbet ya da kullanıcıdan gelen dosya indirilmez; log'a içeriksiz tek bir INFO satırı düşer.
+  - Telegram botların en çok 20 MB indirmesine izin verir: 30–50 MB'lık fiyat CSV'si zip'lenip gönderilir (iPhone Dosyalar uygulaması: dosyaya uzun basın, Sıkıştır). Daha büyük dosya indirilmeden reddedilir. Endeks dosyası (yaklaşık 1 MB) düz CSV olarak da gönderilebilir; ayı içindeki tarihlerden çıkar.
+  - Yalnız içinde bulunulan aydan önceki aylar kaydedilir: yarım ay kaydedilseydi, kayıtlı dosyanın üzerine yazılmadığı için tam dosya sonra giremezdi.
+  - Endeks dosyalarından yalnız okuyucunun okuduğu GUNSONUENDEKS dosyası kaydedilir: `PP_GUNSONUENDEKS_M.csv` (eski aylarda `PP_GUNSONUENDEKSHACIM.M.YYYYMM.csv`/`.txt`). `PP_KALDIRACLIENDEKSLER_M.csv` ve `PP_RISKKONTROLENDEKSLERI_M.csv` atlanır (okuyucu yalnız GUNSONUENDEKS okur); başka adlar reddedilir.
+  - Zip'te dosyalar en üstte ya da tek bir YYYYMM klasöründe olmalı. Mutlak yol, `..`, başka klasör, şifreli zip, 50'den çok giriş, açılınca 200 MB'ı ya da bir üyede 100 katı aşan büyüme (zip bombası) bütün zip'i hiçbir şey açılmadan reddeder.
+  - Her dosya önce geçici klasörde içe aktarıcının kendi okuyucusuyla (K-84 başlık kuralları) denetlenir; geçmeyen dosya gelen kutusuna hiç girmez.
+  - Yerleştirme: hedef klasörde bir `.gelen-*.tmp` kopyası, sonra önce `os.link` ile son ada bağlanır (atomik, var olan dosyanın üzerine asla yazmaz); `os.rename` yalnız sabit bağlantı (hard link) desteklenmeyen dosya sisteminde yedek yoldur. Aynı ad ve aynı içerik "zaten var" diye bildirilir ve dosyaya dokunulmaz; içerik farklıysa eski dosya korunur, yenisi kaydedilmez ve yanıt bunu söyler. Elektrik kesintisinden kalan, bir saatten eski `.gelen-*.tmp` sonraki gönderimde silinir.
+  - Bot dosyayı komutların yanında işler (`block=False`): 20 MB'lık yavaş bir indirme `/panik` dahil hiçbir komutu bekletmez.
+  - Akşam raporundaki "Senden beklenen" satırı yalnız fiyat dosyası ve ay klasöründe bir `PP_GUNSONUENDEKS*` dosyası bulununca kalkar.
+
 ## 2. Yedekleme
 
 - **Kişisel kayıtlar:** her günlük raporda `quantbist_YYYY-MM-DD.zip`. İçinde 6 dosya ve SHA-256 manifesti var; zip yazıldıktan sonra geri okunup doğrulanıyor. Son 30 gün tutuluyor (`BACKUP_KEEP`). Hedef `.env`'deki `BACKUP_DIR`, kullanıcıda OneDrive; böylece ayrı fiziksel hedef sağlanıyor. Rapor kilidi altında alındığı için dosyalar tutarlı bir noktayı yansıtıyor.
