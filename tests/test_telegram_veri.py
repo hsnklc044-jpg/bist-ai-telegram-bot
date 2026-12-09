@@ -161,6 +161,17 @@ class TestOwnerOnly:
         assert len(documents) == 1
         assert documents[0].callback.owner_id == 777
 
+    def test_a_slow_download_never_holds_the_commands(self):
+        # merkez 09.12.2026: with the default block=True every command, /panik too, waits for a 20 MB download
+        from telegram.ext import MessageHandler
+
+        from bot import handlers
+
+        added = []
+        handlers.register_handlers(SimpleNamespace(add_handler=added.append, add_error_handler=lambda h: None),
+                                   chat_id=OWNER)
+        assert [h.block for h in added if isinstance(h, MessageHandler)] == [False]
+
     def test_only_new_document_messages_reach_the_handler(self):
         from datetime import datetime, timezone
 
