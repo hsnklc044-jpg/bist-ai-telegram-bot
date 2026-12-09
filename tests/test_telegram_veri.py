@@ -1,0 +1,316 @@
+"""KARARLAR 24 (the owner's decision, 09.12.2026): the owner sends the monthly Borsa İstanbul DataStore files to the
+bot on Telegram; the bot checks them and saves them where the nightly 02:30 import reads them (prices.INBOX,
+indices.INBOX/YYYYMM). Written before the code: red first.
+
+- Only the owner is answered: a private chat whose user is the configured chat id. Anyone else is ignored, with one
+  INFO line that says nothing about the file, and nothing is downloaded.
+- Telegram lets a bot download at most 20 MB: a larger document is refused before the download ("zip yapıp
+  gönderin"); the 30-50 MB price file comes zipped.
+- Names and months as the importers know them; zip paths only at the top or in one YYYYMM folder; a zip bomb and a
+  too large unpacked size are refused before anything is unpacked.
+- The file is checked in a temporary folder by the importers' own readers (the K-84 header rules): a refused file
+  never reaches the inbox. A file already there is never replaced: the same bytes are "zaten var", other bytes keep
+  the old file."""
+
+import asyncio
+import io
+import logging
+import zipfile
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+
+from core.official import compare, indices, prices
+from tests.test_official_indices import NEW_HEAD as INDEX_HEAD
+from tests.test_official_indices import new_row as index_row
+from tests.test_official_prices import NEW_HEAD as PRICE_HEAD
+from tests.test_official_prices import NEW_HEAD_EN as PRICE_HEAD_EN
+from tests.test_official_prices import new_row as price_row
+
+OWNER = 42
+TODAY = date(2026, 12, 9)
+PRICE = "PP_GUNSONUFIYATHACIM.M.202611.csv"
+INDEX = "PP_GUNSONUENDEKS_M.csv"
+
+
+def price_csv(month="202611", codes=("THYAO", "GARAN", "ASELS"), head=PRICE_HEAD) -> bytes:
+    day = f"{month[:4]}-{month[4:]}-02"
+    rows = [price_row(day, f"{code}.E", close=str(10 + i)) for i, code in enumerate(codes)]
+    return ("\r\n".join([head, PRICE_HEAD_EN, *rows]) + "\r\n").encode("utf-8")
+
+
+def index_csv(month="202611", days=(2, 3), head=INDEX_HEAD) -> bytes:
+    rows = [index_row(f"{d:02d}/{month[4:]}/{month[:4]}", "XU100", str(10000 + d)) for d in days]
+    return ("\r\n".join(["Günsonu Endeks - Aylık", "", head, *rows]) + "\r\n").encode("utf-16")
+
+
+def zipped(members: dict) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def inbox(tmp_path, monkeypatch):
+    folders = SimpleNamespace(root=tmp_path / "inbox", prices=tmp_path / "inbox" / "bist",
+                              indices=tmp_path / "inbox" / "bist_endeks")
+    monkeypatch.setattr(prices, "INBOX", folders.prices)
+    monkeypatch.setattr(indices, "INBOX", folders.indices)
+    return folders
+
+
+def files_in(root: Path) -> list[str]:
+    """Every file under root (temporary files too), as relative paths."""
+
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()) if root.exists() else []
+
+
+def send(tmp_path, name, data, today=TODAY):
+    """The core step as the bot runs it: the document is already downloaded into a temporary folder."""
+
+    from core.official import upload
+
+    folder = tmp_path / "indirilen"
+    folder.mkdir(exist_ok=True)
+    path = folder / "belge"
+    path.write_bytes(data)
+    return upload.save_document(path, name, today=today)
+
+
+def statuses(result) -> list[str]:
+    return [o.status for o in result.outcomes]
+
+
+class FakeBot:
+    """get_file and download_to_drive without a network; records the file ids asked for."""
+
+    def __init__(self, data=b"", error=None):
+        self.data, self.error, self.asked = data, error, []
+
+    async def get_file(self, file_id, **kwargs):
+        self.asked.append(file_id)
+        if self.error:
+            raise self.error
+        data = self.data
+
+        class File:
+            async def download_to_drive(self, custom_path=None, **kw):
+                Path(custom_path).write_bytes(data)
+                return Path(custom_path)
+
+        return File()
+
+
+def deliver(name, data, chat=OWNER, user=OWNER, kind="private", size=None, bot=None):
+    """A document message through the bot's handler; the replies and the fake bot."""
+
+    from bot.documents import document_handler
+
+    replies = []
+
+    async def reply_text(text, **kwargs):
+        replies.append(text)
+
+    document = SimpleNamespace(file_name=name, file_id="belge-1", file_size=len(data) if size is None else size)
+    message = SimpleNamespace(document=document, reply_text=reply_text, chat=SimpleNamespace(id=chat, type=kind))
+    update = SimpleNamespace(message=message, effective_message=message,
+                             effective_chat=SimpleNamespace(id=chat, type=kind),
+                             effective_user=SimpleNamespace(id=user))
+    bot = bot or FakeBot(data)
+    asyncio.run(document_handler(OWNER)(update, SimpleNamespace(bot=bot)))
+    return replies, bot
+
+
+class TestOwnerOnly:
+    @pytest.mark.parametrize("chat, user, kind", [
+        (OWNER, 7, "private"),  # another user inside the owner's chat
+        (7, 7, "private"),  # another person's private chat with the bot
+        (-100123, OWNER, "group"),  # the owner, but in a group
+        (OWNER, OWNER, "group"),  # a group, even with the owner's id
+    ])
+    def test_anyone_else_is_ignored_with_one_info_line_and_nothing_is_downloaded(self, inbox, caplog, chat, user,
+                                                                                 kind):
+        caplog.set_level(logging.INFO, logger="bot.documents")
+        replies, bot = deliver(PRICE, price_csv(), chat=chat, user=user, kind=kind)
+        assert replies == [] and bot.asked == []
+        assert files_in(inbox.root) == []
+        lines = [r for r in caplog.records if r.name == "bot.documents"]
+        assert [r.levelno for r in lines] == [logging.INFO]
+        assert PRICE not in caplog.text and str(user) not in lines[0].getMessage()
+
+    def test_the_owner_is_answered(self, inbox):
+        replies, bot = deliver(PRICE, price_csv())
+        assert bot.asked == ["belge-1"]
+        assert len(replies) == 1 and replies[0].startswith("Dosya alındı")
+        assert (inbox.prices / PRICE).read_bytes() == price_csv()
+
+    def test_the_handler_is_registered_with_the_configured_chat_as_the_owner(self):
+        from telegram.ext import MessageHandler
+
+        from bot import handlers
+
+        added = []
+        app = SimpleNamespace(add_handler=added.append, add_error_handler=lambda h: None)
+        handlers.register_handlers(app, chat_id=777, user_id=555)
+        documents = [h for h in added if isinstance(h, MessageHandler)]
+        assert len(documents) == 1
+        assert documents[0].callback.owner_id == 777
+
+
+class TestSize:
+    def test_a_document_over_telegrams_20_mb_is_refused_before_the_download(self, inbox):
+        from telegram.constants import FileSizeLimit
+
+        from core.official import upload
+
+        assert upload.MAX_DOCUMENT == FileSizeLimit.FILESIZE_DOWNLOAD  # 20 MB, what getFile allows a bot
+        replies, bot = deliver(PRICE, b"", size=FileSizeLimit.FILESIZE_DOWNLOAD + 1)
+        assert bot.asked == []
+        assert "20 MB" in replies[0] and "zip yapıp gönderin" in replies[0]
+        assert files_in(inbox.root) == []
+
+    def test_telegrams_own_too_big_answer_gets_the_same_hint(self, inbox):
+        from telegram.error import BadRequest
+
+        replies, _ = deliver(PRICE, price_csv(), bot=FakeBot(error=BadRequest("File is too big")))
+        assert len(replies) == 1 and "zip yapıp gönderin" in replies[0]
+        assert files_in(inbox.root) == []
+
+    def test_a_zip_bomb_is_refused_before_anything_is_unpacked(self, inbox, tmp_path):
+        result = send(tmp_path, "veri.zip", zipped({PRICE: b"0" * 5_000_000}))
+        assert "zip bombası" in result.refused and result.outcomes == []
+        assert files_in(inbox.root) == []
+
+    def test_the_unpacked_size_has_a_limit(self, inbox, tmp_path, monkeypatch):
+        from core.official import upload
+
+        monkeypatch.setattr(upload, "MAX_TOTAL", 1_000)
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv()}))
+        assert "açıldığında" in result.refused and result.outcomes == []
+        assert files_in(inbox.root) == []
+
+
+class TestSaved:
+    def test_a_good_zip_goes_where_the_importers_read_and_the_reminder_clears(self, inbox):
+        data = zipped({PRICE: price_csv(), f"202611/{INDEX}": index_csv(),
+                       "202611/PP_KALDIRACLIENDEKSLER_M.csv": b"x;y\r\n"})
+        replies, _ = deliver("veri_202611.zip", data)
+        text = replies[0]
+        assert text.startswith("Dosya alındı")
+        assert files_in(inbox.root) == [f"bist/{PRICE}", f"bist_endeks/202611/{INDEX}"]  # no temporary file left
+        assert (inbox.prices / PRICE).read_bytes() == price_csv()
+        assert (inbox.indices / "202611" / INDEX).read_bytes() == index_csv()
+        assert "3 hisse-gün" in text and "2 endeks-gün" in text and "02:30" in text
+        assert "PP_KALDIRACLIENDEKSLER_M.csv" in text  # not read by the importer: skipped, and said so
+        assert prices.import_folder().rows == 3  # the nightly import finds them
+        assert indices.import_folder().rows == 2
+        assert compare.reminder(TODAY, prices.INBOX, indices.INBOX) is None  # "Senden beklenen" stops
+
+    def test_a_plain_index_file_goes_into_the_month_folder_of_its_dates(self, inbox, tmp_path):
+        from core.official import upload
+
+        result = send(tmp_path, INDEX, index_csv("202611"))
+        assert statuses(result) == [upload.SAVED]
+        assert files_in(inbox.root) == [f"bist_endeks/202611/{INDEX}"]
+        assert upload.message(result).startswith("Dosya alındı")
+
+    def test_a_plain_price_file_under_20_mb_is_saved(self, inbox, tmp_path):
+        from core.official import upload
+
+        result = send(tmp_path, PRICE, price_csv())
+        assert statuses(result) == [upload.SAVED]
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+
+    def test_the_same_file_again_is_reported_and_left_untouched(self, inbox, tmp_path):
+        from core.official import upload
+
+        assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.SAVED]
+        stamp = (inbox.prices / PRICE).stat().st_mtime_ns
+        again = send(tmp_path, "veri.zip", zipped({PRICE: price_csv()}))
+        assert statuses(again) == [upload.SAME]
+        assert (inbox.prices / PRICE).stat().st_mtime_ns == stamp  # so the importer does not read it again
+        assert "zaten var" in upload.message(again)
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+
+    def test_a_different_file_already_there_is_kept_and_said(self, inbox, tmp_path):
+        from core.official import upload
+
+        old = price_csv(codes=("AKBNK",))
+        inbox.prices.mkdir(parents=True)
+        (inbox.prices / PRICE).write_bytes(old)
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv()}))
+        assert statuses(result) == [upload.DIFFERENT]
+        assert (inbox.prices / PRICE).read_bytes() == old
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+        text = upload.message(result)
+        assert "eskisi korundu" in text and not text.startswith("Dosya alındı")
+
+
+class TestRefused:
+    @pytest.mark.parametrize("name", ["fiyatlar.csv", "PP_GUNSONUFIYATHACIM.M.2026.csv", "rapor.pdf",
+                                      "PP_GUNSONUFIYATHACIM.M.202611.csv.exe", "../PP_GUNSONUFIYATHACIM.M.202611.csv"])
+    def test_an_unexpected_name_is_refused_before_the_download(self, inbox, name):
+        replies, bot = deliver(name, price_csv())
+        assert bot.asked == []
+        assert len(replies) == 1 and replies[0].startswith("Dosya kaydedilmedi")
+        assert files_in(inbox.root) == []
+
+    def test_an_unexpected_name_inside_a_zip_is_refused_and_never_saved(self, inbox, tmp_path):
+        from core.official import upload
+
+        result = send(tmp_path, "veri.zip", zipped({"fiyatlar.csv": price_csv(), "notlar.txt": b"merhaba"}))
+        assert statuses(result) == [upload.REFUSED, upload.REFUSED]
+        assert files_in(inbox.root) == []
+        assert upload.message(result).startswith("Dosya kaydedilmedi")
+
+    @pytest.mark.parametrize("member", [f"../{PRICE}", f"/{PRICE}", f"C:/{PRICE}", f"202611/../{PRICE}",
+                                        f"baska/{PRICE}", f"202611/alt/{PRICE}", f"..\\{PRICE}"])
+    def test_a_path_outside_the_month_folder_refuses_the_whole_zip(self, inbox, tmp_path, member):
+        result = send(tmp_path, "veri.zip", zipped({member: price_csv(), INDEX: index_csv()}))
+        assert result.refused and result.outcomes == []
+        assert files_in(inbox.root) == []
+        assert not (tmp_path / PRICE).exists()
+
+    def test_a_file_the_importers_reader_refuses_never_reaches_the_inbox(self, inbox, tmp_path):
+        from core.official import upload
+
+        result = send(tmp_path, PRICE, price_csv(head=PRICE_HEAD + ";YENI ALAN"))
+        assert statuses(result) == [upload.REFUSED]
+        assert "YENI ALAN" in result.outcomes[0].reason  # the importer's own reason (K-84 header rules)
+        result = send(tmp_path, "veri.zip", zipped({f"202611/{INDEX}": index_csv(head=INDEX_HEAD + ";Yeni Alan / X")}))
+        assert statuses(result) == [upload.REFUSED]
+        assert "YENI ALAN" in result.outcomes[0].reason
+        assert files_in(inbox.root) == [] and not (inbox.indices / "202611").exists()
+
+    def test_a_month_that_has_not_come_or_does_not_exist_is_refused(self, inbox, tmp_path):
+        from core.official import upload
+
+        assert statuses(send(tmp_path, "PP_GUNSONUFIYATHACIM.M.202701.csv", price_csv("202701"))) == [upload.REFUSED]
+        assert statuses(send(tmp_path, "PP_GUNSONUFIYATHACIM.M.202613.csv", price_csv())) == [upload.REFUSED]
+        assert statuses(send(tmp_path, INDEX, index_csv("202701"))) == [upload.REFUSED]
+        assert files_in(inbox.root) == []
+
+    def test_dates_must_agree_with_the_name_and_the_month_folder(self, inbox, tmp_path):
+        from core.official import upload
+
+        assert statuses(send(tmp_path, PRICE, price_csv("202610"))) == [upload.REFUSED]
+        assert statuses(send(tmp_path, "veri.zip", zipped({f"202610/{INDEX}": index_csv("202611")}))) == [
+            upload.REFUSED]
+        assert files_in(inbox.root) == []
+
+    def test_an_empty_file_is_refused(self, inbox, tmp_path):
+        assert send(tmp_path, PRICE, b"").refused
+        assert files_in(inbox.root) == []
+
+    def test_an_unexpected_error_reaches_the_chat_without_a_traceback(self, inbox):
+        from core.official import upload
+
+        with mock.patch.object(upload, "save_document", side_effect=RuntimeError("iç ayrıntı")):
+            replies, _ = deliver(PRICE, price_csv())
+        assert len(replies) == 1 and replies[0].startswith("Dosya işlenemedi")
+        assert "Traceback" not in replies[0] and "iç ayrıntı" not in replies[0]
