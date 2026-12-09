@@ -200,6 +200,7 @@ def reminder(day: date, price_dir: Path | None = None, index_dir: Path | None = 
     """From the first trading day of a month: one line until last month's price and index files are in."""
 
     from core.market.calendar import is_session_day
+    from core.official import indices
 
     first = day.replace(day=1)
     while not is_session_day(first):
@@ -213,7 +214,8 @@ def reminder(day: date, price_dir: Path | None = None, index_dir: Path | None = 
         return None  # the official data is not in use on this computer
     has_prices = any(price_dir.glob(f"*PP_GUNSONUFIYATHACIM.M.{month}.*"))
     folder = index_dir / month
-    has_index = folder.is_dir() and any(folder.iterdir())
+    # only the file the index reader reads (PP_GUNSONUENDEKS*): a stray file must not clear the line (merkez, 09.12)
+    has_index = folder.is_dir() and any(p.is_file() and indices._wanted(p) for p in folder.iterdir())
     return None if has_prices and has_index else REMINDER
 
 
