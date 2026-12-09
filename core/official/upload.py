@@ -12,7 +12,8 @@ are unchanged.
   PP_GUNSONUFIYATHACIM.M.YYYYMM.csv; the index file PP_GUNSONUENDEKS_M.csv (from 09.2019) or
   PP_GUNSONUENDEKSHACIM.M.YYYYMM.csv/.txt; each may start with BISTECH_Oncesi_ (11.2015). The leveraged and risk
   control index files are skipped (the importer does not read them); any other name is refused.
-- A month is a real month that has come. The new index file's name has no month: its dates give it, and a zip folder
+- A month is a real month before the current one (a saved file is never replaced, so a half month must not get
+  in first). The new index file's name has no month: its dates give it, and a zip folder
   or an older name must agree with them. A price file's dates must be in its name's month.
 - Zip: files at the top or in one YYYYMM folder. An absolute path, "..", another folder, an encrypted member, more
   than MAX_MEMBERS entries, more than MAX_TOTAL bytes unpacked or a member that grows more than MAX_RATIO times
@@ -101,11 +102,16 @@ def _kind(name: str) -> _Kind | None:
 
 
 def _month_problem(month: str, today: date) -> str:
+    """Only a month before the current one: a half month saved early would block the full file later, because a
+    saved file is never replaced (merkez review, 09.12.2026)."""
+
     year, number = int(month[:4]), int(month[4:])
     if year < FIRST_YEAR or not 1 <= number <= 12:
         return f"{month} geçerli bir ay değil"
     if (year, number) > (today.year, today.month):
         return f"{month} ayı henüz gelmedi"
+    if (year, number) == (today.year, today.month):
+        return f"{month} ayı henüz bitmedi; ay bitince gönderin"
     return ""
 
 
