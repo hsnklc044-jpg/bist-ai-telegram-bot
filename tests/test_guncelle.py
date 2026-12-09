@@ -121,26 +121,33 @@ class GitFolderTest(unittest.TestCase):
 
     def test_clean_clone_is_fast_forwarded_to_the_green_commit(self):
         seen, run = self.calls({"branch": (g.BRANCH, 0), "rev-parse": ("abc123\n", 0)})
-        old, error = g.apply_git(Path("."), "f00d", run=run)
+        old, error = g.prepare_git(Path("."), "f00d", run=run)
         self.assertEqual((old, error), ("abc123", None))
         self.assertIn(["status", "--porcelain", "--untracked-files=no"], seen)
         self.assertIn(["fetch", "origin", g.BRANCH], seen)
+        self.assertEqual(seen[-1], ["merge-base", "--is-ancestor", "HEAD", "f00d"])  # S159: checked, not moved
+        self.assertIsNone(g.fast_forward(Path("."), "f00d", run=run))
         self.assertEqual(seen[-1], ["merge", "--ff-only", "f00d"])
 
     def test_local_changes_stop_the_update(self):
         seen, run = self.calls({"branch": (g.BRANCH, 0), "status": (" M core/x.py\n", 0), "rev-parse": ("abc123\n", 0)})
-        old, error = g.apply_git(Path("."), "f00d", run=run)
+        old, error = g.prepare_git(Path("."), "f00d", run=run)
         self.assertIn("yerel değişiklik", error)
-        self.assertFalse(any(c[:1] == ["merge"] for c in seen))  # nothing changed
+        self.assertFalse(any(c[:1] in (["fetch"], ["merge"]) for c in seen))  # nothing changed
 
     def test_another_branch_is_never_moved(self):
         seen, run = self.calls({"branch": ("main\n", 0), "rev-parse": ("abc\n", 0)})
-        self.assertIn("dal", g.apply_git(Path("."), "f00d", run=run)[1])
+        self.assertIn("dal", g.prepare_git(Path("."), "f00d", run=run)[1])
+        self.assertFalse(any(c[:1] == ["merge"] for c in seen))
+
+    def test_a_commit_that_is_not_a_fast_forward_is_found_before_any_move(self):
+        seen, run = self.calls({"branch": (g.BRANCH, 0), "merge-base": ("", 1), "rev-parse": ("abc\n", 0)})
+        self.assertIn("ileri sarılamaz", g.prepare_git(Path("."), "f00d", run=run)[1])
         self.assertFalse(any(c[:1] == ["merge"] for c in seen))
 
     def test_failed_merge_is_reported(self):
-        seen, run = self.calls({"branch": (g.BRANCH, 0), "merge": ("not possible to fast-forward", 1), "rev-parse": ("abc\n", 0)})
-        self.assertIn("ileri sarılamadı", g.apply_git(Path("."), "f00d", run=run)[1])
+        seen, run = self.calls({"merge": ("not possible to fast-forward", 1)})
+        self.assertIn("ileri sarılamadı", g.fast_forward(Path("."), "f00d", run=run))
 
     def test_rollback_returns_to_the_old_commit(self):
         seen, run = self.calls({})
