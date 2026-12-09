@@ -325,6 +325,17 @@ class TestRefused:
         assert statuses(send(tmp_path, INDEX, index_csv("202701"))) == [upload.REFUSED]
         assert files_in(inbox.root) == []
 
+    def test_a_long_reason_from_the_reader_is_cut_short_in_the_chat(self, inbox, tmp_path):
+        # merkez 09.12.2026: the importer lists every unknown column; the chat gets a bounded line
+        from core.official import upload
+
+        head = PRICE_HEAD + ";" + ";".join(f"YENI ALAN {i}" for i in range(80))
+        result = send(tmp_path, PRICE, price_csv(head=head))
+        assert statuses(result) == [upload.REFUSED] and len(result.outcomes[0].reason) > 500
+        text = upload.message(result)
+        assert max(len(line) for line in text.splitlines()) <= upload.REASON_LIMIT + 100
+        assert "YENI ALAN 0" in text and text.rstrip().endswith("...")
+
     def test_the_current_month_is_refused_until_it_is_over(self, inbox, tmp_path):
         # merkez 09.12.2026: a half month saved early would block the full file later (nothing is ever replaced)
         from core.official import upload
