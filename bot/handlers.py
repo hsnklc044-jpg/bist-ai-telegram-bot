@@ -284,7 +284,10 @@ def register_handlers(
     app.add_handler(CallbackQueryHandler(screen_button, pattern=r"^tara:"))
     app.add_handler(CallbackQueryHandler(signal_button, pattern=r"^sinyal:"))  # K-67 approval buttons
     # KARARLAR 24 (09.12.2026): the owner's DataStore files. Every new document reaches the handler, which answers
-    # only the owner's private chat (the chat id) and logs anything else at INFO without its content.
-    app.add_handler(MessageHandler(filters.Document.ALL & filters.UpdateType.MESSAGE, document_handler(chat_id)))
+    # only the owner's private chat (the chat id) and logs anything else at INFO without its content. block=False:
+    # a slow 20 MB download runs beside the commands (/panik never waits); saving never replaces a file, so two
+    # documents at once are safe.
+    app.add_handler(MessageHandler(filters.Document.ALL & filters.UpdateType.MESSAGE, document_handler(chat_id),
+                                   block=False))
 
     app.add_error_handler(on_error)
