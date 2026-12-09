@@ -25,7 +25,9 @@ gate (a failure stops before the live folder changes):
 A commit whose trial copy (step 5) failed is remembered and not tested again (audit B-061, 21.11: the same
 failure was tested and sent 11 times); the next runs end quietly with "ATLANDI" until a newer green commit.
 The same GitHub refusal ("KOTA DOLU" or "REDDEDİLDİ", B-039) is told once while it lasts; once GitHub answers
-again, the next refusal is told again (KUSURLAR S75, 30.11.2026).
+again, the next refusal is told again (KUSURLAR S75, 30.11.2026). Any other HTTP error GitHub answers (401, 404,
+a 5xx that lasts 3.5 minutes) is "GITHUB HATASI <code>", told the same way; only a lost network ("BAĞLANTI YOK")
+stays quiet (KUSURLAR S160, 08.12.2026).
 Each run (never a manual --no-restart one) first checks that the bot runs (audit B-041): no bot process and no
 heartbeat for 10 minutes means it died; it is started again through its task and the owner is told.
 
@@ -152,11 +154,14 @@ def remember_failed(sha: str, version: str) -> None:
 
 
 REFUSED_NAME = "github_reddi.json"  # S75: the GitHub refusal the owner was told, while it lasts
-REFUSAL_KINDS = ("KOTA DOLU", "REDDEDİLDİ")
+REFUSAL_KINDS = ("KOTA DOLU", "REDDEDİLDİ", "GITHUB HATASI")
 
 
 def refusal_kind(summary: str) -> str | None:
-    return next((kind for kind in REFUSAL_KINDS if summary.startswith(kind)), None)
+    """The kind is the summary's head: "KOTA DOLU", "REDDEDİLDİ" or, with its code, "GITHUB HATASI 404" (S160:
+    another code is news)."""
+
+    return summary.split(":", 1)[0] if summary.startswith(REFUSAL_KINDS) else None
 
 
 def told_refusal() -> str | None:
@@ -249,23 +254,52 @@ def refused_summary(exc: GitHubRefused, installed: str) -> str:
             f"sorulmadı, kurulum sonraki saatlik çalışmaya kalır. v{installed} çalışmaya devam ediyor.")
 
 
+class GitHubError(RuntimeError):
+    """S160 (KUSURLAR 08.12.2026): GitHub answered with an HTTP error other than B-039's 403/429 (401, 404, 5xx),
+    so the network works and this is not NoNetwork. A 401 or 404 is not asked again in the run; a 5xx (GitHub's
+    own trouble) is waited for like a network error first and becomes this only if it lasts."""
+
+    def __init__(self, code: int, reason: str):
+        super().__init__(f"HTTP {code}")
+        self.code, self.reason = code, reason
+
+
+def github_error_summary(exc: GitHubError, installed: str) -> str:
+    """Not a quiet outcome (S160): a private or renamed repository answers 404 and would stop updates silently."""
+
+    why = {401: "kimlik doğrulaması istendi",
+           404: "depo ya da CI iş akışı bulunamadı; depo gizlenmiş ya da adı değişmiş olabilir"}.get(exc.code)
+    if why is None:
+        why = "GitHub sunucu hatası, 3,5 dakika sürdü" if exc.code >= 500 else (exc.reason or "beklenmeyen cevap")
+    return (f"GITHUB HATASI {exc.code}: GitHub API HTTP {exc.code} ({why}); ağ var, kurulum yapılmadı. "
+            f"v{installed} çalışmaya devam ediyor.")
+
+
 def with_network(fn, sleep=None):
     """Run `fn` (a GitHub request); on a network error wait and try again, then give up clearly. A 403 or 429
-    answer is GitHubRefused at once, never retried (B-039)."""
+    answer is GitHubRefused at once, never retried (B-039). Any other HTTP error is GitHub's answer, not a lost
+    network (S160): a 5xx is waited for like a network error, then GitHubError; any other code is GitHubError at
+    once."""
 
     sleep = sleep or time.sleep
     for i, pause in enumerate((*NETWORK_WAITS, None)):
         try:
             return fn()
-        except OSError as exc:  # URLError is an OSError: DNS, refused, timeout
-            if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429):
+        except OSError as exc:  # URLError is an OSError: DNS, refused, timeout; HTTPError is a URLError
+            http = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+            if http in (403, 429):
                 error = refused(exc)
                 log(f"GitHub HTTP {exc.code}: {'kota dolu' if error.quota else 'reddedildi'} (kalan "
                     f"{error.remaining or '?'}); ağ var, yeniden sorulmaz")
                 raise error from exc
+            if http is not None and (http < 500 or pause is None):
+                log(f"GitHub HTTP {http}: GitHub hatası ({exc.reason}); ağ var, "
+                    + ("yeniden sorulmaz" if http < 500 else "denemeler bitti"))
+                raise GitHubError(http, str(exc.reason)) from exc
             if pause is None:
                 raise NoNetwork(str(exc)) from exc
-            log(f"ağ yok ({exc}); {pause} sn sonra yeniden denenecek ({i + 1}/{len(NETWORK_WAITS)})")
+            what = f"GitHub HTTP {http} (sunucu hatası)" if http else f"ağ yok ({exc})"
+            log(f"{what}; {pause} sn sonra yeniden denenecek ({i + 1}/{len(NETWORK_WAITS)})")
             sleep(pause)
     raise AssertionError("unreachable")  # pragma: no cover
 
@@ -474,6 +508,9 @@ def _main(argv: list[str]) -> int:
             return code
         except GitHubRefused as exc:
             summary = refused_summary(exc, installed)
+            return code
+        except GitHubError as exc:  # S160: told once while it lasts, like a refusal (S75)
+            summary = github_error_summary(exc, installed)
             return code
         forget_refusal()  # S75: GitHub answered, so a later refusal is news again
         if sha is None:
