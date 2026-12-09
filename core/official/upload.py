@@ -24,7 +24,7 @@ are unchanged.
 - Saving: a copy next to the target under a .tmp name the importers never read, then a hard link to the final name,
   which never replaces a file (a rename where hard links are missing), so the importer never sees half a file. A file
   already there with the same bytes is "zaten var" and left untouched (not read again); with other bytes it is kept
-  and the new one is not saved."""
+  and the new one is not saved. A .tmp of this module older than STALE_TEMP (a power cut) is removed first."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date
@@ -49,6 +50,8 @@ MAX_RATIO = 100  # unpacked / packed size of one zip member; a CSV file packs ab
 MAX_MEMBERS = 50  # zip entries; a month's files are a handful
 FIRST_YEAR = 1986  # Borsa İstanbul's first trading year; the DataStore files start in 1988
 REASON_LIMIT = 300  # characters of a refusal reason in the chat (the importer lists every unknown column)
+STALE_TEMP = 3600  # seconds: an older .gelen-*.tmp in an inbox folder was left by a power cut (a save takes seconds)
+_TEMP_PREFIX, _TEMP_SUFFIX = ".gelen-", ".tmp"  # never read by the importers (*.csv; PP_GUNSONUENDEKS*)
 
 SAVED, SAME, DIFFERENT, SKIPPED, REFUSED = "kaydedildi", "zaten var", "farklı dosya var", "atlandı", "reddedildi"
 
@@ -327,14 +330,30 @@ def _check_and_place(path: Path, name: str, kind: _Kind, folder: str | None, tod
         return Outcome(name, REFUSED, label, reason=f"yazılamadı ({type(exc).__name__})")
 
 
+def _sweep(folder: Path) -> None:
+    """This feature's temporary files that a power cut left between the copy and the link. A fresh one may be
+    another upload in progress (the handler does not block), so only one older than STALE_TEMP goes."""
+
+    limit = time.time() - STALE_TEMP
+    for path in folder.glob(f"{_TEMP_PREFIX}*{_TEMP_SUFFIX}"):
+        try:
+            if path.is_file() and path.stat().st_mtime < limit:
+                path.unlink()
+                logger.info("Stale temporary file removed | %s", path)
+        except OSError as exc:
+            logger.warning("Stale temporary file could not be removed | %s | %s", path, exc)
+
+
 def _place(source: Path, target: Path) -> str:
     """A copy next to the target, then linked in under its name: the importers never see half a file, and a file
     already there is never replaced (SAME or DIFFERENT)."""
 
+    if target.parent.is_dir():
+        _sweep(target.parent)
     if target.exists():
         return _compare(source, target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(prefix=".gelen-", suffix=".tmp", dir=target.parent)
+    handle, temp = tempfile.mkstemp(prefix=_TEMP_PREFIX, suffix=_TEMP_SUFFIX, dir=target.parent)
     try:
         with os.fdopen(handle, "wb") as out, open(source, "rb") as data:
             shutil.copyfileobj(data, out, 1 << 20)
