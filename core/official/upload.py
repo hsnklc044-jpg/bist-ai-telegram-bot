@@ -48,6 +48,7 @@ MAX_TOTAL = 200_000_000  # a zip's files unpacked; a month's price file is 30-50
 MAX_RATIO = 100  # unpacked / packed size of one zip member; a CSV file packs about 5-15 times
 MAX_MEMBERS = 50  # zip entries; a month's files are a handful
 FIRST_YEAR = 1986  # Borsa İstanbul's first trading year; the DataStore files start in 1988
+REASON_LIMIT = 300  # characters of a refusal reason in the chat (the importer lists every unknown column)
 
 SAVED, SAME, DIFFERENT, SKIPPED, REFUSED = "kaydedildi", "zaten var", "farklı dosya var", "atlandı", "reddedildi"
 
@@ -384,7 +385,7 @@ def message(result: Result) -> str:
     """The short answer in the chat: what was saved and where, or what was refused and why."""
 
     if result.refused:
-        return f"Dosya kaydedilmedi: {shown(result.document)}\nNeden: {result.refused}"
+        return f"Dosya kaydedilmedi: {shown(result.document)}\nNeden: {shown(result.refused, REASON_LIMIT)}"
     saved = [o for o in result.outcomes if o.status == SAVED]
     kept = [o for o in result.outcomes if o.status != SKIPPED]
     if saved:
@@ -402,13 +403,13 @@ def message(result: Result) -> str:
         elif o.status == DIFFERENT:
             lines.append(f"⚠️ {o.target} zaten var ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")
         elif o.status == SKIPPED:
-            lines.append(f"• {shown(o.name)} atlandı: {o.reason}")
-        else:
-            lines.append(f"❌ {shown(o.name)}: {o.reason}")
+            lines.append(f"• {shown(o.name)} atlandı: {shown(o.reason, REASON_LIMIT)}")
+        else:  # the whole reason stays in the log
+            lines.append(f"❌ {shown(o.name)}: {shown(o.reason, REASON_LIMIT)}")
     if saved:
         lines.append(f"İçe aktarma gece {prices.IMPORT_AT:%H:%M}'da çalışır.")
     return "\n".join(lines)
 
 
-__all__ = ["DIFFERENT", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "REFUSED", "SAME", "SAVED", "SKIPPED",
-           "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]
+__all__ = ["DIFFERENT", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "REASON_LIMIT", "REFUSED", "SAME",
+           "SAVED", "SKIPPED", "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]
