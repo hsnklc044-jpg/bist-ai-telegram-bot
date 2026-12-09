@@ -10,6 +10,9 @@ rollback = back to the old commit); an unpacked folder is updated by copying as 
 gate (a failure stops before the live folder changes):
 1. The newest commit of the branch whose CI run succeeded (GitHub API); its version must be
    newer than the installed one, else nothing to do. A red or running CI is never installed.
+   A git clone is checked and fetched here, while the bot runs: right branch, clean tree,
+   git fetch, and the green commit must be a fast-forward of HEAD (KUSURLAR S159, 08.12.2026:
+   the bot was stopped 6 min 36 s for a fetch that failed). Only then can step 7 stop the bot.
 2. Back up the personal records (core.backup).
 3. Download and extract exactly that commit next to the project.
 4. requirements.lock changed -> test the new packages in a throwaway venv first.
@@ -282,10 +285,11 @@ def report_window(now: datetime) -> bool:
     return 18 <= now.hour < 20
 
 
-def apply_git(project: Path, sha: str, run=None) -> tuple[str, str | None]:
-    """A git clone moves to the green commit by fast-forward only: (old commit, error or None).
-    Local changes to tracked files stop it (nothing is overwritten); untracked files (data, logs)
-    are never touched."""
+def prepare_git(project: Path, sha: str, run=None) -> tuple[str, str | None]:
+    """Everything that decides whether a git clone can move to the green commit, done while the bot
+    still runs (KUSURLAR S159): (old commit, error or None). The project does not change here.
+    Another branch or local changes to tracked files stop it (nothing is overwritten); a failed
+    fetch stops it; so does a green commit that is not a fast-forward of HEAD."""
 
     run = run or globals()["run"]
     old = run(["git", "rev-parse", "HEAD"], cwd=project).stdout.strip()
@@ -297,9 +301,21 @@ def apply_git(project: Path, sha: str, run=None) -> tuple[str, str | None]:
         return old, "projede yerel değişiklik var (git status); üzerine yazılmadı"
     if run(["git", "fetch", "origin", BRANCH], cwd=project).returncode != 0:
         return old, "git fetch başarısız"
-    if run(["git", "merge", "--ff-only", sha], cwd=project).returncode != 0:
-        return old, "ileri sarılamadı (git merge --ff-only)"
+    ancestor = run(["git", "merge-base", "--is-ancestor", "HEAD", sha], cwd=project).returncode
+    if ancestor != 0:  # 1: not a descendant of HEAD; other codes: the commit is unknown
+        return old, (f"ileri sarılamaz: {sha[:7]}, kurulu {old[:7]} commit'inin devamı değil ya da bulunamadı "
+                     f"(git merge-base --is-ancestor {ancestor})")
     return old, None
+
+
+def fast_forward(project: Path, sha: str, run=None) -> str | None:
+    """After prepare_git and the bot's stop: only the move itself, by fast-forward. Error or None;
+    untracked files (data, logs) are never touched."""
+
+    run = run or globals()["run"]
+    if run(["git", "merge", "--ff-only", sha], cwd=project).returncode != 0:
+        return "ileri sarılamadı (git merge --ff-only)"
+    return None
 
 
 def rollback_git(project: Path, old: str, run=None) -> None:
@@ -474,6 +490,14 @@ def _main(argv: list[str]) -> int:
                        f"yeni bir yeşil commit bekleniyor. v{installed} çalışıyor.")
             code = 0
             return code
+        git = (PROJECT / ".git").exists()
+        if git:
+            # S159 (08.12.2026: stopped 20:46:47, fetch failed 20:46:58, nothing installed, 6 min 36 s
+            # without the bot): branch, clean tree, fetch and the fast-forward check run while the bot runs
+            old_head, error = prepare_git(PROJECT, sha)
+            if error:
+                summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."
+                return code
 
         if run([str(PYTHON), "-m", "core.backup", "--guncelleme-oncesi"], cwd=PROJECT).returncode != 0:
             summary = f"DURDU: yedek alınamadı, v{latest} kurulmadı."
@@ -535,12 +559,11 @@ def _main(argv: list[str]) -> int:
         snapshot = HOME / f"QuantBIST_onceki_v{installed}_{stamp}"
         robocopy(PROJECT, snapshot, [".env"], SNAPSHOT_EXCLUDE_DIRS)
 
-        git = (PROJECT / ".git").exists()
         if restart:
-            stop_bot()
+            stop_bot()  # S159: only now; the install is certain and the commit is already fetched
         if git:
-            old_head, error = apply_git(PROJECT, sha)
-            if error:
+            error = fast_forward(PROJECT, sha)
+            if error:  # checked before the stop, so rare: the old version is started again
                 if restart:
                     start_bot()
                 summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."
