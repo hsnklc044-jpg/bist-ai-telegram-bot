@@ -193,15 +193,19 @@ async def on_error(
 ) -> None:
     """Log the failure and tell the user something went wrong."""
 
-    from telegram.error import Conflict, NetworkError
+    from telegram.error import BadRequest, Conflict, NetworkError
 
     if isinstance(context.error, NetworkError) and not isinstance(context.error, Conflict):
         job = getattr(context, "job", None)
         if job is not None:
             # B-060 (audit 28.11.2026): a job's message that did not go is lost, nothing runs the job again, and the
             # 10-minute limit below hid the second one (22-24.11). Every one is a line with the job's name, a WARNING.
-            logger.warning("Telegram'a mesaj gönderilemedi: %s (%s: %s)", job.name, type(context.error).__name__,
-                           context.error)
+            # A BadRequest (a NetworkError subclass in python-telegram-bot) is Telegram refusing the message itself,
+            # which trying again never fixes: an ERROR like Forbidden and RetryAfter (S68), as the release gate and
+            # the end-of-day check only see ERROR lines.
+            log = logger.error if isinstance(context.error, BadRequest) else logger.warning
+            log("Telegram'a mesaj gönderilemedi: %s (%s: %s)", job.name, type(context.error).__name__,
+                context.error)
             return
         # 10.11.2026: the internet was down for an hour and polling logged an ERROR traceback every 30 s.
         # An outage is not a code error: one WARNING without a traceback, again only after a quiet period.
