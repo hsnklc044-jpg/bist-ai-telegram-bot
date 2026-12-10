@@ -304,12 +304,13 @@ async def _guarded(context, name: str, fn):
     except retry.RetryExhausted as exc:
         now = now_istanbul()
         chat = getattr(getattr(context, "job", None), "chat_id", None)
-        if chat and retry.should_alert(exc, now):
+        if chat and retry.should_alert(exc, now, mark=False):
             from core.infrastructure import outbox
 
             with outbox.source("sağlık uyarısı"):
                 await context.bot.send_message(chat, f"🚨 KRİTİK: {name} 5 denemede de çalışmadı; bot çalışmaya "
                                                      f"devam ediyor.\n{retry.payload(exc, now)}")
+            retry.mark_alerted(exc, now)  # only after Telegram took it (the same rule as audit B-002)
     except Exception:  # noqa: BLE001 - a bug: logged with its trace, the bot keeps running
         logger.exception("Job failed | %s", name)
     return None
