@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.180 – 10.12.2026 (gönderilemeyen kritik uyarı susturmaz; işin reddedilen mesajı ERROR satırıdır)
+- Kaynak: v0.99.171'den beri canlıya giren kodun bağımsız okuması (b050-b052-0212 oturumu, 10.12); bulgular A3 ve A4. Kritik ya da Yüksek bulgu yok; öteki bulgular KUSURLAR'da.
+- A3 (B-002 ile aynı sınıf): 5 denemede çalışmayan bir işin KRİTİK uyarısı gönderilemezse 'söylendi' işareti artık yazılmaz; işaret Telegram uyarıyı aldıktan sonra yazılır. Önceden aynı iş ve hata türü kimse bilgilendirilmeden 6 saat susuyordu (`retry.should_alert(mark=False)`, `retry.mark_alerted`).
+- A4: bir işin Telegram'ca reddedilen mesajı (BadRequest: çok uzun, sohbet yok, bozuk HTML) artık işin adıyla ERROR satırıdır; önceden kesinti WARNING'i sayılıyor, kapı satır 2 ve gün sonu kontrolü görmüyordu. İş dışındaki BadRequest ve öteki ağ hataları değişmedi.
+- Önce kırmızı: yalnız testler uygulanınca 3 test kaldı (A3'ten 2, A4'ten 1), kodla 9 test geçti.
+- Bu sürüm commit'i yalnız sürüm dosyalarını değiştirir; tam test ve ruff bu uçta koşulur.
+
 ## v0.99.179 – 10.12.2026 (test paketi: B-005, B-016 ve denetim testleri; K-138 dolum kuralı anahtarı, varsayılan kapalı)
 - Kapsam: B-005 (kurulum kapısının ve güncelleyicinin akışı sahte ortamda uçtan uca), B-016 (build_app bağlantıları), B-010, B-014 (bütün test takımı için ağ koruması), B-017, B-018, B-019, B-020, B-035, B-050, B-051, B-052 testleri; K-138 / B-031. İçerik `claude/b050-b052-0212` dalının 16d9fc3 ucu (baaaf21 üstünde, 24 commit). B-038 (2875619) bu pakete girmez, ayrıca değerlendirilir.
 - Ürün kodu: K-138 / B-031 için `core/market/fills.py` (dolum kuralının tek tanımı, yeni) ve `respect_limit_locks` anahtarı (`core/reports/forward.py`, `core/screen/card.py`, `core/backtest/expectations.py`). Anahtar varsayılan olarak kapalı; kayıtlı puanlama değişmez. Hiçbir ölçüm çalıştırılmadı. Ayrıntı her commit'in notunda.
