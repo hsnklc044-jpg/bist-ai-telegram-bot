@@ -1,19 +1,23 @@
 """A1 second eye, 29.11.2026, S68 (follow-up of audit B-060).
 
 A job whose send ended in RetryAfter or Forbidden left "Telegram handler failed." without the job's name.
-No network. Written before the fix: red first."""
+10.12.2026 (independent read, finding A4): a BadRequest (Telegram refused the message itself: too long, chat not found,
+bad HTML) is a NetworkError subclass in python-telegram-bot and was logged as an outage WARNING, although
+RecordingBot._send_with_retries already treats it as a final refusal. A job's BadRequest is an ERROR line with the
+job's name too; outside a job nothing changed. No network. Written before the fix: red first."""
 
 import asyncio
 import logging
 from types import SimpleNamespace
 
 import pytest
-from telegram.error import Forbidden, RetryAfter
+from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter
 
 from bot import handlers
 
 
-@pytest.mark.parametrize("error", [RetryAfter(5), Forbidden("bot was blocked by the user")])
+@pytest.mark.parametrize("error", [RetryAfter(5), Forbidden("bot was blocked by the user"),
+                                   BadRequest("Message is too long")])
 def test_a_jobs_refused_send_is_an_error_line_with_the_jobs_name(error, caplog):
     context = SimpleNamespace(error=error, job=SimpleNamespace(name="otonom_summary", chat_id=1))
     caplog.set_level(logging.DEBUG, logger=handlers.__name__)
@@ -22,4 +26,26 @@ def test_a_jobs_refused_send_is_an_error_line_with_the_jobs_name(error, caplog):
 
     lines = [r for r in caplog.records if r.name == handlers.__name__]
     assert [r.levelno for r in lines] == [logging.ERROR]  # as before: a refusal is an ERROR
+    assert "otonom_summary" in lines[0].getMessage()
+
+
+def test_a_bad_request_outside_a_job_is_still_the_outage_warning(caplog):
+    context = SimpleNamespace(error=BadRequest("Message is not modified"))
+    caplog.set_level(logging.DEBUG, logger=handlers.__name__)
+    handlers._network_reported_at = None
+
+    asyncio.run(handlers.on_error(None, context))
+
+    lines = [r for r in caplog.records if r.name == handlers.__name__]
+    assert [r.levelno for r in lines] == [logging.WARNING]  # unchanged: only a job's lost message is an ERROR
+
+
+def test_a_jobs_timeout_is_still_a_warning_with_the_jobs_name(caplog):
+    context = SimpleNamespace(error=NetworkError("getaddrinfo failed"), job=SimpleNamespace(name="otonom_summary"))
+    caplog.set_level(logging.DEBUG, logger=handlers.__name__)
+
+    asyncio.run(handlers.on_error(None, context))
+
+    lines = [r for r in caplog.records if r.name == handlers.__name__]
+    assert [r.levelno for r in lines] == [logging.WARNING]  # B-060: an outage is a WARNING, as before
     assert "otonom_summary" in lines[0].getMessage()
