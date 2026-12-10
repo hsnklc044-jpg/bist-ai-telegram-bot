@@ -61,26 +61,44 @@ def payload(exc: RetryExhausted, now: datetime) -> str:
                        "zaman": now.replace(microsecond=0, tzinfo=None).isoformat()}, ensure_ascii=False)
 
 
-def should_alert(exc: RetryExhausted, now: datetime, state: Path | None = None) -> bool:
-    """The same job and error type alerts once per QUIET period; the state survives restarts."""
+def _alert_key(exc: RetryExhausted) -> str:
+    return f"{exc.name}|{type(exc.last).__name__}"
+
+
+def _alert_state(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def should_alert(exc: RetryExhausted, now: datetime, state: Path | None = None, *, mark: bool = True) -> bool:
+    """The same job and error type alerts once per QUIET period; the state survives restarts.
+
+    `mark=False` only asks: the caller sends the alert and then calls `mark_alerted`, so an alert that could not be
+    sent (the network that failed the job is usually the network the alert needs) does not start the quiet hours."""
 
     path = Path(state or STATE_FILE)
-    key = f"{exc.name}|{type(exc.last).__name__}"
-    try:
-        seen = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    except (OSError, ValueError):
-        seen = {}
-    last = seen.get(key)
+    last = _alert_state(path).get(_alert_key(exc))
     naive = now.replace(tzinfo=None)
     if last and naive - datetime.fromisoformat(last) < QUIET:
         return False
-    seen[key] = naive.isoformat()
+    if mark:
+        mark_alerted(exc, now, path)
+    return True
+
+
+def mark_alerted(exc: RetryExhausted, now: datetime, state: Path | None = None) -> None:
+    """Write that this job and error type has been told to the user, as of `now`."""
+
+    path = Path(state or STATE_FILE)
+    seen = _alert_state(path)
+    seen[_alert_key(exc)] = now.replace(tzinfo=None).isoformat()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")
     except OSError:
         logger.warning("Critical alert state could not be saved")
-    return True
 
 
-__all__ = ["DELAYS", "RetryExhausted", "TRANSIENT", "payload", "retry", "should_alert"]
+__all__ = ["DELAYS", "RetryExhausted", "TRANSIENT", "mark_alerted", "payload", "retry", "should_alert"]
