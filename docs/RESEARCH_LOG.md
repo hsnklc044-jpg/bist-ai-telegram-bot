@@ -798,3 +798,8 @@ A: Actions 41880444802, 04.11 20:47 TSİ, `4fc8a1bc…`, 62.075 mum. B: bilgisay
 - **Yorum:** Yahoo'nun saatlik verisi, aynı geçmiş dönem için zamanla değişebiliyor. 04.11'de 5 dakika arayla yapılan iki indirme aynıydı; yaklaşık 15 saat arayla yapılan indirmeler farklı. 41→36 farkı için güçlü bir aday mekanizma, ama 41'in verisi saklanmadığı için **kanıt değil**; O4 açık kalıyor. Hangi indirmenin doğru olduğu bağımsız kaynak olmadan bilinmiyor.
 - **Karar:** Değişen bir şey yok. K-64 kodu donmuş (K-79). 03.02.2027 ileri testinin veri protokolü için kullanıcıya öneri sunuldu (karar kullanıcıda).
 
+## 10.12.2026 – K-138 / B-031 dolum kuralı koda girdi (anahtar kapalı; ölçüm değil)
+- **Ne:** K-75 kararı 2'nin (fiyat kilidinde dolum) sabit ufuklu puanlamadaki karşılığı `respect_limit_locks` anahtarı olarak koda girdi; kural tek yerde, `core/market/fills.py`.
+- **Durum:** Anahtar varsayılan olarak kapalı. Kayıtlı puanlama ve K-80'in dondurduğu hesap değişmedi; düzeltilmiş hesap ancak anahtar açıkça açılırsa ek bilgi olarak üretilir (K-138 'Veri' maddesi).
+- **Ölçüm:** Çalıştırılmadı. K-138'in ön kayıtlı ölçümü ayrı iştir ve 18.12'den önce yapılmaz.
+- **Karar:** Değişen bir sonuç yok. Kaynak: v0.99.179 (CHANGELOG), commit'ler 80c26f8..16d9fc3.

@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.179 – 10.12.2026 (test paketi: B-005, B-016 ve denetim testleri; K-138 dolum kuralı anahtarı, varsayılan kapalı)
+- Kapsam: B-005 (kurulum kapısının ve güncelleyicinin akışı sahte ortamda uçtan uca), B-016 (build_app bağlantıları), B-010, B-014 (bütün test takımı için ağ koruması), B-017, B-018, B-019, B-020, B-035, B-050, B-051, B-052 testleri; K-138 / B-031. İçerik `claude/b050-b052-0212` dalının 16d9fc3 ucu (baaaf21 üstünde, 24 commit). B-038 (2875619) bu pakete girmez, ayrıca değerlendirilir.
+- Ürün kodu: K-138 / B-031 için `core/market/fills.py` (dolum kuralının tek tanımı, yeni) ve `respect_limit_locks` anahtarı (`core/reports/forward.py`, `core/screen/card.py`, `core/backtest/expectations.py`). Anahtar varsayılan olarak kapalı; kayıtlı puanlama değişmez. Hiçbir ölçüm çalıştırılmadı. Ayrıntı her commit'in notunda.
+- `pyproject.toml`: pytest `allow_network` işareti (B-014).
+- Bu sürüm commit'i yalnız sürüm dosyalarını ve RESEARCH_LOG notunu değiştirir; tam test ve ruff bu uçta koşulur.
+
 ## v0.99.178 – 02.12.2026 (zincir birim 11: S3 sayacı ve olgunluk başlığı, onarım haftası, ders defteri aktarımı, haftalık özet testi)
 - K-116 EK (02.12.2026): /tara şablon karneleri sahibin kararıyla K-116'dan muaf; 2023-08 – 30.10.2026 sonuçları görülmüş sayılır (merkez denetimi 01.12 bulgu 1). Yalnız belge; sürüm değişmedi.
 - Zincir birim 11; kapsam Z23, Z24, S76. İçerik `cherry-pick -x 9d9442d..531ed2d` ile .171 üstüne alındı; 4 commit: ders defteri satır 45–77 ve kapı kontrol maddeleri (S22, yalnız belge), MATURITY S2 satırları (yalnız belge), S3 sayacı 20.11'den ve olgunluk başlığı (Z23) ile OPERATIONS 0a onarım haftası 30.11–06.12 (Z24), B-001'in Pazar haftalık özetini de yeniden denediğini gösteren test.
