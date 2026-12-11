@@ -23,7 +23,8 @@ skill'inden geçer.
 - Test: `python -m pytest -q -p no:cacheprovider`, lint: `python -m ruff check .` (venv: `C:\Projeler\QuantBIST-yeni\.venv`).
 - Önce hatayı gösteren başarısız test, sonra düzeltme. Her sürümde `pyproject.toml`, `core/__init__.py`, `CHANGELOG.md`.
 - Ölçümden önce kayıt: yeni bir ölçüm ya da araştırma `on-kayit` skill'iyle DECISIONS'a yazılmadan çalıştırılmaz.
-- İş seçimi: `siradaki-is` (CHARTER §4). Koşulu oluşan iş yoksa durulur; boş iş üretilmez, yeni özellik önerilmez.
+- İş seçimi: `siradaki-is` (CHARTER §4). Koşulu oluşan iş yoksa olgunluk satırı açan iş seçilir (`C:\Projeler\QuantBIST-araclar\cikti\ILERLEME_TEK_SAYFA.md`);
+  boş iş üretilmez.
 - Commit sonu: `Co-Authored-By: Claude <noreply@anthropic.com>`.
 
 ## Skill'ler

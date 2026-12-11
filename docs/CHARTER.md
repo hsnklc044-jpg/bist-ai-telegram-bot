@@ -32,7 +32,7 @@ Bunlar ölçülür, /durum ve haftalık raporda gösterilir; hedef tutmuyorsa on
 3. Açık hata (ROADMAP "açık" + kendi bulduğun) varsa önem sırasıyla düzelt.
 4. Aşağıdaki aşamalardan koşulu oluşmuş en öncelikli işi yap.
 5. Her 10 sürümde bir bağımsız öz-denetim yap (bölüm 7).
-6. Koşulu oluşmuş iş kalmadıysa: bekleyenleri ve neyi beklediklerini listele, dur. Boş iş üretme.
+6. Koşulu oluşmuş iş kalmadıysa: olgunluk satırı açan işi seç (`C:\Projeler\QuantBIST-araclar\cikti\ILERLEME_TEK_SAYFA.md` ve MATURITY'nin açık satırları; sahibin KARARLAR 27'si, 10.12.2026). Bekleyenleri ve neyi beklediklerini yaz. Boş iş üretme; yeni ölçüm ve araştırma yalnız ön kayıtla (`on-kayit`).
 
 ## 5. Aşamalar
 
