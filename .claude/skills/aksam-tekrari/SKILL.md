@@ -1,6 +1,6 @@
 ---
 name: aksam-tekrari
-description: QuantBIST akşam tekrarı (K-117 öğrenci döngüsü, K-122 kılavuzu). Günün son kurulumunun sağlık kontrolünden sonra, kurulum yoksa son robot turunun sonunda kullan. Günün işini AAR'nin dört sorusuyla kanıta dayanarak gözden geçirir. Bulguları DERS_DEFTERI'ne yalnız ekleyerek yazar, dersleri KAPI_KONTROL_LISTESI'ne çevirir, ertesi günün önce onarım listesini çıkarır ve gün sonu sinyalini yazar. Tekrar sırasında kod değiştirmez.
+description: QuantBIST akşam tekrarı (K-117 öğrenci döngüsü, K-122 kılavuzu). Günün son kurulumunun sağlık kontrolünden sonra, kurulum yoksa son robot turunun sonunda kullan. Günün işini kanıtla tarar; yeni hata olan işi AAR'nin dört sorusuyla gözden geçirir, yeni hata yoksa tek satır yazar. Bulguları DERS_DEFTERI'ne yalnız ekleyerek yazar, dersleri KAPI_KONTROL_LISTESI'ne çevirir, ertesi günün önce onarım listesini çıkarır ve gün sonu sinyalini yazar. Tekrar sırasında kod değiştirmez.
 ---
 
 # Akşam tekrarı
@@ -26,7 +26,7 @@ Bu kılavuz ile o belgeler çelişirse belgeler geçerlidir. Çelişki de bir bu
 - robot turları (`cikti\OTONOM_RAPOR.md`),
 - canlı sağlık: SHA, sürüm, "Telegram bot started", yaşam sinyali, ERROR sayısı.
 
-**2. AAR: her iş için dört soru.**
+**2. AAR: yeni hata olan her iş için dört soru.** Adım 1'in kanıtında yeni hata yoksa tekrar tek satırdır ("Bugün yeni hata yok.", adım 5); adım 8-12 yine yapılır.
 1. Ne olmalıydı?
 2. Ne oldu?
 3. Fark neden oluştu?
