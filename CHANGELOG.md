@@ -2,6 +2,15 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.180 – 12.12.2026 (güvenlik taraması: iki paket yükseltmesi, K-142; af4a650'nin .179 üstüne yeniden kesimi)
+- Haftalık güvenlik taraması (pip-audit) 16.11'den beri kırmızıydı. Sahibin 05.12 onayıyla (K-142) kilitte yalnız iki paket yükseltildi: `opentelemetry-api` 1.45.1 → 1.45.2 (GHSA-mf5v-w3w3-f6cg) ve `soupsieve` 3.0.4 → 4.0.1 (GHSA-mmhr-3c5m-f64f).
+- Proje kodu iki paketi de doğrudan kullanmıyor. K-64 ölçümü ve `/tara ai` modeli etkilenmez.
+- K-79 dondurma testinde yalnız paket kilidinin özeti güncellendi; dondurulmuş diğer parçalar değişmedi.
+- Yeni test `tests/test_lock_advisories.py`: kilit bu iki paketin düzeltilmiş sürümünün altına inemez. Test eski kilitte kırmızıydı.
+- Doğrulama: yeni kilitle kurulan geçici ortamda tam test ve ruff geçti; `pip freeze` çıktısı kilitle aynı.
+- Paket kilidi değiştiği için kapıda TEK BAŞINA kurulur. Güncelleyici yeni paketleri önce geçici ortamda dener, sonra canlıya kurar.
+- Yeniden kesim (12.12.2026, merkez kararı): içerik af4a650 ile aynı (5e0116f cherry-pick -x); yalnız sürüm numarası v0.99.179 test paketinden sonra v0.99.180 oldu.
+
 ## v0.99.179 – 10.12.2026 (test paketi: B-005, B-016 ve denetim testleri; K-138 dolum kuralı anahtarı, varsayılan kapalı)
 - Kapsam: B-005 (kurulum kapısının ve güncelleyicinin akışı sahte ortamda uçtan uca), B-016 (build_app bağlantıları), B-010, B-014 (bütün test takımı için ağ koruması), B-017, B-018, B-019, B-020, B-035, B-050, B-051, B-052 testleri; K-138 / B-031. İçerik `claude/b050-b052-0212` dalının 16d9fc3 ucu (baaaf21 üstünde, 24 commit). B-038 (2875619) bu pakete girmez, ayrıca değerlendirilir.
 - Ürün kodu: K-138 / B-031 için `core/market/fills.py` (dolum kuralının tek tanımı, yeni) ve `respect_limit_locks` anahtarı (`core/reports/forward.py`, `core/screen/card.py`, `core/backtest/expectations.py`). Anahtar varsayılan olarak kapalı; kayıtlı puanlama değişmez. Hiçbir ölçüm çalıştırılmadı. Ayrıntı her commit'in notunda.
