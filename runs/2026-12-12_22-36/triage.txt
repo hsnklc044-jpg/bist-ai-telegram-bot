@@ -1,0 +1,8 @@
+Kurumsal işlem şüphesi incelemesi (kanıtlar yan yana; hiçbir şey otomatik uygulanmadı):
+
+BUCIM 10.12.2026 -18.2% (limit aşımı, çarpan önerisi 0.8184) → zayıf
+  KAP 02.12: Şirketimiz Bedelli ve Bedelsiz Sermaye Artırımına İlişkin SPK Onayı Hakkında https://www.kap.org.tr/tr/Bildirim/1705658
+  KAP 03.12: Şirketimiz Bedelli ve Bedelsiz Sermaye Artırımına İlişkin SPK Onayı Hakkında https://www.kap.org.tr/tr/Bildirim/1706008
+  KAP 04.12: Bedelli ve Bedelsiz Sermaye Artırımına İlişkin Rüçhan Hakkı Kullanım Tarihleri https://www.kap.org.tr/tr/Bildirim/1706661
+  KAP metni: kap.yml detail: 1705658,1706008,1706661
+  İş Yatırım: alınamadı (SourceDisabled)
