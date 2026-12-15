@@ -1,6 +1,6 @@
 # Kayıtlı denemeler (DSR'nin N'si)
 
-Düzeltilmiş DSR'de N = kayıtlı deneme + ızgara (K-137, denetim B-034). Bu tablo "kayıtlı deneme"lerin listesidir: Grup B için N = 14 (K-93 (4), K-133 (5)). Kod bu dosyayı okur (`core/research/kayitli_denemeler.py`, `KAYITLI_N = 14`); satır sayısı 14 değilse N hesaplanmaz. Liste ölçümden önce yazıldı (merkez kararı S103, 03.12.2026). Bir satır ancak ölçümden önce yazılan yeni bir DECISIONS kaydıyla değişir; aynı commit'te `KAYITLI_N` ve aşağıdaki baş özeti de değişir.
+Düzeltilmiş DSR'de N = kayıtlı deneme + ızgara (K-137, denetim B-034). Bu tablo "kayıtlı deneme"lerin listesidir: Grup B için N = 14 (K-93 (4), K-133 (5)), 15.12.2026'dan beri 18 (aşağıdaki '14 + 4 = 18'). Kod bu dosyayı okur (`core/research/kayitli_denemeler.py`, `KAYITLI_N = 18`); satır sayısı 18 değilse N hesaplanmaz. Liste ölçümden önce yazıldı (merkez kararı S103, 03.12.2026). Bir satır ancak ölçümden önce yazılan yeni bir DECISIONS kaydıyla değişir; aynı commit'te `KAYITLI_N` ve aşağıdaki baş özeti de değişir.
 
 **13 ile 14:** RESEARCH_LOG'un 13 kuralı (6 ana tablo + 4 aday kural + Aşama 3'ün 3 hipotezi) ile K-93 (4)'ün 14'ü (9 önceki kural + 5 canlı görünüm) ayrı sayımlardır: K-93'ün 9'u 6 ana tablo ile Aşama 3'ün 3'üdür (MATURITY S5: "6 eski + Aşama 3'ün 3'ü"), 4 aday kural (weekly_trend, breakout, dryup_breakout, grouped_score) ona girmemiş, 5 canlı görünüm girmiştir: 13 − 4 + 5 = 14.
 
@@ -36,7 +36,7 @@ Beklenen baş özeti: `36:010e7756999aa8d3dc2a979b46dce46d46b61891ead7a5a5451be2
 ## Canlı kayıt (`data/deneyler`) nasıl kurulur
 
 - **Ne zaman:** bir kez, ölçüm zamanında. Dal kapıdan geçip canlıya girdikten sonra (18.12 sahip onayı), Grup B ölçümünün ilk adımı olarak, ölçümü yapan bilgisayarda (resmî veri oradadır, S93 (5)). Kurulum betiği (`guncelle.py`, `setup.ps1`) bunu yapmaz.
-- **Komut:** `python -m core.research.kayitli_denemeler kur`. `data/deneyler` yoksa bu tablodan kurar: 14 deney, her birinde kayıt ve bir sayılan çalışma; sonuç sayısı yazılmaz, sonuç kaynağındadır. Bütün zaman alanları liste tarihidir (kurulum saati değil); bu yüzden aynı liste her bilgisayarda aynı baytları ve aynı baş özetini verir. Önce yan klasörde kurar; baş özeti yukarıdakiyle aynıysa yerine taşır, değilse hiçbir şey bırakmaz.
+- **Komut:** `python -m core.research.kayitli_denemeler kur`. `data/deneyler` yoksa bu tablodan kurar: 18 deney, her birinde kayıt ve bir sayılan çalışma; sonuç sayısı yazılmaz, sonuç kaynağındadır. Bütün zaman alanları liste tarihidir (kurulum saati değil); bu yüzden aynı liste her bilgisayarda aynı baytları ve aynı baş özetini verir. Önce yan klasörde kurar; baş özeti yukarıdakiyle aynıysa yerine taşır, değilse hiçbir şey bırakmaz.
 - `data/deneyler` varsa `kur` hiçbir şey yazmaz, yalnız denetler.
 - **Denetim:** `python -m core.research.kayitli_denemeler denetle` N'yi ya da sorunu yazar (salt okunur). Araştırma raporunun düzeltilmiş DSR satırı aynı denetimi yapar. Kayıt yoksa, bu baş özetini içermiyorsa (kuyruk kesilmiş) ya da sayılan denemeleri listedekilerle aynı değilse N hesaplanmaz; daha küçük ya da büyük bir N yazılmaz.
 - Canlı klasöre elle yazılmaz; bu kayda yalnız bu komut ve `experiments` modülü yazar.
