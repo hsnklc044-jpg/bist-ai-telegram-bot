@@ -6,7 +6,9 @@ Düzeltilmiş DSR'de N = kayıtlı deneme + ızgara (K-137, denetim B-034). Bu t
 
 Yeniden ölçümler (Grup B, K-133 (5)) bu listeye girmez ve N'yi artırmaz: deney kaydına yeniden ölçüm işaretiyle yazılır (`experiments.register(..., remeasurement=True)`), RESEARCH_LOG'a "yeniden ölçüm" olarak.
 
-Liste tarihi: 2026-12-03
+**14 + 4 = 18 (15.12.2026):** sahibin Z21 1. cevabıyla (KARARLAR 28, "Hepsi önerildiği gibi") sonuçları görülmüş dört /tara şablonu (K-116 EK) kayıtlı denemelere eklendi; N = 18, ölçümden ve sonuç görülmeden önce.
+
+Liste tarihi: 2026-12-15
 
 | # | deney | kural | grup | tarih | kaynak |
 |---|---|---|---|---|---|
@@ -24,8 +26,12 @@ Liste tarihi: 2026-12-03
 | 12 | canli-notr | Nötr (canlı görünüm, 5 seans) | canlı görünüm | 2026-11-18 | K-93 (1) ve (4); kayıtlar 23.10.2026'dan |
 | 13 | canli-negatif | Negatif (canlı görünüm, 5 seans) | canlı görünüm | 2026-11-18 | K-93 (1) ve (4); kayıtlar 23.10.2026'dan |
 | 14 | canli-guclu-negatif | Güçlü negatif (canlı görünüm, 5 seans) | canlı görünüm | 2026-11-18 | K-93 (1) ve (4); kayıtlar 23.10.2026'dan |
+| 15 | tara-zirveye-yakin | /tara şablonu: zirveye yakın | /tara şablonu | 2026-12-02 | K-116 EK (02.12.2026, sonuçları görülmüş /tara şablon karnesi); sahibin KARARLAR 28 (14.12.2026) Z21 1. cevabı |
+| 16 | tara-goreli-guc-ust | /tara şablonu: göreli güç üst | /tara şablonu | 2026-12-02 | K-116 EK (02.12.2026, sonuçları görülmüş /tara şablon karnesi); sahibin KARARLAR 28 (14.12.2026) Z21 1. cevabı |
+| 17 | tara-dusuk-oynaklik | /tara şablonu: düşük oynaklık | /tara şablonu | 2026-12-02 | K-116 EK (02.12.2026, sonuçları görülmüş /tara şablon karnesi); sahibin KARARLAR 28 (14.12.2026) Z21 1. cevabı |
+| 18 | tara-asiri-satim | /tara şablonu: aşırı satım | /tara şablonu | 2026-12-02 | K-116 EK (02.12.2026, sonuçları görülmüş /tara şablon karnesi); sahibin KARARLAR 28 (14.12.2026) Z21 1. cevabı |
 
-Beklenen baş özeti: `28:1fd0b9b59530173e82221b5d2ff2cf10981873c23418776928b454c2d7db9f9f`
+Beklenen baş özeti: `36:010e7756999aa8d3dc2a979b46dce46d46b61891ead7a5a5451be233d05fd8c2`
 
 ## Canlı kayıt (`data/deneyler`) nasıl kurulur
 
