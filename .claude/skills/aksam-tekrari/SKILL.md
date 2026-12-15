@@ -26,7 +26,7 @@ Bu kılavuz ile o belgeler çelişirse belgeler geçerlidir. Çelişki de bir bu
 - robot turları (`cikti\OTONOM_RAPOR.md`),
 - canlı sağlık: SHA, sürüm, "Telegram bot started", yaşam sinyali, ERROR sayısı.
 
-**2. AAR: yeni hata olan her iş için dört soru.** Adım 1'in kanıtında yeni hata yoksa tekrar tek satırdır ("Bugün yeni hata yok.", adım 5); adım 8-12 yine yapılır.
+**2. AAR: yeni hata olan her iş için dört soru.** Adım 1'in kanıtında yeni hata yoksa tekrar tek satırdır ("Bugün yeni hata yok. Kanıt: …", adım 5); adım 8-12 yine yapılır.
 1. Ne olmalıydı?
 2. Ne oldu?
 3. Fark neden oluştu?
