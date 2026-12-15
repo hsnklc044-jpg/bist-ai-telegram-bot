@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.183 – 15.12.2026 (belge birimi: Z49 olumlu kurallar, ders defteri aktarımı, güncel tur takvimi ve olgunluk)
+- Z49 (sahibin KARARLAR 27'si): kuyruk boşsa olgunluk satırı açan iş seçilir; yeni hata yoksa akşam tekrarı kanıtlı tek satır (K-141 eki: yalnız "Kanıt:" doluysa ve o gün yeni hata yoksa); paket dışı notu.
+- `docs/DERS_DEFTERI.md`: taslağın 78-136. satırları aktarıldı (aktarım notu 5).
+- `docs/OPERATIONS.md` ve `docs/OTONOM_KURALLAR.md`: 11.12'den beri robot turları 07:00, 22:15 ve hafta sonu 13:00; 19:15 günlük bakım kapalı; kuyruk sınırının 06.12'de kalktığı notu.
+- `docs/MATURITY.md`: son ölçüm 14.12 (~%77), SLO serisi 2/4, iki kaynak 4/4 tutuyor. Puan değişmedi.
+- Yalnız belge ve kılavuz; kod değişmedi.
+
 ## v0.99.182 – 15.12.2026 (Z25, K-141: akşam tekrarı gün sonu sinyalinden önce AAR kapısını koşturur)
 - Akşam tekrarı kılavuzu (`.claude/skills/aksam-tekrari/SKILL.md`) gün sonu sinyalinden önce `sistem_kontrol.py --aar` kapısını ister; deneme günü satırı zorunlu; yeni 7 günlük deneme (K-141, K-122 ile hizalı).
 - Test: `tests/test_z25_aksam_aar_kapisi.py` (kılavuzdaki kuralların ters çevrilmesini yakalar).
