@@ -71,6 +71,10 @@ from core.strategy.rules import (
 )
 
 DEFAULT_START = "2023-08-01"
+# S171 (15.12.2026): K-134 names policy-rate cash; the owner chose the bot's policy-rate series after withholding
+# (KARARLAR 28, Z21 question 4). Without --cash the report counts cash at 0 %. The pre-registered command is pinned:
+CASH_POLICY = "rate:data/cash/policy_rate.csv,tax=data/cash/withholding.csv"
+K134_ARGS = ("--records", "results/history.csv", "--cash", CASH_POLICY)  # plus --run-date at the run
 # above this share of former members without prices the point-in-time result is flagged
 MAX_MISSING_SHARE = 0.10
 TOP_EXCLUDED = 5  # robustness: rerun without the stocks that made the most money
@@ -514,7 +518,7 @@ def _robustness_lines(robust, xu: pd.Series, xu_cagr, tr: pd.Series | None = Non
     return lines
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="QuantBIST strategy research")
     parser.add_argument("--start", default=DEFAULT_START)
     parser.add_argument("--end", default=None)
@@ -531,7 +535,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--price-fixes", default=None,
                         help="apply one-day close fixes from this CSV (core.market.crosscheck --export)")
     # no option for DSR's registered trials: research_report counts them from the experiment registry (K-137)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
 
     if args.price_fixes:
         from core.market.corrections import PriceFixGateError, use_price_fixes
