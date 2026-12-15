@@ -443,6 +443,13 @@ def research_report(
             f"| eğitim Sharpe {s.train_sharpe:.2f} | test {_pct(s.test_return)} "
             f"| XU100 fiyat {_pct(_window_return(bench['close'], s.test_start, s.test_end))} · getiri "
             + (_pct(_window_return(tr, s.test_start, s.test_end)) if tr is not None else UNMEASURED)
+            + (f" | nakit verisi eksik gün: eğitim {s.train_cash_missing_days} · test {s.cash_missing_days}"
+               if cash is not None else "")
+        )
+    if wf.steps:
+        lines.append(
+            f"  Walk-forward sınırı {len(wf.steps) - 1}: her sınırda açık pozisyonlar tasfiye edilir, sonraki parça "
+            "nakitle başlar; sınır başına en çok bir gidiş-dönüş maliyeti (stratejiye karşı temkinli yön, Z66 (3))."
         )
 
     tests = [s.test_return for s in wf.steps]
