@@ -64,6 +64,7 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 - **Deneme sayısı:** K-133 madde 5.
 - **Beklenti (tahmin):** Aralıklar genişler; karar değişmez.
 - **Reddedilen:** blok uzunluğunu ya da N'yi sonuca göre ayarlamak.
+- **Ek (15.12.2026, koordinatör; sahibin KARARLAR 28'i, Z21 1. cevabı "evet"):** kayıtlı denemelere sonuçları görülmüş dört /tara şablonu (zirveye yakın, göreli güç üst, düşük oynaklık, aşırı satım; K-116 EK) eklendi: N = 14 + 4 = 18 (docs/KAYITLI_DENEMELER.md 15-18, KAYITLI_N = 18, yeni baş özeti). Ölçümden ve sonuç görülmeden önce yazıldı; yukarıdaki metin değişmedi.
 
 **K-136. Evren, veri penceresi ve sızıntı (denetim B-009, B-028, B-029, B-058, B-026, B-053; K-T4; ön kayıt, 29.11.2026; ortak kurallar K-133).**
 - **Soru / hipotez:** Araştırma evreni (`core/backtest/research.py`, `tradable_symbols(ever_members())`, `before` verilmeden) holdout mumlarına bağlıdır. `before=HOLDOUT_START` verilince evren kümesi değişir.

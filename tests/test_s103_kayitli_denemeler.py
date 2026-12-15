@@ -31,6 +31,7 @@ from core.research import experiments
 from core.research import kayitli_denemeler as kd
 
 LIVE = ("canli-guclu-pozitif", "canli-pozitif", "canli-notr", "canli-negatif", "canli-guclu-negatif")
+TARA = ("tara-zirveye-yakin", "tara-goreli-guc-ust", "tara-dusuk-oynaklik", "tara-asiri-satim")  # KARARLAR 28, Z21 q. 1
 MAIN = ("ana-bot-sinyali", "ana-bot-sinyali-rejim", "ana-trend", "ana-momentum-6ay", "ana-momentum-6ay-rejim",
         "ana-momentum-walk-forward")
 PHASE3 = ("a3-h1-dusuk-oynaklik", "a3-h2-endeks-trendi", "a3-h3-ay-donumu")
@@ -55,9 +56,9 @@ class _Root(unittest.TestCase):
 class ListTest(unittest.TestCase):
     def test_the_committed_list_has_the_14_registered_trials_of_k93(self):
         listed = kd.read()
-        self.assertEqual(kd.KAYITLI_N, 14)
-        self.assertEqual(tuple(t.name for t in listed.trials), MAIN + PHASE3 + LIVE)
-        self.assertEqual([t.no for t in listed.trials], list(range(1, 15)))
+        self.assertEqual(kd.KAYITLI_N, 18)  # 14 + 4 /tara templates (KARARLAR 28, Z21 q. 1)
+        self.assertEqual(tuple(t.name for t in listed.trials), MAIN + PHASE3 + LIVE + TARA)
+        self.assertEqual([t.no for t in listed.trials], list(range(1, 19)))
         self.assertTrue(all(t.source for t in listed.trials))
 
     def test_the_list_reconciles_13_and_14_in_one_line(self):
@@ -68,7 +69,7 @@ class ListTest(unittest.TestCase):
 
     def test_the_stored_head_is_the_head_the_list_builds(self):
         listed = kd.read()
-        self.assertRegex(listed.head, r"^28:[0-9a-f]{64}$")  # 14 records and 14 counted runs
+        self.assertRegex(listed.head, r"^36:[0-9a-f]{64}$")  # 18 records and 18 counted runs
         self.assertEqual(kd.head_of(listed), listed.head)
 
     def test_a_list_of_another_length_or_with_a_bad_row_is_refused(self):
@@ -77,7 +78,7 @@ class ListTest(unittest.TestCase):
         cases = {
             "13 rows": text.replace(rows[-1] + "\n", ""),
             "a repeated name": text.replace("| 2 | ana-bot-sinyali-rejim |", "| 2 | ana-bot-sinyali |"),
-            "a gap in the numbers": text.replace("| 14 | canli-guclu-negatif |", "| 15 | canli-guclu-negatif |"),
+            "a gap in the numbers": text.replace("| 18 | tara-asiri-satim |", "| 19 | tara-asiri-satim |"),
             "no stored head": re.sub(r"Beklenen baş özeti: `[^`]*`", "", text),
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -95,7 +96,7 @@ class InstallTest(_Root):
         self.assertEqual(kd.install(), listed.head)
         self.assertEqual(experiments.head(self.root), listed.head)
         self.assertEqual(experiments.verify(self.root, expected_head=listed.head), [])
-        self.assertEqual(experiments.trial_count(root=self.root), 14)
+        self.assertEqual(experiments.trial_count(root=self.root), 18)
         record = json.loads((self.root / "a3-h1-dusuk-oynaklik" / experiments.RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["on_kayit"]["liste"], "docs/KAYITLI_DENEMELER.md")
         self.assertNotIn("yeniden_olcum", record)
@@ -127,7 +128,7 @@ class InstallTest(_Root):
 class RegisteredTrialsTest(_Root):
     def test_n_is_14_from_the_installed_registry(self):
         kd.install()
-        self.assertEqual(research.registered_trials(), (14, ""))
+        self.assertEqual(research.registered_trials(), (18, ""))
 
     def test_remeasurements_are_marked_and_never_counted(self):
         kd.install()
@@ -137,15 +138,15 @@ class RegisteredTrialsTest(_Root):
             experiments.record_result("k134-olcut-yeniden", {"i": i}, root=self.root)
         record = json.loads((self.root / "k134-olcut-yeniden" / experiments.RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["yeniden_olcum"], "K-134")
-        self.assertEqual(experiments.trial_count(root=self.root), 14)
+        self.assertEqual(experiments.trial_count(root=self.root), 18)
         self.assertEqual(experiments.trial_count("k134-olcut-yeniden", root=self.root), 0)
         self.assertEqual(experiments.remeasurement_count(root=self.root), 3)
         self.assertEqual(experiments.verify(self.root, expected_head=kd.read().head), [])
-        self.assertEqual(research.registered_trials(), (14, ""))
+        self.assertEqual(research.registered_trials(), (18, ""))
 
     def test_a_tail_cut_everywhere_gives_no_n_instead_of_a_lower_one(self):
         kd.install()
-        for name in LIVE[-2:]:  # the last two trials, cut from every file at once
+        for name in [t.name for t in kd.read().trials][-2:]:  # the last two trials, cut from every file at once
             for path in (self.root / name).iterdir():
                 path.unlink()
             (self.root / name).rmdir()
@@ -153,7 +154,7 @@ class RegisteredTrialsTest(_Root):
             path = self.root / name
             path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:keep]) + "\n", encoding="utf-8")
         self.assertEqual(experiments.verify(self.root), [])  # the hole the second eye found: nothing to see ...
-        self.assertEqual(experiments.trial_count(root=self.root), 12)  # ... and N would have dropped
+        self.assertEqual(experiments.trial_count(root=self.root), 16)  # ... and N would have dropped
         n, why = research.registered_trials()
         self.assertIsNone(n)
         self.assertIn("deney kaydı doğrulanamadı", why)
@@ -232,14 +233,14 @@ class CommandTest(_Root):
         self.assertIn("deney kaydında deneme yok", text)
         code, text = self.run_main("kur")
         self.assertEqual(code, 0)
-        self.assertIn(f"kuruldu: 14 kayıtlı deneme, baş {kd.read().head}", text)
+        self.assertIn(f"kuruldu: 18 kayıtlı deneme, baş {kd.read().head}", text)
         before = self.files(self.root)
         code, text = self.run_main("kur")  # a second time: checks, writes nothing
         self.assertEqual(code, 0)
         self.assertIn("zaten kurulu", text)
         self.assertEqual(self.files(self.root), before)
         code, text = self.run_main("denetle")
-        self.assertEqual((code, "N = 14" in text), (0, True))
+        self.assertEqual((code, "N = 18" in text), (0, True))
 
     def test_head_prints_what_the_list_builds(self):
         code, text = self.run_main("bas")

@@ -48,7 +48,7 @@ LIST_FILE = REPO / "docs" / "KAYITLI_DENEMELER.md"
 LIST_NAME = "docs/KAYITLI_DENEMELER.md"
 # K-93 (4), K-133 (5): Group B's registered trials. Changes only with a DECISIONS record written before a measurement,
 # in the same commit as the list and its stored head (K-137: N is never chosen after a result is seen).
-KAYITLI_N = 14
+KAYITLI_N = 18  # 15.12.2026: +4 /tara templates (KARARLAR 28, Z21 question 1)
 SETUP = "python -m core.research.kayitli_denemeler kur"
 _ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|\s*$")
 _DATE = re.compile(r"^Liste tarihi: (\d{4}-\d{2}-\d{2})\s*$", re.M)

@@ -89,7 +89,7 @@ class D4RegisteredTrialsTest(_Registry):
 
         kayitli_denemeler.install(self.root)
         n, _ = research.registered_trials()
-        self.assertEqual(n, 14)
+        self.assertEqual(n, 18)  # 14 + 4 /tara templates (KARARLAR 28)
         self.assertEqual(n, experiments.trial_count(root=self.root))
         self.runs(3, "h2-ornek")  # three more runs of an unlisted experiment: no N, not 17
         self.assertEqual(research.registered_trials()[0], None)
@@ -135,7 +135,7 @@ class D4ResearchReportTest(_Registry):
         kayitli_denemeler.install(self.root)  # S103: the 14 listed trials
         text = self._report()
         old = re.search(r"DSR %(\d+) \(6 strateji\)", text)
-        new = re.search(r"Düzeltilmiş DSR .*N = 14 \(deney kaydı\) \+ 2 = 16 · en yüksek Sharpe .* · DSR %(\d+)", text)
+        new = re.search(r"Düzeltilmiş DSR .*N = 18 \(deney kaydı\) \+ 2 = 20 · en yüksek Sharpe .* · DSR %(\d+)", text)
         self.assertIsNotNone(old, "the K-81 line changed")
         self.assertIsNotNone(new, "no corrected DSR line with N = registry count + grid")
         self.assertLessEqual(int(new.group(1)), int(old.group(1)))
