@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.182 – 15.12.2026 (Z25, K-141: akşam tekrarı gün sonu sinyalinden önce AAR kapısını koşturur)
+- Akşam tekrarı kılavuzu (`.claude/skills/aksam-tekrari/SKILL.md`) gün sonu sinyalinden önce `sistem_kontrol.py --aar` kapısını ister; deneme günü satırı zorunlu; yeni 7 günlük deneme (K-141, K-122 ile hizalı).
+- Test: `tests/test_z25_aksam_aar_kapisi.py` (kılavuzdaki kuralların ters çevrilmesini yakalar).
+- İçerik f140185, 772abe3 ve 2b43aa4 ile aynı (cherry-pick -x; DECISIONS'ta K-142'nin altına K-141 bölümü); v0.99.181 üstüne yeniden kesim.
+
 ## v0.99.181 – 15.12.2026 (A3: gönderilemeyen kritik uyarı 'söylendi' sayılmaz; B-002 ile aynı sınıf)
 - Bağımsız okuma (10.12.2026) bulgusu A3: koruma altındaki bir işin kritik uyarısı Telegram'a gönderilemezse iş artık 'bildirildi' diye işaretlenmez; bir sonraki çalışmada yeniden denenir (`core/infrastructure/retry.py`, `bot/scheduler.py`).
 - Önce kırmızı test: `tests/test_guarded_isaret_gonderimden_sonra.py` eski kodda başarısızdı.
