@@ -399,9 +399,11 @@ def compute_metrics(
     cagr = (1 + total) ** (1 / years) - 1 if years > 0 and total > -1 else float("nan")
 
     vol = returns.std() * np.sqrt(TRADING_DAYS)
-    downside = returns[returns < 0].std() * np.sqrt(TRADING_DAYS)
+    # Sortino above cash: the denominator also from the excess returns; no (or one) bad day gives 0, not NaN
+    # (merkez's second look at Z66 (1), 15.12.2026).
+    downside = excess[excess < 0].std() * np.sqrt(TRADING_DAYS)
     sharpe = excess.mean() / excess.std() * np.sqrt(TRADING_DAYS) if excess.std() > 1e-12 else 0.0
-    sortino = excess.mean() * TRADING_DAYS / downside if downside else 0.0
+    sortino = excess.mean() * TRADING_DAYS / downside if np.isfinite(downside) and downside > 1e-12 else 0.0
 
     drawdown = equity / equity.cummax() - 1
     max_dd = drawdown.min()
