@@ -424,9 +424,12 @@ def research_report(
         f"GA: blok bootstrap güven aralığı (21 seanslık bloklar). {tested} strateji test edildiği için "
         f"Bonferroni düzeltmeli (%{level * 100:.1f}). Aralık tamamen sıfırın üstünde değilse "
         "strateji XU100 getiri endeksini geçmiş sayılmaz.",
-        overfit.report_line({name: equity for name, equity, _ in rows[:tested]}, cash=cash),
+        # K-134: the old line stays on the raw return (K-133 (3), old and new side by side); only the corrected DSR
+        # is above cash (KARARLAR 28 (8)). Merkez's scope fix, 15.12.2026 23:59.
+        overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
         overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]},
                                registered, len(GRID), why, cash=cash),
+        *(_excess_sharpe_lines(rows) if cash is not None else []),
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
     ]
@@ -466,6 +469,18 @@ def research_report(
         )
 
     return "\n".join(lines)
+
+
+def _excess_sharpe_lines(rows) -> list[str]:
+    """K-134's extra lines with a cash model: the Sharpe above cash per row (the table's Sharpe stays raw), and a
+    plain statement that no walk-forward choice above cash was run (merkez 16.12.2026 00:00, Z69)."""
+
+    parts = [f"{name} {_num(m.get('sharpe_excess'))}" for name, _, m in rows if m.get("sharpe_excess") is not None]
+    return [
+        "Nakde göre fazla getiriden Sharpe (ek satır, K-134; resmî değer tablodaki ham Sharpe): " + " · ".join(parts),
+        "Nakit üstü walk-forward seçimi: üretilmedi (K-134 ek satırı; ölçüt değil, Z69). Walk-forward seçimi ham "
+        "Sharpe'la, 14.11.2026'daki gibi.",
+    ]
 
 
 def _basis_lines(rows, xu: pd.Series, window) -> list[str]:

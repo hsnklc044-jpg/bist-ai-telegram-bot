@@ -70,7 +70,7 @@ class WalkForwardStepCountsTest(unittest.TestCase):
 class ResearchReportWithCashTest(unittest.TestCase):
     """End to end: research_report with a cash model that starts late (like the policy rate on 23.06.2023)."""
 
-    def _report(self, cash):
+    def _report(self, cash, records=None):
         frames = _market("a")
         _official("a")
         with contextlib.ExitStack() as stack:
@@ -88,7 +88,7 @@ class ResearchReportWithCashTest(unittest.TestCase):
             ):
                 stack.enter_context(mock.patch(target, **kwargs))
             stack.enter_context(mock.patch.object(research, "GRID", [dict(lookback=126, top_n=3, regime=False)]))
-            return research.research_report(start="2025-06-01", positions=3, cash=cash)
+            return research.research_report(start="2025-06-01", positions=3, cash=cash, records=records)
 
     def test_each_step_and_the_borders_are_reported(self):
         cash = RateSeries(pd.Series([0.40], index=[pd.Timestamp("2025-09-01")]), name="test")
