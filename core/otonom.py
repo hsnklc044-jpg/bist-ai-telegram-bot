@@ -179,8 +179,11 @@ def outside_copy_line(folder: Path | None, now: datetime) -> str:
 def build_summary(now: datetime) -> str:
     from core.reports import slo
 
-    log_path = LOG_DIR / "quantbist.log"
-    log = log_path.read_text(encoding="utf-8", errors="replace").splitlines() if log_path.exists() else []
+    # The rotated file first: after a 5 MB rotation the previous version's start line is only in .1 (S178, 15.12.2026).
+    log = []
+    for log_path in (LOG_DIR / "quantbist.log.1", LOG_DIR / "quantbist.log"):
+        if log_path.exists():
+            log += log_path.read_text(encoding="utf-8", errors="replace").splitlines()
     root = Path(__file__).resolve().parents[1]
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8") if (root / "CHANGELOG.md").exists() else ""
     try:
