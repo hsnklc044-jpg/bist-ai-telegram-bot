@@ -380,7 +380,9 @@ def compute_metrics(
     exposure: pd.Series | None = None,
     cash: object | None = None,
 ) -> dict:
-    """Sharpe and Sortino are measured above `cash` (a core.backtest.cash model; None = 0 %), Z66 (1)."""
+    """The official Sharpe and Sortino are on the raw daily return (K-134: "resmî değer değişmez", K-133 (4)). With a
+    `cash` model (core.backtest.cash) the same two above cash are extra keys, sharpe_excess and sortino_excess
+    (K-134's "ek satır"; Z66 (1) first made them the official value, merkez's scope fix 15.12.2026 23:59)."""
 
     trades = trades or []
 
@@ -388,22 +390,17 @@ def compute_metrics(
         return {}
 
     returns = equity.pct_change().dropna()
+    excess = None
     if cash is not None:
         from core.backtest.cash import daily_returns
 
         excess = returns - daily_returns(cash, equity.index).reindex(returns.index)
-    else:
-        excess = returns
     years = (equity.index[-1] - equity.index[0]).days / 365.25
     total = equity.iloc[-1] / equity.iloc[0] - 1
     cagr = (1 + total) ** (1 / years) - 1 if years > 0 and total > -1 else float("nan")
 
     vol = returns.std() * np.sqrt(TRADING_DAYS)
-    # Sortino above cash: the denominator also from the excess returns; no (or one) bad day gives 0, not NaN
-    # (merkez's second look at Z66 (1), 15.12.2026).
-    downside = excess[excess < 0].std() * np.sqrt(TRADING_DAYS)
-    sharpe = excess.mean() / excess.std() * np.sqrt(TRADING_DAYS) if excess.std() > 1e-12 else 0.0
-    sortino = excess.mean() * TRADING_DAYS / downside if np.isfinite(downside) and downside > 1e-12 else 0.0
+    sharpe, sortino = _sharpe_sortino(returns)
 
     drawdown = equity / equity.cummax() - 1
     max_dd = drawdown.min()
@@ -431,7 +428,19 @@ def compute_metrics(
         "profit_factor": gross_profit / gross_loss if gross_loss else float("nan"),
         "avg_holding_days": float(np.mean([t.holding_days for t in trades])) if trades else float("nan"),
         "exposure": float(exposure.mean()) if exposure is not None and len(exposure) else float("nan"),
+        **(dict(zip(("sharpe_excess", "sortino_excess"), _sharpe_sortino(excess))) if excess is not None else {}),
     }
+
+
+def _sharpe_sortino(r: pd.Series) -> tuple[float, float]:
+    """Annualised Sharpe and Sortino of daily returns `r`; the Sortino's denominator is the downside of the same
+    series, and no (or one) bad day gives 0, not NaN (merkez's second look at Z66 (1), 15.12.2026)."""
+
+    sd = r.std()
+    sharpe = r.mean() / sd * np.sqrt(TRADING_DAYS) if sd > 1e-12 else 0.0
+    downside = r[r < 0].std() * np.sqrt(TRADING_DAYS)
+    sortino = r.mean() * TRADING_DAYS / downside if np.isfinite(downside) and downside > 1e-12 else 0.0
+    return sharpe, sortino
 
 
 def buy_and_hold(

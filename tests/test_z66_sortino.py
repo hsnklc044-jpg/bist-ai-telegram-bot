@@ -37,8 +37,9 @@ class SortinoTest(unittest.TestCase):
         rate = 0.0005
         equity = pd.Series(100_000 * (1 + rate) ** np.arange(len(DAYS)), index=DAYS)
         m = compute_metrics(equity, cash=_FlatRate(rate))
-        self.assertTrue(math.isfinite(m["sortino"]), m["sortino"])
-        self.assertAlmostEqual(m["sortino"], 0.0, places=6)
+        self.assertTrue(math.isfinite(m["sortino_excess"]), m["sortino_excess"])
+        self.assertAlmostEqual(m["sortino_excess"], 0.0, places=6)
+        self.assertTrue(math.isfinite(m["sortino"]))  # raw: no bad day, 0 not NaN
 
     def test_curve_without_a_losing_day_is_finite(self):
         rng = np.random.default_rng(1)
@@ -55,7 +56,7 @@ class SortinoTest(unittest.TestCase):
         m = compute_metrics(equity, cash=_FlatRate(rate))
         excess = pd.Series(raw - rate)
         expected = excess.mean() * 252 / (excess[excess < 0].std() * np.sqrt(252))
-        self.assertAlmostEqual(m["sortino"], expected, places=9)
+        self.assertAlmostEqual(m["sortino_excess"], expected, places=9)  # K-134: extra key, the official one is raw
 
 
 class ReturnsMatrixCalendarTest(unittest.TestCase):
