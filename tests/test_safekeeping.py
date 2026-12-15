@@ -87,7 +87,7 @@ class OutsideCopyTest(unittest.TestCase):
         text = otonom.summary_text(NOW, [], "", [], {"next": "x"}, checks=["✅ Dallar: 1", "✅ Depo dışı: 1"])
         lines = text.splitlines()
         self.assertIn("✅ Dallar: 1", lines)
-        self.assertLess(lines.index("✅ Depo dışı: 1"), lines.index("Yarın sıradaki iş: x"))
+        self.assertLess(lines.index("✅ Depo dışı: 1"), lines.index("Sıradaki iş: x"))
         import inspect
 
         source = inspect.getsource(otonom.build_summary)

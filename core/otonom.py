@@ -105,7 +105,8 @@ def summary_text(now: datetime, log_lines: list[str], changelog: str, slo_result
     if record.get("maturity"):
         lines.append("Olgunluk: " + " · ".join(f"{k} %{v}" for k, v in record["maturity"].items()))
     lines += checks or []
-    lines.append(f"Yarın sıradaki iş: {record.get('next') or 'kayıt yok'}")
+    # "Sıradaki iş", not "Yarın": the record can name a job later today (merkez 15.12, 21:04 summary).
+    lines.append(f"Sıradaki iş: {record.get('next') or 'kayıt yok'}")
     if now.weekday() == 5:
         from core.reports import slo
 
