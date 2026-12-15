@@ -53,7 +53,7 @@ Her cevabın yanında bir kanıt olur: test sonucu, sağlık kontrolü, log sat�
 - Kalıcı `docs/DERS_DEFTERI.md` doğrudan yazılmaz; bulgular ona ayrı dalda, tablo biçimiyle aktarılır (adım 11). Orada bütün sütunlar doldurulur, hücre içinde `|` kullanılmaz.
 - İki dosyaya da **yalnız ekleme** yapılır: eski satır değiştirilmez, silinmez, yeri değişmez. Durum değişikliği yeni satır olarak eklenir.
 - Aynı türden hata daha önce görüldüyse durum "tekrar eden hata" olur. Kök neden yeniden incelenir ve süreç değişikliği önerilir.
-- Yeni hata yoksa dört satır yerine başlığın altına tek satır yazılabilir: `Bugün yeni hata yok. Kanıt: <sistem_kontrol saati ve rengi, ERROR sayısı>`. "Kanıt:" boşsa kapı reddeder. O gün KUSURLAR'a yeni satır açıldıysa ya da o günün sistem_kontrol satırlarından biri KIRMIZI ise tek satır geçmez, dört satır yazılır (K-141 eki, 15.12.2026).
+- Yeni hata yoksa dört satır yerine başlığın altına tek satır yazılabilir: `Bugün yeni hata yok. Kanıt: <sistem_kontrol saati ve rengi, ERROR sayısı>`. "Kanıt:" boşsa kapı reddeder. O gün KUSURLAR'a yeni satır açıldıysa ya da o günün sistem_kontrol satırlarından biri KIRMIZI ise tek satır geçmez, dört satır yazılır (K-141 eki).
 
 **6. Düzeltme ve koruma.** Her düzeltmenin yanında aynı hatayı otomatik yakalayacak bir test ya da kontrol yazılır (`dosya:satır`). "Dikkat ederiz" koruma sayılmaz. Koruma henüz yazılmadıysa bulgu açık kalır.
 
