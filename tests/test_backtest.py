@@ -63,8 +63,9 @@ class EngineTest(unittest.TestCase):
             {"A": df}, always, BacktestConfig(max_positions=1, commission=0.01, slippage=0)
         ).equity.iloc[-1]
 
-        # open position is marked at the close; the exit cost is paid in the final trade
-        self.assertAlmostEqual(costly, 100_000 * 13 / (11 * 1.01))
+        # the position still open at the end is booked with its exit cost, in the trade and in the
+        # last equity point alike (Z66 (3), 15.12.2026; before: marked at the close without it)
+        self.assertAlmostEqual(costly, 100_000 * 13 * 0.99 / (11 * 1.01))
         self.assertLess(costly, cheap)
 
         trade = run_backtest(
