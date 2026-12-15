@@ -351,6 +351,10 @@ def run_backtest(
         trade.exit_price = last_close.get(symbol, trade.entry_price) * (1 - cost)
         trade.exit_reason = "end"
         closed.append(trade)
+    # The last equity point carries the same exit cost, so that profit = equity change (Z66 (3), 15.12.2026).
+    if open_trades and equity_points:
+        liquidated = cash + sum(t.shares * t.exit_price for t in open_trades.values())
+        equity_points[-1] = (equity_points[-1][0], liquidated)
 
     equity_series = pd.Series(dict(equity_points), name="equity")
     exposure_series = pd.Series(dict(exposure_points), name="exposure")

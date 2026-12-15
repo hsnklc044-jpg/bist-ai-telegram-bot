@@ -138,7 +138,18 @@ class NoLookaheadTest(unittest.TestCase):
         for cut, kind, frames, _ in self.variants():
             with self.subTest(cut=str(cut.date()), kind=kind):
                 other = run_backtest(frames, trend_rule(10, 30, 100), config, start=start)
-                self.assert_past_equal(base.equity, other.equity, cut, "equity")
+                if kind == "truncated":
+                    # The cut day is the truncated run's last day: positions still open are booked
+                    # with their exit cost there (Z66 (3)). Every earlier day must agree exactly, and
+                    # the cut day must differ by exactly that exit cost.
+                    before = other.equity.index[other.equity.index < cut][-1]
+                    self.assert_past_equal(base.equity, other.equity, before, "equity")
+                    cost = config.commission + config.slippage
+                    exit_cost = sum(t.shares * t.exit_price / (1 - cost) * cost
+                                    for t in other.trades if t.exit_reason == "end")
+                    self.assertAlmostEqual(other.equity[cut], base.equity[cut] - exit_cost, places=6)
+                else:
+                    self.assert_past_equal(base.equity, other.equity, cut, "equity")
 
                 def entries(result):
                     # order-independent: trades opened on the same day may be
