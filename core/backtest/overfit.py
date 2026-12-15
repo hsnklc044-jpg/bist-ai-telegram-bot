@@ -39,16 +39,21 @@ _N = NormalDist()
 
 def returns_matrix(equities: dict[str, pd.Series], cash=None) -> pd.DataFrame:
     """Daily returns of each equity curve, on the days every curve has (inner join), above `cash` when a cash
-    model is given (Z66 (1), KARARLAR 28: DSR and PBO on the return above cash)."""
+    model is given (Z66 (1), KARARLAR 28: DSR and PBO on the return above cash). The cash leg of each curve is
+    taken on that curve's own calendar, over the same interval as its return (merkez 15.12 (3)); on one shared
+    calendar this is the same as one cash series for all."""
 
-    cols = {name: pd.Series(eq, dtype=float).pct_change() for name, eq in equities.items()}
-    m = pd.concat(cols, axis=1, join="inner").dropna()
-    if cash is None or m.empty:
-        return m
-    from core.backtest.cash import daily_returns
+    if cash is not None:
+        from core.backtest.cash import daily_returns
 
-    days = pd.DatetimeIndex(sorted(set().union(*(pd.Series(eq).index for eq in equities.values()))))
-    return m.sub(daily_returns(cash, days).reindex(m.index), axis=0)
+    cols = {}
+    for name, eq in equities.items():
+        eq = pd.Series(eq, dtype=float)
+        r = eq.pct_change()
+        if cash is not None and len(eq):
+            r = r - daily_returns(cash, eq.index)
+        cols[name] = r
+    return pd.concat(cols, axis=1, join="inner").dropna()
 
 
 def _sharpe(r: np.ndarray) -> float:
