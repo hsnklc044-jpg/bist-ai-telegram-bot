@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.181 – 15.12.2026 (A3: gönderilemeyen kritik uyarı 'söylendi' sayılmaz; B-002 ile aynı sınıf)
+- Bağımsız okuma (10.12.2026) bulgusu A3: koruma altındaki bir işin kritik uyarısı Telegram'a gönderilemezse iş artık 'bildirildi' diye işaretlenmez; bir sonraki çalışmada yeniden denenir (`core/infrastructure/retry.py`, `bot/scheduler.py`).
+- Önce kırmızı test: `tests/test_guarded_isaret_gonderimden_sonra.py` eski kodda başarısızdı.
+- İçerik c339ca6 ile aynı (cherry-pick -x); yeniden kesim v0.99.180 üstüne (merkez 11.12: güvenli, tek başına paket).
+
 ## v0.99.180 – 12.12.2026 (güvenlik taraması: iki paket yükseltmesi, K-142; af4a650'nin .179 üstüne yeniden kesimi)
 - Haftalık güvenlik taraması (pip-audit) 16.11'den beri kırmızıydı. Sahibin 05.12 onayıyla (K-142) kilitte yalnız iki paket yükseltildi: `opentelemetry-api` 1.45.1 → 1.45.2 (GHSA-mf5v-w3w3-f6cg) ve `soupsieve` 3.0.4 → 4.0.1 (GHSA-mmhr-3c5m-f64f).
 - Proje kodu iki paketi de doğrudan kullanmıyor. K-64 ölçümü ve `/tara ai` modeli etkilenmez.
