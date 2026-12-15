@@ -361,7 +361,7 @@ def run_backtest(
         exposure=exposure_series,
         config=config,
     )
-    result.metrics = compute_metrics(equity_series, result.trades, exposure_series)
+    result.metrics = compute_metrics(equity_series, result.trades, exposure_series, cash=config.cash)
     if config.cash is not None:
         result.metrics["cash_model"] = repr(config.cash)
         result.metrics["cash_interest"] = cash_interest
@@ -374,21 +374,30 @@ def compute_metrics(
     equity: pd.Series,
     trades: list[Trade] | None = None,
     exposure: pd.Series | None = None,
+    cash: object | None = None,
 ) -> dict:
+    """Sharpe and Sortino are measured above `cash` (a core.backtest.cash model; None = 0 %), Z66 (1)."""
+
     trades = trades or []
 
     if len(equity) < 2:
         return {}
 
     returns = equity.pct_change().dropna()
+    if cash is not None:
+        from core.backtest.cash import daily_returns
+
+        excess = returns - daily_returns(cash, equity.index).reindex(returns.index)
+    else:
+        excess = returns
     years = (equity.index[-1] - equity.index[0]).days / 365.25
     total = equity.iloc[-1] / equity.iloc[0] - 1
     cagr = (1 + total) ** (1 / years) - 1 if years > 0 and total > -1 else float("nan")
 
     vol = returns.std() * np.sqrt(TRADING_DAYS)
     downside = returns[returns < 0].std() * np.sqrt(TRADING_DAYS)
-    sharpe = returns.mean() / returns.std() * np.sqrt(TRADING_DAYS) if returns.std() else 0.0
-    sortino = returns.mean() * TRADING_DAYS / downside if downside else 0.0
+    sharpe = excess.mean() / excess.std() * np.sqrt(TRADING_DAYS) if excess.std() > 1e-12 else 0.0
+    sortino = excess.mean() * TRADING_DAYS / downside if downside else 0.0
 
     drawdown = equity / equity.cummax() - 1
     max_dd = drawdown.min()

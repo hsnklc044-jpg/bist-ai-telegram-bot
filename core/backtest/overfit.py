@@ -37,11 +37,18 @@ SPLITS = math.comb(BLOCKS, BLOCKS // 2)
 _N = NormalDist()
 
 
-def returns_matrix(equities: dict[str, pd.Series]) -> pd.DataFrame:
-    """Daily returns of each equity curve, on the days every curve has (inner join)."""
+def returns_matrix(equities: dict[str, pd.Series], cash=None) -> pd.DataFrame:
+    """Daily returns of each equity curve, on the days every curve has (inner join), above `cash` when a cash
+    model is given (Z66 (1), KARARLAR 28: DSR and PBO on the return above cash)."""
 
     cols = {name: pd.Series(eq, dtype=float).pct_change() for name, eq in equities.items()}
-    return pd.concat(cols, axis=1, join="inner").dropna()
+    m = pd.concat(cols, axis=1, join="inner").dropna()
+    if cash is None or m.empty:
+        return m
+    from core.backtest.cash import daily_returns
+
+    days = pd.DatetimeIndex(sorted(set().union(*(pd.Series(eq).index for eq in equities.values()))))
+    return m.sub(daily_returns(cash, days).reindex(m.index), axis=0)
 
 
 def _sharpe(r: np.ndarray) -> float:
@@ -127,9 +134,9 @@ def pbo(returns: dict[str, pd.Series] | pd.DataFrame, blocks: int = BLOCKS) -> f
     return below / math.comb(blocks, blocks // 2)
 
 
-def report_line(equities: dict[str, pd.Series]) -> str:
+def report_line(equities: dict[str, pd.Series], cash=None) -> str:
     head = "Aşırı uyum (bilgi, K-81; karar değişmez): "
-    m = returns_matrix(equities)
+    m = returns_matrix(equities, cash)
     dsr = deflated_sharpe(m) if len(m) else None
     p = pbo(m) if len(m) else None
     if dsr is None and p is None:
@@ -144,7 +151,8 @@ def report_line(equities: dict[str, pd.Series]) -> str:
     return head + " · ".join(parts)
 
 
-def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid: int, why: str = "") -> str:
+def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid: int, why: str = "",
+                   cash=None) -> str:
     """The extra line under report_line (audit B-034, K-137): the DSR with N = registered trials + grid.
     `registered` is the experiment registry's count (research.registered_trials); None with `why` when there is none."""
 
@@ -153,7 +161,7 @@ def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid:
         return head + f"hesaplanmadı, {why or 'kayıtlı deneme sayısı yok'}"
     n = trial_count(registered, grid)
     formula = f"N = {registered} (deney kaydı) + {grid} = {n}"
-    m = returns_matrix(equities)
+    m = returns_matrix(equities, cash)
     if m.shape[1] > n:
         return head + f"hesaplanmadı, {formula} tablodaki {m.shape[1]} stratejiden az"
     dsr = deflated_sharpe(m, trials=n) if len(m) else None

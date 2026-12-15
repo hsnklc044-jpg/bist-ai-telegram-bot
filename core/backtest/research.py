@@ -308,11 +308,11 @@ def research_report(
         # today's list only: an equal-weight hold of stocks that are members
         # *now* is itself survivorship-biased, so it is not shown for "pit"
         ew = buy_and_hold(frames, start=window[0], end=window[-1])
-        rows.append(("Eşit ağırlık al-tut (aynı hisseler)", ew, compute_metrics(ew)))
+        rows.append(("Eşit ağırlık al-tut (aynı hisseler)", ew, compute_metrics(ew, cash=cash)))
     # S93 (4): XU100.IS is the price index (no dividends); the row says so, the return index has its own row
-    rows.append(("XU100 al-tut (fiyat endeksi)", xu, compute_metrics(xu / xu.iloc[0] * capital)))
+    rows.append(("XU100 al-tut (fiyat endeksi)", xu, compute_metrics(xu / xu.iloc[0] * capital, cash=cash)))
     if tr is not None:
-        rows.append(("XU100 getiri endeksi al-tut", tr, compute_metrics(tr / tr.iloc[0] * capital)))
+        rows.append(("XU100 getiri endeksi al-tut", tr, compute_metrics(tr / tr.iloc[0] * capital, cash=cash)))
 
     level = bonferroni_level(tested)
     if eligible is not None:
@@ -423,8 +423,9 @@ def research_report(
         f"GA: blok bootstrap güven aralığı (21 seanslık bloklar). {tested} strateji test edildiği için "
         f"Bonferroni düzeltmeli (%{level * 100:.1f}). Aralık tamamen sıfırın üstünde değilse "
         "strateji XU100 getiri endeksini geçmiş sayılmaz.",
-        overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
-        overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]}, registered, len(GRID), why),
+        overfit.report_line({name: equity for name, equity, _ in rows[:tested]}, cash=cash),
+        overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]},
+                               registered, len(GRID), why, cash=cash),
         trust.research_line(trust.price_trust(now_istanbul())),
         "",
     ]

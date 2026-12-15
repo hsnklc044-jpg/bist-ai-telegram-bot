@@ -112,7 +112,7 @@ def walk_forward(
     return WalkForwardResult(
         equity=equity,
         steps=steps,
-        metrics=compute_metrics(equity, trades),
+        metrics=compute_metrics(equity, trades, cash=config.cash),
     )
 
 
