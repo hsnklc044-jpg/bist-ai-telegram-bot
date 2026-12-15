@@ -180,6 +180,7 @@ Hazır iş yoksa tur salt okunur çalışır: son commit'leri gözden geçir, be
 
 ## Rapor
 - Günlük bakım: `C:\Projeler\QuantBIST-araclar\cikti\GUNLUK_DURUM.md` (en yeni üstte, son 14 gün; sorun varsa ilk satır `SORUN:`).
+  - Ek (15.12.2026): 19:15 günlük bakım görevi 11.12.2026'da sahibin onayıyla kapandı; GUNLUK_DURUM.md artık güncellenmez. Aynı sağlık bilgisi `cikti\koordinator\sistem_kontrol.csv` dosyasındadır (robotun 07:00 ve 22:15 turları).
 - Haftalık tur: `docs/DURUM_NOTU.md` içine "Otonom tur (tarih)" bölümü (ne yapıldı, kanıt, dal ve SHA, CI, birleşti mi, onay bekleyenler) ve `cikti\OTONOM_RAPOR.md`.
 - Bir tur yarıda kalırsa durumu, açık işi ve sıradaki somut adımı aynı yere yaz.
 - Dürüst raporla: çalıştırılmayan kontrol NOT_RUN, erişimle engellenen iş BLOCKED yazılır; başarı yalnız çalıştırılmış kanıtla belirtilir.

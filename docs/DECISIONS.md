@@ -29,6 +29,7 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 - **Kanıt:** 01.12 akşam tekrarında bölüm yazılmadan sinyal verildi; sistem_kontrol 02.12.2026 08:10'da "❌ akşam tekrarı AAR (01.12): bölüm yok" dedi (KUSURLAR S85). Bölüm geç yazıldı.
 - **Reddedilen:** yalnız metin kuralı; üç kez atlandı. Bu yüzden AAR bölümü bugün `rapor_ekle` ile, deneme satırı kurulumdan önce `sistem_kontrol.py --aar` ile mekanik denetlenir.
 - **Etki:** K-122'nin kılavuzu `.claude/skills/aksam-tekrari/SKILL.md` adım 2, 5 ve 12; test `tests/test_z25_aksam_aar_kapisi.py`. Bot davranışı değişmez.
+- **Ek (15.12.2026, koordinatör; merkez 15.12, Z49 uyumu):** Yeni hata olmayan günde akşam tekrarı tek satır olabilir: "Bugün yeni hata yok. Kanıt: …". AAR kapısı (`sistem_kontrol.py --aar`) bu satırı yalnız "Kanıt:" doluysa ve o gün yeni hata yoksa geçirir; yeni hata: KUSURLAR'da "bulundu" o günün tarihi olan satır ya da o günün sistem_kontrol satırlarında KIRMIZI. Bölüm ve başlık her gün zorunlu kalır. Yukarıdaki metin değişmedi. Deneme 1. günü: bu ek canlıya girdikten sonraki ilk akşam tekrarı.
 
 ## 29.11.2026
 

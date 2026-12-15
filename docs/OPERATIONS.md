@@ -20,8 +20,8 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Portföy sağlığı | cumartesi 10:00 | `bot/scheduler.py` `HEALTH_AT` |
 | Haftalık özet | pazar 18:00 | `bot/scheduler.py` `WEEKLY_AT` |
 | Haftalık izleme | pazartesi 09:00 | `bot/scheduler.py` `WEEKLY_WATCH_AT` |
-| Robot turları | 07:00; hafta içi 13:00 (yalnız hazırlık); 20:15, 21:15, 22:15; hafta sonu 10:15, 13:00, 17:15 | zamanlanmış görevler `quantbist-otonom-*` |
-| Günlük bakım (salt okunur) | hafta içi 19:15 | `quantbist-gunluk-bakim` |
+| Robot turları | 07:00 ve 22:15; hafta sonu 13:00 (11.12.2026'dan beri; 20:15 ve 01:17 hazırlık turu sahibin onayıyla kapandı) | zamanlanmış görevler `quantbist-otonom-*` |
+| Günlük bakım (salt okunur) | kapalı (11.12.2026, sahibin onayı); sağlık `cikti\koordinator\sistem_kontrol.csv` | `quantbist-gunluk-bakim` |
 | Hazırlık turları (kurulum yok) | her gün 01:17 ve 04:17; hafta içi 10:17 ve 16:17 | `quantbist-hazirlik-gece`, `quantbist-hazirlik-ikindi` (27.11 eklendi) |
 | Merkez gözetimi ve gelişim döngüsü (salt okunur) | 08:47; 18:37 | `quantbist-merkez-gozetim`, `quantbist-gelisim-dongusu` |
 | Gün sonu kapanış denetimi (salt okunur) | 23:37 (gün sonu sinyaliyle ya da bu yedek saatte) | `quantbist-gun-sonu-kapanis` |
@@ -160,6 +160,7 @@ koşulların hepsini ✅ bulursa bot dalı ileri sarılır, güncelleyici sonrak
 | 6–7 | Zincir ileri sarılabilir; pakette güncelleyici, yedek, geri yükleme ya da kişisel kayıt biçimi değişikliği yok |
 | 8 | Bilgisayar şebekede (prizde). Pildeyse birleştirme ertelenir; her çalışma güç durumunu `cikti/kapi_guc.csv`'ye yazar (18.11, D.1b: 17.11 20:40 ve 21:40 kurulumları pilde hız testinden düştü). Satır yalnız birleştirme anını görür: kurulum :40'ta olduğu için bilgisayar o saate kadar prizde kalmalı |
 
+- **Kaldırıldı (06.12.2026, KARARLAR 19):** aşağıdaki sayı ve kuyruk sınırları kalktı; kapıdaki günde en çok 4 kurulum sınırı sürer.
 - **Kuyruk sınırı (10.11.2026):** canlıya çıkmamış sürüm sayısı 5'i geçerse yeni dal açılmaz; önce kuyruk canlıya çıkarılır. Bu sırada yalnız kurtarma ve kuyruktaki dalların düzeltmeleri yapılır.
 - **Paketleme:** zincir halinde bekleyen dallar küçük paketlere bölünür (düşük risk ve bot davranışı ayrı); her paket bir öncekinin canlıda sağlıklı olduğu görüldükten sonra birleştirilir. Paketteki her dalın kendi CI'ı yeşil, tam test paketi geçmiş olmalı.
 - **Paket dışı:** güncelleyici, yedek ve geri yükleme paketleri hafta sonu, tek başına kurulur. Şartlar: aynı SHA'da `dr-drill` başarılı; güncelleyicinin önceki sürümü `C:\Projeler\QuantBIST_otomasyon\` altına kopyalanmış; sonraki birleştirme, ilk güncelleyici çalışması ve ilk yedek doğrulandıktan sonra yapılır. Kişisel kayıt biçimi değişikliği geriye uyumlu olur ve geri yükleme testinden geçer. Riskli paketler (güncelleyici, yedek, geri yükleme, veri katmanı, ölçüm, güvenlik, `.github/workflows/**`, `scripts/surum_kapisi.py`) kapıdan önce merkezin kısa bakışından geçer (sahibin KARARLAR 27'si, merkezin 27b düzeltmesi, 10.12.2026).
