@@ -185,6 +185,18 @@ def load_withholding(path: Path | str) -> pd.Series:
     return _read(path, "effective_date", "rate")
 
 
+def daily_returns(model, index) -> pd.Series:
+    """Cash return on each day of `index`: growth from the previous close to this close (0 on the first day).
+    The same rule the engine uses for idle cash; the risk-free leg of the Sharpe above cash (Z66 (1), KARARLAR 28).
+    None (no cash model) gives 0 every day."""
+
+    index = pd.DatetimeIndex(index)
+    if model is None or len(index) == 0:
+        return pd.Series(0.0, index=index)
+    values = [0.0] + [model.growth(a, b).factor - 1 for a, b in zip(index[:-1], index[1:])]
+    return pd.Series(values, index=index, dtype=float)
+
+
 def parse_cash_option(text: str | None):
     """
     Command-line form:
@@ -218,6 +230,7 @@ __all__ = [
     "FundPrices",
     "load_rate_series",
     "load_fund_prices",
+    "daily_returns",
     "load_withholding",
     "parse_cash_option",
 ]
