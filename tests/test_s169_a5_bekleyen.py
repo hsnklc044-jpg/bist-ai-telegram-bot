@@ -42,3 +42,49 @@ def test_mark_sent_never_raises_out_of_the_send_loop(tmp_path, monkeypatch):
     monkeypatch.setattr(s4_decision, "_write", disk_full)
     s4_decision.mark_sent("a", path)  # logged; the message stays waiting and goes again, never lost
     assert json.loads(path.read_text(encoding="utf-8")) == ["a", "b"]
+
+
+# --- merkez 17.12 (A5 koşullu kabul, 1): a file that exists but cannot be read or set aside is never rewritten --
+
+def _unreadable(monkeypatch, path):
+    from pathlib import Path
+
+    real = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError("locked by a backup or virus scanner")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+def test_a_locked_waiting_file_is_left_alone_and_tonights_messages_still_go(tmp_path, monkeypatch, caplog):
+    path = tmp_path / "s4_bekleyen_bildirim.json"
+    path.write_text(json.dumps(["eski"]), encoding="utf-8")
+    _unreadable(monkeypatch, path)
+
+    assert s4_decision.pending(["yeni"], path) == ["yeni"]
+    s4_decision.mark_sent("yeni", path)
+
+    monkeypatch.undo()
+    assert json.loads(path.read_text(encoding="utf-8")) == ["eski"]  # the waiting message survives
+    assert [r.levelname for r in caplog.records].count("ERROR") == 1  # one line an evening (merkez 17.12)
+
+
+def test_a_broken_file_that_cannot_be_set_aside_is_not_overwritten(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    path = tmp_path / "s4_bekleyen_bildirim.json"
+    path.write_text('["ilk karar", "S5 bild', encoding="utf-8")
+    real = Path.replace
+
+    def replace(self, target):
+        if self == path:
+            raise PermissionError("in use")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+
+    assert s4_decision.pending(["yeni"], path) == ["yeni"]
+    assert path.read_text(encoding="utf-8") == '["ilk karar", "S5 bild'

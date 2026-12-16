@@ -199,22 +199,29 @@ def check(day: date, scored: pd.DataFrame, reference: dict, decision: Path = DEC
     return messages
 
 
-def _waiting(path: Path) -> list[str]:
+def _waiting(path: Path, level: int = 40) -> list[str] | None:
+    """The waiting messages; None when the file exists but could not be read or set aside, so that no caller
+    writes over it (merkez 17.12, A5 conditional acceptance). `level` 40 = ERROR: the evening's one line;
+    mark_sent passes WARNING so a locked file gives a single ERROR an evening."""
+    import logging
+
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     except OSError:
-        return []
+        logging.getLogger(__name__).log(level, "S4 bekleyen bildirim dosyası okunamadı, yazılmayacak: %s", path)
+        return None
     except ValueError:
         # S169 A5: a broken file was read as [] and the next write replaced it, losing what waited. Keep it aside
         # (the messages can be read from it by hand) and say so in an ERROR line the evening check counts.
-        import logging
         from datetime import datetime
 
         kept = path.with_name(f"{path.name}.bozuk-{datetime.now():%Y%m%d-%H%M%S}")
         try:
             path.replace(kept)
         except OSError:
-            kept = path
+            logging.getLogger(__name__).log(level, "S4 bekleyen bildirim dosyası bozuk ve kenara alınamadı, "
+                                                   "yazılmayacak: %s", path)
+            return None
         logging.getLogger(__name__).error("S4 bekleyen bildirim dosyası bozuk, kenara alındı: %s", kept)
         return []
 
@@ -225,6 +232,8 @@ def pending(messages: list[str], path: Path | None = None) -> list[str]:
 
     path = path or PENDING_FILE
     waiting = _waiting(path)
+    if waiting is None:  # tonight's messages still go; the file stays as it is
+        return list(dict.fromkeys(messages))
     new = [m for m in messages if m not in waiting]
     if new:
         _write(path, waiting + new)
@@ -235,8 +244,8 @@ def mark_sent(message: str, path: Path | None = None) -> None:
     """B-002: the bot calls this after Telegram took the message."""
 
     path = path or PENDING_FILE
-    waiting = _waiting(path)
-    if message in waiting:
+    waiting = _waiting(path, level=30)  # WARNING: pending() already wrote the evening's ERROR line
+    if waiting is not None and message in waiting:
         waiting.remove(message)
         try:
             _write(path, waiting)
