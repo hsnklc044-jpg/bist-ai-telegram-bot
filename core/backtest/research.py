@@ -506,6 +506,12 @@ def research_report(
             + (f" | nakit verisi eksik gün: eğitim {s.train_cash_missing_days} · test {s.cash_missing_days}"
                if cash is not None else "")
         )
+    if wf.steps and cash is not None:  # merkez 16.12.2026, O3: the steps' totals, training and test apart
+        lines.append(
+            f"  Walk-forward toplam nakit verisi eksik gün: eğitim {sum(s.train_cash_missing_days for s in wf.steps)} · "
+            f"test {sum(s.cash_missing_days for s in wf.steps)} (adım satırlarının toplamı; eğitim pencereleri "
+            "örtüşür, aynı gün birden çok sayılabilir)"
+        )
     if wf.steps:
         lines.append(
             f"  Walk-forward sınırı {len(wf.steps) - 1}: her sınırda açık pozisyonlar tasfiye edilir, sonraki parça "
