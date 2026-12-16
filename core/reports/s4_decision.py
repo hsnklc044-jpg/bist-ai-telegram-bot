@@ -255,6 +255,38 @@ def mark_sent(message: str, path: Path | None = None) -> None:
             logging.getLogger(__name__).exception("S4 bildirimi gönderildi olarak işaretlenemedi")
 
 
+def set_aside(message: str, error: BaseException, path: Path | None = None) -> None:
+    """Merkez 17.12 (A5 condition 2): Telegram refused the message for good (BadRequest); retrying it every evening
+    fixes nothing. The text goes word for word to a dated side file next to the waiting list (never cleaned),
+    leaves the list, and one ERROR line names the file and the error. If the side file cannot be written the
+    message stays waiting: never lost."""
+    import logging
+    from datetime import datetime
+
+    log = logging.getLogger(__name__)
+    path = path or PENDING_FILE
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    kept = path.with_name(f"{path.name}.reddedildi-{stamp}")
+    n = 1
+    while kept.exists():
+        n += 1
+        kept = path.with_name(f"{path.name}.reddedildi-{stamp}-{n}")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(message, encoding="utf-8", newline="\n")
+    except OSError:
+        log.exception("S4 bildirimi Telegram'ca reddedildi ve kenara yazılamadı; bekleyende kalıyor: %s", error)
+        return
+    log.error("S4 bildirimi Telegram'ca reddedildi, kenara alındı: %s (%s)", kept.name, error)
+    waiting = _waiting(path, level=30)
+    if waiting is not None and message in waiting:
+        waiting.remove(message)
+        try:
+            _write(path, waiting)
+        except OSError:
+            log.warning("Reddedilen S4 bildirimi bekleyen listeden çıkarılamadı: %s", path)
+
+
 def run(day: date) -> list[str]:
     """Live wiring: the signal log scored as /performans scores it, with the backtest reference.
     B-002: every message still waiting for Telegram, not only tonight's (`pending`)."""
@@ -268,4 +300,5 @@ def run(day: date) -> list[str]:
 
 
 __all__ = ["DECISION_FILE", "DRAFT_DIR", "NOTICE_FILE", "PENDING_FILE", "PRIMARY_HORIZON", "ROUND_TRIP_COST", "T99",
-           "TEMPLATE", "check", "first_decision", "mark_sent", "pending", "research_log_draft", "run", "s5_passing"]
+           "TEMPLATE", "check", "first_decision", "mark_sent", "pending", "research_log_draft", "run", "s5_passing",
+           "set_aside"]

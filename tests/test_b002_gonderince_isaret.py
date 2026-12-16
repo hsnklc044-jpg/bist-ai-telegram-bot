@@ -144,6 +144,41 @@ def test_an_s4_message_that_did_not_go_comes_back_the_next_evening(s4_files, mon
     assert sent == ["ROBOT"]  # delivered once: not again
 
 
+def test_a_message_telegram_refuses_for_good_is_set_aside_once(s4_files, monkeypatch, caplog):
+    """Merkez 17.12 (A5 condition 2): a BadRequest is permanent; retrying it every evening fixed nothing and, after
+    A4, locked the gate every evening. It goes to a dated side file (kept, never cleaned) with one ERROR line;
+    the other messages of the evening still go."""
+    from telegram.error import BadRequest
+
+    sent = []
+
+    async def send_message(chat_id, text):
+        if text.startswith("📏"):
+            raise BadRequest("Chat not found")
+        sent.append(text)
+
+    evening(monkeypatch, send_message, WEDNESDAY)  # no raise: nothing waits to be retried
+    assert heads(sent) == ["ROBOT", "🔔 Kural anlamlı çıktı"]
+    folder = s4_decision.PENDING_FILE.parent
+    kept = list(folder.glob("s4_bekleyen_bildirim.json.reddedildi-*"))
+    assert len(kept) == 1 and kept[0].read_text(encoding="utf-8").startswith("📏 S4 canlı ölçüm: ilk karar")
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 1 and kept[0].name in errors[0] and "Chat not found" in errors[0]
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert sent == ["ROBOT"]  # not retried
+    assert len(list(folder.glob("*.reddedildi-*"))) == 1
+
+
+def test_a_network_failure_still_waits_for_the_next_evening(s4_files, monkeypatch):
+    """Only BadRequest is set aside: TimedOut (a NetworkError) stays waiting (merkez 17.12)."""
+    sent = []
+    with pytest.raises(TimedOut):
+        evening(monkeypatch, telegram(sent, fails=lambda text: text.startswith("📏")), WEDNESDAY)
+    assert not list(s4_decision.PENDING_FILE.parent.glob("*.reddedildi-*"))
+
+
 # --- battery warning (core/infrastructure/power.py, power_job) --------------------------------------------
 
 def test_a_battery_warning_that_did_not_go_is_sent_at_the_next_look():

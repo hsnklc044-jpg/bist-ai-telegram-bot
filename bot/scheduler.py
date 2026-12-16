@@ -520,10 +520,15 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 await context.bot.send_message(chat, text)
         except Exception as exc:  # noqa: BLE001 - raised below
             failed = exc
+        from telegram.error import BadRequest
+
         with outbox.source("S4 kararı"):
             for message in extra:
                 try:
                     await context.bot.send_message(chat, message)
+                except BadRequest as exc:  # merkez 17.12 (A5): permanent; kept aside, one ERROR line, not retried
+                    s4_decision.set_aside(message, exc)
+                    continue
                 except Exception as exc:  # noqa: BLE001 - it stays waiting: the next evening sends it again
                     failed = failed or exc
                     continue
