@@ -138,6 +138,15 @@ def research_verdict(significant: bool, t: Trust) -> str:
     return PASSED if t.level <= 2 else PRELIMINARY
 
 
+# merkez 16.12.2026, O2 (c): the K-134 path (core.backtest.research.research_report) prints this fixed line instead of
+# research_line(price_trust(...)): a measurement's report must not change with the age of logs/price_second_source.json,
+# a live file outside the registered data, and it carries no pass word.
+RESEARCH_FIXED_LINE = (
+    "Veri güveni: sabit satır (K-134 yolu); fiyatlar Yahoo, temettü dahil; ikinci kaynak dosyasının yaşına bakılmaz. "
+    f"XU100 getiri endeksinden anlamlı yüksek çıkan sonuçlar {PRELIMINARY} sayılır."
+)
+
+
 def research_line(t: Trust) -> str:
     """The research report's data-trust line (core.backtest.research). It names the index the research verdict is
     judged against, the XU100 getiri endeksi (second eye on c91bd5c, item 3), not a bare "XU100"."""
@@ -190,5 +199,5 @@ def tagged(handler):
 
 __all__ = ["DATA_COMMANDS", "FAILED", "LEVEL_NAMES", "NOTE", "PASSED", "PRELIMINARY", "Trust", "VERIFIED_ON",
            "clear_cache",
-           "data_message", "for_day", "note_line", "note_outgoing", "price_trust", "research_line", "research_verdict", "tagged", "weakest",
+           "data_message", "for_day", "note_line", "note_outgoing", "price_trust", "RESEARCH_FIXED_LINE", "research_line", "research_verdict", "tagged", "weakest",
            "with_note"]
