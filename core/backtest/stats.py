@@ -135,6 +135,19 @@ def inconsistent_sessions(total: pd.Series, price: pd.Series) -> pd.DatetimeInde
     return pd.DatetimeIndex(both.index[bad.to_numpy(dtype=bool)])
 
 
+def ratio_ends(total: pd.Series, price: pd.Series):
+    """Z21 question 10 (merkez 16.12.2026, Y2): the return index divided by the price index on the first and on the
+    last session both series have, as (first day, first ratio, last day, last ratio); None without a common session.
+    The research report calls the excess "ölçülemedi" when the last ratio is not above the first (no other
+    threshold): over a window with dividends the ratio must have risen."""
+
+    both = pd.concat({"tr": total, "p": price}, axis=1, sort=True).dropna()
+    if both.empty:
+        return None
+    ratio = both["tr"] / both["p"]
+    return ratio.index[0], float(ratio.iloc[0]), ratio.index[-1], float(ratio.iloc[-1])
+
+
 def uncovered_days(benchmark: pd.Series, days) -> int:
     """How many of `days` the benchmark has no value for; 0 means it covers the whole period."""
 
