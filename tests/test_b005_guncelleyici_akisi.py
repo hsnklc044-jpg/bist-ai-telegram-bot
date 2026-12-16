@@ -106,6 +106,8 @@ class World:
             return self.proc(0, self.dirty)
         if cmd[:2] == ["git", "fetch"]:
             return self.proc(self.rc["fetch"])
+        if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:  # S159: checked before the bot is stopped
+            return self.proc(0)
         if cmd[:3] == ["git", "merge", "--ff-only"]:
             if self.rc["merge"] == 0:
                 self.set_live_version(NEW)
@@ -156,6 +158,8 @@ class World:
         m.setattr(g, "latest_green", self.fake_latest_green)
         m.setattr(g, "stop_bot", lambda: self.events.append(("stop", "")))
         m.setattr(g, "start_bot", self.fake_start)
+        # B-041: the updater is also the bot's watchdog; in this world the bot runs, so the watchdog stays out of it
+        m.setattr(g, "bot_processes", lambda: [4242])
         m.setattr(g, "notify", lambda summary: self.notices.append(summary))
         m.setattr(g.time, "sleep", lambda s: None)  # with_network waits 30/60/120 s on a network error
         clock = self.clock
@@ -273,7 +277,8 @@ def test_a_release_that_fails_in_the_stage_is_never_installed(world, failing):
 
     assert code == 1 and summary.startswith(f"KURULMADI: v{NEW} deneme kopyasında başarısız")
     assert "test_x.py::test_a" in summary or failing == "ruff"  # the failed test is named in the Telegram line
-    assert world.untouched_bot() and world.ran("git ") == []
+    # S159: read-only git checks (fetch, merge-base) may run before; nothing is merged, reset or stopped
+    assert world.untouched_bot() and world.ran("git merge ") == [] and world.ran("git reset") == []
     assert world.live_version() == OLD
     assert not world.stage.exists(), "the stage folder was left behind"
     assert world.notices == [summary]
@@ -327,7 +332,8 @@ def test_a_good_release_installs_in_the_one_safe_order(world):
 def test_the_update_runs_only_from_the_green_commit_and_only_as_a_fast_forward(world):
     world.run()
 
-    assert world.ran("git merge") == [f"git merge --ff-only {SHA}"]
+    assert world.ran("git merge ") == [f"git merge --ff-only {SHA}"]
+    assert world.ran("git merge-base") == [f"git merge-base --is-ancestor HEAD {SHA}"]  # S159: before the stop
     assert world.ran("git reset") == [] and world.ran("--force") == []
 
 
@@ -350,24 +356,33 @@ def test_an_unpacked_folder_is_updated_by_copying_not_by_git(world):
     assert world.live_version() == NEW and world.kinds().count("start") == 1
 
 
-@pytest.mark.parametrize("knob, text", [("fetch", "git fetch başarısız"), ("merge", "ileri sarılamadı")])
-def test_a_git_step_that_fails_restarts_the_old_bot_and_keeps_the_old_version(world, knob, text):
-    world.rc[knob] = 1
+def test_a_failed_fetch_never_touches_the_bot_and_keeps_the_old_version(world):
+    world.rc["fetch"] = 1
     code, summary = world.run()
 
-    assert code == 1 and text in summary and summary.startswith("KURULMADI")
+    assert code == 1 and "git fetch başarısız" in summary and summary.startswith("KURULMADI")
+    assert world.live_version() == OLD
+    assert world.untouched_bot()  # S159: the fetch comes before the stop
+    assert world.ran("git reset") == [] and world.ran("git merge ") == []
+
+
+def test_a_merge_that_fails_after_the_stop_restarts_the_old_bot_on_the_old_commit(world):
+    world.rc["merge"] = 1
+    code, summary = world.run()
+
+    assert code == 1 and "ileri sarılamadı" in summary and summary.startswith("KURULMADI")
     assert world.live_version() == OLD
     assert world.kinds().count("stop") == 1 and world.kinds().count("start") == 1  # stopped, then started again
-    assert world.ran("git reset") == []  # nothing was changed, so nothing to roll back
+    assert world.ran("git reset") == [f"git reset --hard {OLD_HEAD}"]  # S159 review: a halfway merge is undone first
 
 
-def test_local_changes_in_the_live_clone_stop_the_update_and_the_old_bot_is_restarted(world):
+def test_local_changes_in_the_live_clone_stop_the_update_and_never_touch_the_bot(world):
     world.dirty = " M core/x.py"
     code, summary = world.run()
 
     assert code == 1 and "yerel değişiklik" in summary
-    assert world.live_version() == OLD and world.ran("git merge") == []
-    assert world.kinds().count("start") == 1
+    assert world.live_version() == OLD and world.ran("git merge ") == []
+    assert world.untouched_bot()  # S159: checked before the stop
 
 
 def test_another_branch_is_never_switched(world):
