@@ -329,6 +329,23 @@ def research_report(
     )
     rows.append(("Momentum walk-forward (test dönemleri)", wf.equity, wf.metrics))
     tested = len(rows)
+    # merkez 16.12.2026, Y4 (K-134 extra line): the same walk-forward choosing on the training Sharpe above cash. Its
+    # results stand only on the extra line; the official row above keeps the raw choice (034c518).
+    wf_cash = walk_forward(
+        frames,
+        lambda p: momentum_signals(
+            frames,
+            lookback=p["lookback"],
+            top_n=p["top_n"],
+            regime=regime if p["regime"] else None,
+            eligible=eligible,
+        ),
+        GRID,
+        base,
+        start=start,
+        end=end,
+        select="sharpe_excess",
+    ) if cash is not None else None
 
     window = wf.equity.index
     xu = bench["close"].loc[window[0]: window[-1]]
@@ -485,7 +502,7 @@ def research_report(
         overfit.report_line({name: equity for name, equity, _ in rows[:tested]}),
         overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]},
                                registered, len(GRID), why, cash=cash),
-        *(_excess_sharpe_lines(rows) if cash is not None else []),
+        *(_excess_sharpe_lines(rows, wf_cash) if cash is not None else []),
         trust.RESEARCH_FIXED_LINE,  # O2 (c): not the second-source file's age (merkez 16.12.2026)
         "",
     ]
@@ -536,16 +553,30 @@ def research_report(
     return "\n".join(lines)
 
 
-def _excess_sharpe_lines(rows) -> list[str]:
-    """K-134's extra lines with a cash model: the Sharpe above cash per row (the table's Sharpe stays raw), and a
-    plain statement that no walk-forward choice above cash was run (merkez 16.12.2026 00:00, Z69)."""
+def _excess_sharpe_lines(rows, wf_cash=None) -> list[str]:
+    """K-134's extra lines with a cash model: the Sharpe above cash per row (the table's Sharpe stays raw), and the
+    walk-forward whose choice is the training Sharpe above cash (merkez 16.12.2026, Y4): its test results and steps.
+    The official walk-forward choice stays on the raw Sharpe, as on 14.11.2026."""
 
     parts = [f"{name} {_num(m.get('sharpe_excess'))}" for name, _, m in rows if m.get("sharpe_excess") is not None]
-    return [
-        "Nakde göre fazla getiriden Sharpe (ek satır, K-134; resmî değer tablodaki ham Sharpe): " + " · ".join(parts),
-        "Nakit üstü walk-forward seçimi: üretilmedi (K-134 ek satırı; ölçüt değil, Z69). Walk-forward seçimi ham "
-        "Sharpe'la, 14.11.2026'daki gibi.",
-    ]
+    lines = ["Nakde göre fazla getiriden Sharpe (ek satır, K-134; resmî değer tablodaki ham Sharpe): "
+             + " · ".join(parts)]
+    if wf_cash is None or not wf_cash.steps:
+        return [*lines, "Nakit üstü walk-forward seçimi (ek satır, K-134): adım yok."]
+    m = wf_cash.metrics
+    lines.append(
+        f"Nakit üstü walk-forward seçimi (ek satır, K-134; ölçüt değil, resmî seçim ham Sharpe): test toplam "
+        f"{_pct(m.get('total_return'))} · yıllık {_pct(m.get('cagr'))} · nakde göre Sharpe "
+        f"{_num(m.get('sharpe_excess'))} · ham Sharpe {_num(m.get('sharpe'))} · MaxDD {_pct(m.get('max_drawdown'))}"
+    )
+    for s in wf_cash.steps:
+        p = s.params
+        lines.append(
+            f"    {s.test_start.date()} – {s.test_end.date()}: {p['lookback']} gün, en iyi {p['top_n']}, rejim "
+            f"{'açık' if p['regime'] else 'kapalı'} | eğitim nakit üstü Sharpe {s.train_sharpe:.2f} | test "
+            f"{_pct(s.test_return)}"
+        )
+    return lines
 
 
 def _basis_lines(rows, xu: pd.Series, window) -> list[str]:
