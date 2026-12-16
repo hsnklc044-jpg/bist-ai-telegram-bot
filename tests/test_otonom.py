@@ -122,6 +122,14 @@ class SummaryTest(unittest.TestCase):
         self.assertNotIn("Bugün kurulum yok.", text)
         self.assertIn("v0.99.113 (17:44)", text)
 
+    def test_the_summary_reads_as_many_rotated_logs_as_the_logger_keeps(self):
+        """Merkez 17.12 (S178): if backupCount changed alone, the summary would silently read too few files."""
+        import re
+        from pathlib import Path
+
+        source = (Path(otonom.__file__).parent / "infrastructure" / "logger.py").read_text(encoding="utf-8")
+        self.assertEqual([int(n) for n in re.findall(r"backupCount=(\d+)", source)], [otonom.ROTATED_LOGS])
+
     def test_the_job_is_scheduled_at_21(self):
         from bot import scheduler
 

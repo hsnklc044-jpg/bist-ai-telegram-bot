@@ -176,13 +176,16 @@ def outside_copy_line(folder: Path | None, now: datetime) -> str:
     return f"{mark} Depo dışı dosyalar: son kopya {at:%d.%m} ({days} gün önce)"
 
 
+ROTATED_LOGS = 5  # logger.py RotatingFileHandler backupCount; a test keeps the two equal (merkez 17.12, S178)
+
+
 def build_summary(now: datetime) -> str:
     from core.reports import slo
 
     # S178: the log rotates at 5 MB (logger.py backupCount=5); the previous version's start line can sit in a
     # rotated file, so read the backups oldest first and the current log last.
     log: list[str] = []
-    for name in [f"quantbist.log.{n}" for n in range(5, 0, -1)] + ["quantbist.log"]:
+    for name in [f"quantbist.log.{n}" for n in range(ROTATED_LOGS, 0, -1)] + ["quantbist.log"]:
         path = LOG_DIR / name
         if path.exists():
             log += path.read_text(encoding="utf-8", errors="replace").splitlines()
