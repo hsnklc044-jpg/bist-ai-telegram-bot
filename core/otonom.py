@@ -179,8 +179,13 @@ def outside_copy_line(folder: Path | None, now: datetime) -> str:
 def build_summary(now: datetime) -> str:
     from core.reports import slo
 
-    log_path = LOG_DIR / "quantbist.log"
-    log = log_path.read_text(encoding="utf-8", errors="replace").splitlines() if log_path.exists() else []
+    # S178: the log rotates at 5 MB (logger.py backupCount=5); the previous version's start line can sit in a
+    # rotated file, so read the backups oldest first and the current log last.
+    log: list[str] = []
+    for name in [f"quantbist.log.{n}" for n in range(5, 0, -1)] + ["quantbist.log"]:
+        path = LOG_DIR / name
+        if path.exists():
+            log += path.read_text(encoding="utf-8", errors="replace").splitlines()
     root = Path(__file__).resolve().parents[1]
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8") if (root / "CHANGELOG.md").exists() else ""
     try:
