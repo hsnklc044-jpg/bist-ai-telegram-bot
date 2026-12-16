@@ -53,6 +53,7 @@ from core.backtest.stats import (
     excess_returns,
     inconsistent_sessions,
     price_index,
+    ratio_ends,
     return_index,
     uncovered_days,
 )
@@ -304,7 +305,11 @@ def research_report(
     official_price = official_price[official_price.index < HOLDOUT_START]
     # K-134's second "ölçülemedi" condition (U12): the return index may not fall against the price index
     broken = inconsistent_sessions(total_index.loc[window[0]: window[-1]], official_price.loc[window[0]: window[-1]])
-    tr = None if uncovered_days(total_index, window) or len(broken) else total_index.loc[window[0]: window[-1]]
+    # Z21 question 10 (merkez 16.12.2026, Y2): TR/P on the window's first and last common session must have risen
+    ends = ratio_ends(total_index.loc[window[0]: window[-1]], official_price.loc[window[0]: window[-1]])
+    flat = ends is None or ends[3] <= ends[1]
+    tr = (None if uncovered_days(total_index, window) or len(broken) or flat
+          else total_index.loc[window[0]: window[-1]])
     if eligible is None:
         # today's list only: an equal-weight hold of stocks that are members
         # *now* is itself survivorship-biased, so it is not shown for "pit"
@@ -361,7 +366,7 @@ def research_report(
         stats = None
         old = bootstrap_excess(excess_returns(equity, bench["close"]), level=level, seed=seed)
         missing = uncovered_days(total_index, equity.index)
-        uncovered, measured = max(uncovered, missing), not missing and not len(broken)
+        uncovered, measured = max(uncovered, missing), not missing and not len(broken) and not flat
         if measured:
             stats = bootstrap_excess(excess_returns(equity, total_index), level=level, seed=seed)
         old_lines.append(f"  {name:<40} " + (
@@ -410,6 +415,13 @@ def research_report(
         lines.append(f"Fazla getiri {UNMEASURED} (K-134): XU100 getiri endeksinin fiyat endeksine oranı {len(broken)} "
                      f"seansta yuvarlama payından fazla düştü (ilk {broken[0]:%d.%m.%Y}); temettü bu oranı yalnız "
                      "artırır, seri fiyat endeksiyle tutarsız.")
+    if ends is not None:
+        lines.append(f"Getiri endeksi ÷ fiyat endeksi oranı (Z21 10. soru): ilk ortak seans {ends[0]:%d.%m.%Y} "
+                     f"{ends[1]:.6f} · son ortak seans {ends[2]:%d.%m.%Y} {ends[3]:.6f}")
+        if flat:
+            lines.append(f"Fazla getiri {UNMEASURED} (Z21 10. soru): oran pencerede artmadı (son ≤ ilk).")
+    elif len(total_index) and len(official_price):
+        lines.append(f"Fazla getiri {UNMEASURED} (Z21 10. soru): pencerede iki endeksin ortak seansı yok.")
     lines += [
         "",
         "Eski ölçüt, yan yana (K-133 (3)): XU100 fiyat endeksine göre fazla getiri. Hisseler temettü dahil, "
