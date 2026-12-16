@@ -202,7 +202,20 @@ def check(day: date, scored: pd.DataFrame, reference: dict, decision: Path = DEC
 def _waiting(path: Path) -> list[str]:
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    except (OSError, ValueError):
+    except OSError:
+        return []
+    except ValueError:
+        # S169 A5: a broken file was read as [] and the next write replaced it, losing what waited. Keep it aside
+        # (the messages can be read from it by hand) and say so in an ERROR line the evening check counts.
+        import logging
+        from datetime import datetime
+
+        kept = path.with_name(f"{path.name}.bozuk-{datetime.now():%Y%m%d-%H%M%S}")
+        try:
+            path.replace(kept)
+        except OSError:
+            kept = path
+        logging.getLogger(__name__).error("S4 bekleyen bildirim dosyası bozuk, kenara alındı: %s", kept)
         return []
 
 
@@ -225,7 +238,12 @@ def mark_sent(message: str, path: Path | None = None) -> None:
     waiting = _waiting(path)
     if message in waiting:
         waiting.remove(message)
-        _write(path, waiting)
+        try:
+            _write(path, waiting)
+        except OSError:  # S169 A5: never out of the send loop; the message stays waiting and goes again
+            import logging
+
+            logging.getLogger(__name__).exception("S4 bildirimi gönderildi olarak işaretlenemedi")
 
 
 def run(day: date) -> list[str]:
