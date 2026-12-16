@@ -52,7 +52,8 @@ class BildirMainTest(unittest.TestCase):
         code, out, err, sender, _ = run(["KURULDU:", "v0.99.166"])
 
         self.assertEqual(code, 0)
-        sender.assert_called_once_with("🤖 Otomasyon\nKURULDU: v0.99.166", SETTINGS.bot_token, SETTINGS.chat_id)
+        sender.assert_called_once_with("🤖 Otomasyon\nKURULDU: v0.99.166", SETTINGS.bot_token, SETTINGS.chat_id,
+                                       source="güncelleyici")  # B-061: logged as the updater's message
         self.assertEqual(err, "")
 
     def test_the_text_is_printed_so_a_failed_send_still_leaves_it_in_the_log(self):
