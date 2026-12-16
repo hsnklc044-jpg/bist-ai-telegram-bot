@@ -59,7 +59,6 @@ from core.backtest.stats import (
 )
 from core.backtest.walkforward import walk_forward
 from core.market import trust
-from core.market.calendar import now_istanbul
 from core.market.universe import BENCHMARK
 from core.strategy.filters import apply_eligibility
 from core.strategy.rules import (
@@ -487,7 +486,7 @@ def research_report(
         overfit.corrected_line({name: equity for name, equity, _ in rows[:tested]},
                                registered, len(GRID), why, cash=cash),
         *(_excess_sharpe_lines(rows) if cash is not None else []),
-        trust.research_line(trust.price_trust(now_istanbul())),
+        trust.RESEARCH_FIXED_LINE,  # O2 (c): not the second-source file's age (merkez 16.12.2026)
         "",
     ]
     lines += _robustness_lines(robust, xu, compute_metrics(xu / xu.iloc[0] * capital).get("cagr"), tr,

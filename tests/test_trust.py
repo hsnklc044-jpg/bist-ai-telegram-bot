@@ -107,7 +107,8 @@ class ResearchVerdictTest(unittest.TestCase):
 
         from core.backtest import research
 
-        self.assertIn("trust.research_line(", inspect.getsource(research))
+        # merkez 16.12.2026, O2 (c): the research report (K-134 path) prints the fixed line instead
+        self.assertIn("trust.RESEARCH_FIXED_LINE", inspect.getsource(research))
 
 
 class WiringTest(unittest.TestCase):
