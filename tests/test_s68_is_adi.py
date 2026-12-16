@@ -29,6 +29,22 @@ def test_a_jobs_refused_send_is_an_error_line_with_the_jobs_name(error, caplog):
     assert "otonom_summary" in lines[0].getMessage()
 
 
+def test_a_jobs_message_is_not_modified_stays_a_warning(caplog):
+    """Merkez 11.12 (Z59): 'Message is not modified' is Telegram saying the edit changed nothing; the message is not
+    lost. As an ERROR it would lock release-gate line 2 and the end-of-day count for nothing."""
+
+    context = SimpleNamespace(error=BadRequest("Message is not modified: specified new message content and reply "
+                                               "markup are exactly the same"),
+                              job=SimpleNamespace(name="screen_watch", chat_id=1))
+    caplog.set_level(logging.DEBUG, logger=handlers.__name__)
+
+    asyncio.run(handlers.on_error(None, context))
+
+    lines = [r for r in caplog.records if r.name == handlers.__name__]
+    assert [r.levelno for r in lines] == [logging.WARNING]
+    assert "screen_watch" in lines[0].getMessage()
+
+
 def test_a_bad_request_outside_a_job_is_still_the_outage_warning(caplog):
     context = SimpleNamespace(error=BadRequest("Message is not modified"))
     caplog.set_level(logging.DEBUG, logger=handlers.__name__)
