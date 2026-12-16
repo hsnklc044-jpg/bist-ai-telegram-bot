@@ -203,7 +203,10 @@ async def on_error(
             # A BadRequest (a NetworkError subclass in python-telegram-bot) is Telegram refusing the message itself,
             # which trying again never fixes: an ERROR like Forbidden and RetryAfter (S68), as the release gate and
             # the end-of-day check only see ERROR lines.
-            log = logger.error if isinstance(context.error, BadRequest) else logger.warning
+            # Merkez 11.12 (Z59): "Message is not modified" only says an edit changed nothing; nothing was lost.
+            refused = isinstance(context.error, BadRequest) and "message is not modified" not in str(
+                context.error).lower()
+            log = logger.error if refused else logger.warning
             log("Telegram'a mesaj gönderilemedi: %s (%s: %s)", job.name, type(context.error).__name__,
                 context.error)
             return
