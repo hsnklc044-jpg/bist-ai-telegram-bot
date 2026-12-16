@@ -108,6 +108,20 @@ class SummaryTest(unittest.TestCase):
             text = otonom.build_summary(NOW)
         self.assertIn("Yarın sıradaki iş: eski is (⚠️ kayıt 01.11 tarihli, güncel değil)", text)
 
+    def test_an_install_after_the_log_rotated_is_seen(self):
+        """S178 (15.12.2026): the log rotated at 03:55 and the previous version's start line stayed in
+        quantbist.log.1; the 21:04 summary said 'Bugün kurulum yok.' although v0.99.181 was installed at 20:47."""
+        logs = otonom.TOOLS_DIR
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "quantbist.log.2").write_text(LOG[0] + "\n", encoding="utf-8")
+        (logs / "quantbist.log.1").write_text(LOG[1] + "\n", encoding="utf-8")
+        (logs / "quantbist.log").write_text(LOG[2] + "\n", encoding="utf-8")
+        with mock.patch("core.reports.slo.measure", return_value=SLO), \
+                mock.patch.object(otonom, "LOG_DIR", logs):
+            text = otonom.build_summary(NOW)
+        self.assertNotIn("Bugün kurulum yok.", text)
+        self.assertIn("v0.99.113 (17:44)", text)
+
     def test_the_job_is_scheduled_at_21(self):
         from bot import scheduler
 
