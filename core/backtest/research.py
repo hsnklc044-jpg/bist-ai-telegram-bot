@@ -92,6 +92,43 @@ GRID = [
 ]
 
 
+K134_TOLERANCE = 0.05  # points: K-134 lets the corrected yearly excess exceed the old one by at most this much
+K134_RULES = 7  # K-134's rule set: the six tested rows and "XU100 al-tut (fiyat endeksi)"
+
+
+def k134_lines(rules: list[tuple[str, float | None, float | None]], unmeasured: str) -> list[str]:
+    """Merkez 16.12.2026, Y3: K-134's mechanical verdict. `rules` is (name, old, corrected) per rule, the yearly
+    excess over the price index and over the return index (fractions; None when not measured). `unmeasured` names
+    the K-134 condition that failed (coverage, question 9 or 10), "" when they hold. Each rule is printed in points
+    with three decimals and its difference corrected − old; the decision uses the unrounded difference. Then one
+    line: "K-134: Geçti" (difference <= 0.05 points for all seven), "K-134: Geçmedi" (one above), "K-134:
+    Ölçülemedi" (a condition failed, a figure is missing, or not seven rules), and a note line under it."""
+
+    lines = [f"K-134 karşılaştırması (yıllık fazla getiri, puan; fark = düzeltilmiş − eski; sınır +{K134_TOLERANCE:.2f}"
+             " puan):"]
+    over: list[str] = []
+    missing: list[str] = []
+    for name, old, new in rules:
+        if old is None or new is None or pd.isna(old) or pd.isna(new):
+            missing.append(name)
+            lines.append(f"  {name:<40} eski {_pts(old)} · düzeltilmiş {_pts(new)} · fark -")
+            continue
+        diff = (new - old) * 100
+        lines.append(f"  {name:<40} eski {old * 100:+.3f} · düzeltilmiş {new * 100:+.3f} · fark {diff:+.3f}")
+        if diff > K134_TOLERANCE:
+            over.append(name)
+    if unmeasured or missing or len(rules) != K134_RULES:
+        why = unmeasured or (f"ölçülmeyen: {', '.join(missing)}" if missing else f"{len(rules)} kural, {K134_RULES} değil")
+        return [*lines, "K-134: Ölçülemedi", f"  neden: {why}"]
+    if over:
+        return [*lines, "K-134: Geçmedi", f"  sınırı aşan: {', '.join(over)}"]
+    return [*lines, "K-134: Geçti", f"  yedi kuralın yedisinde fark ≤ +{K134_TOLERANCE:.2f} puan"]
+
+
+def _pts(x) -> str:
+    return "-" if x is None or pd.isna(x) else f"{x * 100:+.3f}"
+
+
 def _pct(x) -> str:
     return "-" if x is None or pd.isna(x) else f"{x * 100:+.1f}%"
 
@@ -354,6 +391,8 @@ def research_report(
                  + (f" · resmî XU100 getiri endeksi ({len(total_index)} seans): sha256 {index_sha}" if index_sha else "")
                  + (f" · seçenekler: {options}" if options else ""))
     old_lines: list[str] = []
+    k134: list[tuple[str, float | None, float | None]] = []  # Y3: the seven rules' old and corrected excess
+    k134_names = [name for name, _, _ in rows[:tested]] + ["XU100 al-tut (fiyat endeksi)"]
     uncovered = 0
     lines += [
         "",
@@ -369,6 +408,8 @@ def research_report(
         uncovered, measured = max(uncovered, missing), not missing and not len(broken) and not flat
         if measured:
             stats = bootstrap_excess(excess_returns(equity, total_index), level=level, seed=seed)
+        if name in k134_names:
+            k134.append((name, old.mean if old else None, stats.mean if stats else None))
         old_lines.append(f"  {name:<40} " + (
             f"{_pct(old.mean)} [{_pct(old.low)}, {_pct(old.high)}] {old.verdict}" if old else "-"))
         test = (
@@ -427,7 +468,11 @@ def research_report(
         "Eski ölçüt, yan yana (K-133 (3)): XU100 fiyat endeksine göre fazla getiri. Hisseler temettü dahil, "
         "XU100.IS temettüsüz; temettü verimi fazla getiri görünür (B-007).",
         *old_lines,
+        "",
     ]
+    failed = [cond for cond, bad in (("kapsam (K-133 (7))", uncovered), ("9. soru (U12)", len(broken)),
+                                     ("Z21 10. soru", flat)) if bad]
+    lines += k134_lines(k134, ", ".join(failed))
 
     lines += _basis_lines(rows, xu, window)
     registered, why = registered_trials()  # K-137: from the registry, never by hand
