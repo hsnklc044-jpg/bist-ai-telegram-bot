@@ -5,7 +5,7 @@ above cash (KARARLAR 28 (8), Z21 question 8). So with a cash model:
 - the official "sharpe" (table, history.csv) and the walk-forward choice stay on the raw return;
 - the Sharpe above cash is an extra key and an extra report line;
 - the old overfit line (report_line) is the same with or without cash; the corrected DSR line is above cash;
-- the report says that a walk-forward choice above cash was not produced.
+- the walk-forward choice above cash is an extra line (merkez 16.12.2026, Y4; it used to say 'üretilmedi').
 """
 
 import unittest
@@ -106,7 +106,7 @@ class ResearchReportK134Test(unittest.TestCase):
         text_cash = self._report(CASH)
         text_plain = self._report(None)
         self.assertIn("Nakde göre fazla getiriden Sharpe (ek satır, K-134", text_cash)
-        self.assertIn("Nakit üstü walk-forward seçimi: üretilmedi", text_cash)
+        self.assertIn("Nakit üstü walk-forward seçimi (ek satır, K-134", text_cash)  # merkez 16.12.2026, Y4
         self.assertNotIn("Nakde göre fazla getiriden Sharpe (ek satır", text_plain)
         self.assertNotIn("Nakit üstü walk-forward seçimi", text_plain)
 

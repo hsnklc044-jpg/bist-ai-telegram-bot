@@ -52,7 +52,12 @@ def walk_forward(
     train_months: int = 24,
     test_months: int = 6,
     positions_key: str | None = "top_n",
+    select: str = "sharpe",
 ) -> WalkForwardResult:
+    """`select` is the training-curve metric the choice maximises: the raw "sharpe" (the official choice, K-134,
+    034c518) or "sharpe_excess" (above cash, needs a cash model; K-134's extra line, merkez 16.12.2026 Y4). Each
+    step's train_sharpe holds the chosen value of that metric."""
+
     calendar = pd.DatetimeIndex(
         sorted(set().union(*(df.index for df in frames.values() if not df.empty)))
     )
@@ -80,7 +85,7 @@ def walk_forward(
             train = run_backtest(
                 frames, cache[i], cfg(params), start=train_start, end=test_start - pd.Timedelta(days=1)
             )
-            sharpe = train.metrics.get("sharpe", float("-inf"))
+            sharpe = train.metrics.get(select, float("-inf"))
             if sharpe is not None and sharpe > best_sharpe:
                 best_i, best_sharpe = i, sharpe
                 best_missing = int(train.metrics.get("cash_missing_days", 0))
