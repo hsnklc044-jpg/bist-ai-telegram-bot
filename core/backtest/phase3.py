@@ -52,6 +52,10 @@ POLICY_RATE = "data/cash/policy_rate.csv"
 WITHHOLDING = "data/cash/withholding.csv"
 STRICT_SPREAD = 0.03  # plan change 1: the verdict must also hold 3 points below the policy rate
 MIN_WINNING_YEARS = 3
+# B-008 / K-135 (merkez Z48 kararı (a), 10.12.2026): the pre-registration says "equal weight every month". The
+# engine can do it (BacktestConfig.rebalance_monthly); this switch is OFF (tip A). Tip B is the single commit that
+# turns it on; which tip counts for the verdict is the owner's answer in the 18.12 package.
+REBALANCE_MONTHLY = False
 # second eye on b1ee9b5 (item 8): H1 on both universes, labelled; no official verdict until the owner decides
 D1_SUFFIX = " [D1 evreni, düzeltilmiş kod]"
 ORIGINAL_SUFFIX = " [özgün evren, bilgi satırı: ileriye bakış içerir]"
@@ -96,8 +100,8 @@ def _xu(bench, equity, capital):
     return compute_metrics(_xu_curve(bench, equity, capital))
 
 
-def evaluate(frames, bench, eligible, seed: int = 0) -> dict:
-    config = BacktestConfig(max_positions=POSITIONS)
+def evaluate(frames, bench, eligible, seed: int = 0, rebalance_monthly: bool = False) -> dict:
+    config = BacktestConfig(max_positions=POSITIONS, rebalance_monthly=rebalance_monthly)
     runs = {s: run_backtest(frames, _signals(frames, eligible), config, start=s) for s in STARTS}
     main = runs[STARTS[0]]
     level = bonferroni_level(HYPOTHESES)
@@ -154,9 +158,9 @@ def judge_h1(bench) -> tuple[str, list[dict]]:
     text and the history rows, the D1 row first."""
 
     frames, _, eligible = _universe("pit")
-    corrected = evaluate(frames, bench, eligible)
+    corrected = evaluate(frames, bench, eligible, rebalance_monthly=REBALANCE_MONTHLY)
     frames, _, eligible = _universe("pit", holdout_cut=False)
-    original = evaluate(frames, bench, eligible)
+    original = evaluate(frames, bench, eligible, rebalance_monthly=REBALANCE_MONTHLY)
     return (report(corrected, pending=True) + "\n" + extra_report(original),
             records(corrected, pending=True) + records(original, extra=True))
 
@@ -319,5 +323,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["D1_SUFFIX", "H2", "H3", "IndexRule", "ORIGINAL_SUFFIX", "PENDING_VERDICT", "evaluate", "evaluate_index",
+__all__ = ["D1_SUFFIX", "H2", "H3", "IndexRule", "ORIGINAL_SUFFIX", "PENDING_VERDICT", "REBALANCE_MONTHLY", "evaluate", "evaluate_index",
            "extra_report", "index_records", "judge_h1", "records", "report", "report_index"]
