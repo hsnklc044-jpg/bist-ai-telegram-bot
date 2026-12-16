@@ -115,7 +115,10 @@ class D3MonthlyRebalanceTest(unittest.TestCase):
 class D3CallersTest(unittest.TestCase):
     """S93 (6): 44f680e said "the K-135 measurement turns it on", but no caller does. The claim is corrected in the
     engine's documentation, not wired: H4 and H5 run only in a4, which computes nothing before 27.04.2027 (its
-    budget rule), and a switch in the weekly a3/a4 runs would repeat K-135 every week (K-133 (1): one trial)."""
+    budget rule), and a switch in the weekly a3/a4 runs would repeat K-135 every week (K-133 (1): one trial).
+
+    TIP B (merkez 16.12.2026 20:52): bu uç canlıya kurulmaz; canlıdaki koruma A biçimiyle durur. On this tip only, a3's
+    H1 turns the switch on, for the single official run the owner may choose in the 18.12 package."""
 
     def test_it_is_off_by_default_and_no_caller_turns_it_on(self):
         self.assertFalse(BacktestConfig().rebalance_monthly)
@@ -128,12 +131,12 @@ class D3CallersTest(unittest.TestCase):
         self.assertEqual(users, ["core/backtest/engine.py", "core/backtest/phase3.py"])
         from core.backtest import phase3
 
-        self.assertIs(phase3.REBALANCE_MONTHLY, False)
+        self.assertIs(phase3.REBALANCE_MONTHLY, True)  # tip B only; never installed
 
     def test_the_engine_documents_that_no_caller_turns_it_on(self):
         doc = " ".join(engine.__doc__.split())
-        self.assertIn("No caller turns it on", doc)
-        self.assertIn("the single K-135 measurement sets it itself", doc)
+        self.assertIn("One caller turns it on: a3's H1", doc)
+        self.assertIn("tip A keeps it off", doc)
 
 
 if __name__ == "__main__":
