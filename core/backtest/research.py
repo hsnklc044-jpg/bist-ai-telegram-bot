@@ -660,6 +660,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189: the 18.12 command redirects stdout (cp1254); k134_lines prints signs cp1254 lacks
     args = build_parser().parse_args(argv)
 
     if args.price_fixes:
