@@ -1,9 +1,10 @@
-"""Merkez 16.12.2026, O2: three label fixes in the research report.
+"""Merkez 16.12.2026, O2: four label fixes in the research report.
 
 (b) The walk-forward border line says that each test piece earns no interest on its first session (the engine
     pays interest only from the previous close, engine.py: prev_day is None on a piece's first session).
 (c) On the K-134 path (research_report) the data-trust line is fixed: it does not depend on the age of
     logs/price_second_source.json (trust.price_trust), and the word "geçti" does not appear in it.
+(d) The border line claims no direction for the liquidation's effect (merkez 16.12.2026 21:21, Z69): no "temkinli".
 (e) The corrected DSR label says it is measured on the return above cash ("nakde göre fazla getiriden") when a
     cash model is given; without one the label does not claim it.
 """
@@ -30,6 +31,14 @@ class BorderLineTest(unittest.TestCase):
         text = z66.ResearchReportWithCashTest._report(None, CASH)
         border = next(ln for ln in text.splitlines() if "Walk-forward sınırı " in ln)
         self.assertIn("her test parçasının ilk seansında faiz yok", border)
+
+    def test_the_border_line_claims_no_direction(self):
+        for cash in (CASH, None):
+            text = z66.ResearchReportWithCashTest._report(None, cash)
+            border = next(ln for ln in text.splitlines() if "Walk-forward sınırı " in ln)
+            self.assertNotIn("temkinli", border)
+            self.assertIn("sınır başına en çok bir gidiş-dönüş maliyeti; tasfiyenin sonuca etkisinin yönü belirsiz "
+                          "(Z69)", border)
 
 
 

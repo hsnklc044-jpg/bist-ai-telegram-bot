@@ -532,7 +532,8 @@ def research_report(
     if wf.steps:
         lines.append(
             f"  Walk-forward sınırı {len(wf.steps) - 1}: her sınırda açık pozisyonlar tasfiye edilir, sonraki parça "
-            "nakitle başlar; sınır başına en çok bir gidiş-dönüş maliyeti (stratejiye karşı temkinli yön, Z66 (3))"
+            "nakitle başlar; sınır başına en çok bir gidiş-dönüş maliyeti; tasfiyenin sonuca etkisinin "
+            "yönü belirsiz (Z69)"  # merkez 16.12.2026 21:21, O2 (d): no direction claimed
             # merkez 16.12.2026, O2 (b): a piece starts a fresh run, whose interest begins from its first close
             + ("; her test parçasının ilk seansında faiz yok (faiz önceki kapanıştan işler)." if cash is not None
                else ".")
