@@ -26,7 +26,15 @@ class _SecretFreeFormatter(logging.Formatter):
     does), so the finished text of every record is scrubbed, whoever logged it."""
 
     def format(self, record: logging.LogRecord) -> str:
-        return scrub_secrets(super().format(record))
+        text = scrub_secrets(super().format(record))
+        # S169 A6: the configured token whatever its shape, as written and URL-encoded
+        token = (os.environ.get("BOT_TOKEN") or "").strip()
+        if len(token) >= 5:
+            from urllib.parse import quote
+
+            for form in {token, quote(token, safe="")}:
+                text = text.replace(form, "[gizli]")
+        return text
 
 
 def _configure() -> None:
