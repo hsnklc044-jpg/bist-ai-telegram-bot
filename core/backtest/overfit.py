@@ -161,7 +161,9 @@ def corrected_line(equities: dict[str, pd.Series], registered: int | None, grid:
     """The extra line under report_line (audit B-034, K-137): the DSR with N = registered trials + grid.
     `registered` is the experiment registry's count (research.registered_trials); None with `why` when there is none."""
 
-    head = "Düzeltilmiş DSR (bilgi, B-034; N = kayıtlı deneme + ızgara): "
+    # merkez 16.12.2026, O2 (e): with a cash model the label says what the DSR is measured on
+    above = "nakde göre fazla getiriden; " if cash is not None else ""
+    head = f"Düzeltilmiş DSR (bilgi, B-034; {above}N = kayıtlı deneme + ızgara): "
     if registered is None:
         return head + f"hesaplanmadı, {why or 'kayıtlı deneme sayısı yok'}"
     n = trial_count(registered, grid)
