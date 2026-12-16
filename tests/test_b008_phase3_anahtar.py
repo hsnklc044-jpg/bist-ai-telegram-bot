@@ -17,8 +17,8 @@ from tests.test_phase3 import _frame, market
 
 
 class SwitchDefaultTest(unittest.TestCase):
-    def test_the_switch_exists_and_is_off_by_default(self):
-        self.assertIs(phase3.REBALANCE_MONTHLY, False)
+    def test_tip_b_turns_the_switch_on(self):
+        self.assertIs(phase3.REBALANCE_MONTHLY, True)
 
     def test_evaluate_passes_the_default_to_every_engine_run(self):
         frames, bench, eligible = market(-0.0005)

@@ -28,12 +28,12 @@ Rules that keep the test honest:
   is equity / max_positions (empty slots stay in cash), and it is
   worked out at the same open it trades at: a little idealised against
   the next-open rule above.
-  No caller turns it on (S93 (6)): a3, a4, research and every other
-  result are as before (K-133 (4)). 44f680e's "the K-135 measurement
-  turns it on" was a plan, not code: the single K-135 measurement sets
-  it itself (BacktestConfig(rebalance_monthly=True)), once, after
-  18.12.2026 (K-133 (1)). H4 and H5 run only in a4, which computes
-  nothing before 27.04.2027 (its budget rule).
+  One caller turns it on: a3's H1 (core/backtest/phase3.py,
+  REBALANCE_MONTHLY = True on tip B, merkez Z48 decision (a), 10.12.2026;
+  tip A keeps it off, and which tip counts is the owner's answer in the
+  18.12 package). a3's H2 and H3, a4, research and every other result
+  are as before (S93 (6), K-133 (4)). H4 and H5 run only in a4, which
+  computes nothing before 27.04.2027 (its budget rule).
 """
 
 from __future__ import annotations
