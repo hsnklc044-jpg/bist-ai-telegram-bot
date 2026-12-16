@@ -123,7 +123,12 @@ class D3CallersTest(unittest.TestCase):
         users = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py")
                        if not {"tests", ".venv", ".git"} & set(p.relative_to(root).parts)
                        and "rebalance_monthly" in p.read_text(encoding="utf-8"))
-        self.assertEqual(users, ["core/backtest/engine.py"])
+        # Merkez 16.12.2026 20:52 (B-008 / S93 (6)): phase3 carries the B-008 switch (Z52) but keeps it OFF, so no
+        # caller turns it on and the weekly a3 run never repeats K-135 (K-133 (1)). Tip B is never installed.
+        self.assertEqual(users, ["core/backtest/engine.py", "core/backtest/phase3.py"])
+        from core.backtest import phase3
+
+        self.assertIs(phase3.REBALANCE_MONTHLY, False)
 
     def test_the_engine_documents_that_no_caller_turns_it_on(self):
         doc = " ".join(engine.__doc__.split())
