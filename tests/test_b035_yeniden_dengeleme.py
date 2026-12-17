@@ -1,13 +1,13 @@
 """B-035 / K-135: the accounting invariants also hold with monthly rebalancing switched on.
 
-`tests/test_b035_muhasebe_degismezleri.py` pins that the engine's books add up (equity change = sum of trade profits plus
-the liquidation cost of what is still open, cash never negative, no leverage). D3 (audit B-008, K-135) adds
+`tests/test_b035_muhasebe_degismezleri.py` pins that the engine's books add up (equity change = sum of trade profits, the
+exit cost of what is still open being in the curve since Z66 (3); cash never negative, no leverage). D3 (audit B-008, K-135) adds
 `BacktestConfig.rebalance_monthly`: on the first session of each month every held position is resized to one slot, sales
 first, purchases cut to the cash there is, partial sales written as their own trades. That is new accounting, so the
 same invariants are run against it, with several settings and several markets.
 
-This file is written for the branch that has the option and skips on one that has not (the test package branch is
-based on a commit before D3). Stacked on D3 it runs by itself; nothing needs to be edited then.
+Written 02.12 to skip on a branch without the option; since D3 is in this branch the skip is gone and the option's
+presence is asserted instead, so the 18 tests can never be skipped silently (merkez 17.12.2026).
 
 Checked on the stacked branch (02.12.2026) by breaking the rebalance three ways (no cash debit on a purchase, no cash credit
 on a sale, no scaling to the cash there is): each turned all 18 invariant tests red. The rebalance really trades: 16 to 30
@@ -22,10 +22,9 @@ import pytest
 from core.backtest.engine import BacktestConfig, run_backtest
 from tests.test_b035_muhasebe_degismezleri import momentum_rule, profit, random_market
 
-pytestmark = pytest.mark.skipif(
-    "rebalance_monthly" not in getattr(BacktestConfig, "__dataclass_fields__", {}),
-    reason="BacktestConfig has no rebalance_monthly yet (D3, K-135)",
-)
+
+def test_the_option_is_there():
+    assert "rebalance_monthly" in BacktestConfig.__dataclass_fields__  # D3, K-135: no silent skip
 
 SETTINGS = {
     "default": {},
@@ -55,9 +54,7 @@ def run(setting, offset, rebalance=True):
 @pytest.mark.parametrize("setting,offset", list(itertools.product(SETTINGS, MARKETS.values())))
 def test_books_add_up_cash_stays_positive_and_shares_stay_positive(setting, offset):
     config, result = run(setting, offset)
-    cost = config.commission + config.slippage
-    liquidation = sum(t.shares * t.exit_price * cost / (1 - cost) for t in result.trades if t.exit_reason == "end")
-    gap = result.equity.iloc[-1] - config.initial_capital - (sum(profit(t) for t in result.trades) + liquidation)
+    gap = result.equity.iloc[-1] - config.initial_capital - sum(profit(t) for t in result.trades)  # Z66 (3)
 
     assert result.trades
     assert abs(gap) < 1e-6, f"books do not add up, gap {gap:.8f}"

@@ -9,11 +9,13 @@ The invariants use the engine's public output only (equity, trades, exposure):
 1. A buy and a sell at a flat price cost exactly two sides (commission + slippage each), not one, not three.
 2. Capital is split into equal slots and nothing is bought beyond the capital (no leverage).
 3. Cash never goes negative: exposure (invested / equity) stays within 0..1.
-4. Books add up: final equity - initial capital = sum of trade profits (+ the liquidation cost of positions
-   still open at the end, which the curve does not pay: B-056).
+4. Books add up: final equity - initial capital = sum of trade profits. Positions still open at the end are
+   booked with their exit cost in the last equity point (Z66 (3), 0b1d18b / ab23868; K-135 "tasfiye maliyeti
+   eğriye"), so the curve and the trade list pay the same exit cost (B-056 closed).
 
-Test 4b pins the CURRENT behaviour of B-056 (the curve is marked at the last close, the trade list pays the
-exit cost). K-135 changes this on purpose; that change must update test 4b in the same commit.
+Test 4b pins that behaviour: the exit cost of a position open at the end is in the curve, and its size is
+shares * last close * cost. Before Z66 (3) it pinned the old behaviour (exit cost missing from the curve); it was
+updated in a later, separate commit, not in the Z66 (3) commit itself (merkez 17.12.2026).
 """
 
 import unittest
@@ -151,30 +153,24 @@ class BooksAddUpTest(unittest.TestCase):
         for name, config in CashNeverNegativeTest.CONFIGS.items():
             with self.subTest(config=name):
                 result = run_backtest(random_market(), momentum_rule, config)
-                cost = config.commission + config.slippage
                 profits = sum(profit(t) for t in result.trades)
-                # the curve is marked at the last close, the trade list also pays the exit cost (B-056)
-                liquidation = sum(
-                    t.shares * t.exit_price * cost / (1 - cost) for t in result.trades if t.exit_reason == "end"
-                )
+                # the curve and the trade list both pay the exit cost of what is open at the end (Z66 (3), B-056)
                 self.assertGreater(len(result.trades), 0)
-                self.assertAlmostEqual(
-                    result.equity.iloc[-1] - config.initial_capital, profits + liquidation, delta=1e-6
-                )
+                self.assertAlmostEqual(result.equity.iloc[-1] - config.initial_capital, profits, delta=1e-6)
 
-    def test_current_behaviour_exit_cost_of_an_open_position_is_not_in_the_curve(self):
-        """Pins B-056 as it is today. K-135 changes it; update this test in that same commit."""
+    def test_exit_cost_of_an_open_position_is_in_the_curve(self):
+        """Z66 (3) (0b1d18b / ab23868, K-135): the last equity point pays the exit cost of a position still open."""
 
         config = BacktestConfig(max_positions=1)
         result = run_backtest({"A": flat_frame()}, on_days(enter_day=1), config)
 
         trade = result.trades[0]
         self.assertEqual(trade.exit_reason, "end")
-        marked_profit = trade.shares * (100.0 - trade.entry_price)  # curve: last close, no exit cost
-        self.assertAlmostEqual(result.equity.iloc[-1] - config.initial_capital, marked_profit, places=6)
+        marked_profit = trade.shares * (100.0 - trade.entry_price)  # at the last close, before the exit cost
+        self.assertAlmostEqual(result.equity.iloc[-1] - config.initial_capital, profit(trade), places=6)
         self.assertAlmostEqual(
             marked_profit - profit(trade), trade.shares * 100.0 * COST, places=6
-        )  # the missing exit cost
+        )  # the exit cost, now in the curve
 
 
 if __name__ == "__main__":
