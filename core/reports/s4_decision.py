@@ -206,7 +206,12 @@ def _waiting(path: Path, level: int = 40) -> list[str] | None:
     import logging
 
     try:
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        if not isinstance(data, list) or not all(isinstance(m, str) for m in data):
+            # independent read 17.12: valid JSON of the wrong shape (a dict raised TypeError out of pending(),
+            # numbers would have been sent as messages) is a broken file like a cut one
+            raise ValueError("S4 waiting file is not a list of strings")
+        return data
     except OSError:
         logging.getLogger(__name__).log(level, "S4 bekleyen bildirim dosyası okunamadı, yazılmayacak: %s", path)
         return None
