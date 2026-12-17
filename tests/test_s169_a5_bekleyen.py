@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from core.reports import s4_decision
 
 
@@ -88,3 +90,19 @@ def test_a_broken_file_that_cannot_be_set_aside_is_not_overwritten(tmp_path, mon
 
     assert s4_decision.pending(["yeni"], path) == ["yeni"]
     assert path.read_text(encoding="utf-8") == '["ilk karar", "S5 bild'
+
+
+# --- independent read 17.12 (remote session): valid JSON of the wrong shape is a broken file too -------------
+
+
+@pytest.mark.parametrize("content", ['{"a": 1}', "[1, 2]", '["ok", 3]', "null", '"text"'])
+def test_a_waiting_file_of_the_wrong_shape_is_kept_aside(tmp_path, content):
+    """A dict raised TypeError out of pending(); a list of numbers would have been sent as messages."""
+    path = tmp_path / "s4_bekleyen_bildirim.json"
+    path.write_text(content, encoding="utf-8")
+
+    assert s4_decision.pending(["yeni"], path) == ["yeni"]
+
+    kept = list(tmp_path.glob("s4_bekleyen_bildirim.json.bozuk*"))
+    assert len(kept) == 1 and kept[0].read_text(encoding="utf-8") == content
+    assert json.loads(path.read_text(encoding="utf-8")) == ["yeni"]
