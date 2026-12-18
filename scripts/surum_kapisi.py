@@ -49,6 +49,9 @@ ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup
          "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
 RANK = {"✅": 0, "❔": 1, "⚠️": 2, "🛑": 3}
 EXTERNAL_LOGGERS = ("yfinance",)  # B-040: their ERROR lines are counted in row 2, they do not close it
+# S195 (owner 18.12.2026, G option 1): this one ERROR line is not counted in row 2, only while the live SHA is
+# the one it happened on; the first install changes the live SHA and the exception has no effect after it.
+ONE_TIME_EXCEPTION = ("2026-12-17 15:35:36", "bot.handlers", "4da1da773fee76f1c489f9755c7214525d2b7cff")
 
 
 # --- pure rules (tested) --------------------------------------------------------------------------
@@ -128,12 +131,24 @@ def external_error(line: str) -> bool:
     return any(name == lib or name.startswith(lib + ".") for lib in EXTERNAL_LOGGERS)
 
 
-def live_health(log_lines: list[str], beats: list[datetime], version: str) -> tuple[bool, str]:
+def one_time_exception(line: str, live_sha: str | None) -> bool:
+    """S195: the exact line (time to the second, ERROR, logger bot.handlers) on the live SHA it happened on."""
+
+    when, logger, sha = ONE_TIME_EXCEPTION
+    parts = line.split(" | ", 3)
+    return (live_sha == sha and len(parts) == 4 and parts[0][:19] == when and parts[1].strip() == "ERROR"
+            and parts[2].strip() == logger)
+
+
+def live_health(log_lines: list[str], beats: list[datetime], version: str,
+                live_sha: str | None = None) -> tuple[bool, str]:
     starts = [ln for ln in log_lines if f"QuantBIST v{version} Telegram bot started" in ln]
     if not starts:
         return False, f"v{version} için 'Telegram bot started' satırı yok"
     started = datetime.fromisoformat(starts[-1][:19])
     since = [ln for ln in log_lines if ln[:19] >= started.isoformat(sep=" ") and "| ERROR |" in ln]
+    excepted = [ln for ln in since if one_time_exception(ln, live_sha)]
+    since = [ln for ln in since if ln not in excepted]
     external = [ln for ln in since if external_error(ln)]
     errors = [ln for ln in since if not external_error(ln)]
     after = [b for b in beats if b.replace(tzinfo=None) >= started]
@@ -141,7 +156,9 @@ def live_health(log_lines: list[str], beats: list[datetime], version: str) -> tu
     return ok, (f"v{version} başlangıç {started:%d.%m %H:%M}; sonrasında {len(after)} yaşam sinyali, {len(errors)} ERROR"
                 + (f" (ilk: {errors[0][:100]})" if errors else "")
                 + (f"; dış kaynak ERROR {len(external)} (yfinance, satır 2'yi kapatmaz; veri tazeliği satır 3'te)"
-                   if external else ""))
+                   if external else "")
+                + (f"; tek seferlik istisna {len(excepted)} (S195, sahip 18.12: {excepted[0][:19]} bot.handlers)"
+                   if excepted else ""))
 
 
 def nothing_pending(tip: str, head: str, tip_version: str | None, live_version: str) -> bool:
@@ -282,7 +299,7 @@ def main(argv: list[str]) -> int:
     log = read_bot_log(LIVE / "logs")
     beats = [datetime.fromisoformat(r.split(",")[0])
              for r in (LIVE / "logs" / "heartbeats.csv").read_text(encoding="utf-8").splitlines()[1:] if r]
-    ok, detail = live_health(log, beats, version)
+    ok, detail = live_health(log, beats, version, head)
     check("2 canlı sürüm sağlıklı", ok, f"canlı {head[:7]} {detail}")
 
     current = _slo_now()

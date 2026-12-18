@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.184 – 18.12.2026 (ölçüm hattı D1–D4 ve kapı satır 2'nin tek seferlik S195 istisnası)
+- Ölçüm hattı (ölçüm dalı f85fb7e'nin değişiklikleri canlı sürümün üstüne taşındı): B-009 (hisse evreni yalnız 02.11.2026 öncesi mumlarla, D1), B-007, B-034, B-008 için kapalı "her ay eşit ağırlık" anahtarı; S105, S106 (sıfır ya da eksi fiyatlı mum depoya yazılmaz); geçmiş veri testlerinde son gün açık kalan pozisyonun satış maliyeti eğride (K-135). Botun günlük sinyalleri değişmez; /performans raporuna "D1 evreni" ek sütunu gelir.
+- Kapı satır 2 (S195, sahibin 18.12 G cevabı, 1. seçenek): 17.12.2026 15:35:36 bot.handlers ERROR satırı, yalnız canlı sürüm 4da1da7 iken sayılmaz. İlk kurulum canlı SHA'yı değiştirdiği için istisna ondan sonra etkisizdir; öteki satırlar ve öteki ERROR'lar aynen geçerli. Kapı çıktısı istisnayı "tek seferlik istisna 1 (S195 …)" diye yazar.
+- Doğrulama: `tests/test_s195_kapi_istisna.py` (önce kırmızı: 5 test), tam test paketi ve CI.
+
 ## v0.99.183 – 15.12.2026 (belge birimi: Z49 olumlu kurallar, ders defteri aktarımı, güncel tur takvimi ve olgunluk)
 - Z49 (sahibin KARARLAR 27'si): kuyruk boşsa olgunluk satırı açan iş seçilir; yeni hata yoksa akşam tekrarı kanıtlı tek satır (K-141 eki: yalnız "Kanıt:" doluysa ve o gün yeni hata yoksa); paket dışı notu.
 - `docs/DERS_DEFTERI.md`: taslağın 78-136. satırları aktarıldı (aktarım notu 5).
