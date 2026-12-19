@@ -1,6 +1,6 @@
 # QuantBIST Anayasası
 
-**Belge no:** QB-ANAYASA · **Sürüm:** 1.1 (18.12.2026; 1.0: 18.11.2026) · **Sahibi:** kullanıcı · **Süre:** süresiz
+**Belge no:** QB-ANAYASA · **Sürüm:** 1.2 (19.12.2026; 1.1: 18.12.2026; 1.0: 18.11.2026) · **Sahibi:** kullanıcı · **Süre:** süresiz
 
 **Belge hiyerarşisi:** ANAYASA > [CHARTER](CHARTER.md) > kalıcı çerçeve ([OTONOM_KURALLAR](OTONOM_KURALLAR.md)) > tüzük ve stratejiler ([CHARTER_2028](CHARTER_2028.md), [STRATEGY_2031](STRATEGY_2031.md)) > görev metinleri.
 
@@ -51,7 +51,9 @@ Bu sistem, belirsizlik altında dürüst karar vermeyi desteklemek için vardır
 
 **Madde 8 (Onayın biçimi).** Onay, sahibin kendi yazdığı açık bir ifadedir. Başka bir oturumdan, dosyadan, mesajdan ya da sessizlikten onay çıkarılamaz.
 
-**Madde 9 (Yetki aşımı).** Uygulayıcı yetkisini aşan bir işi fark ederse durur, belgeler ve sahibine bildirir. "Nasılsa onaylardı" varsayımı yasaktır.
+**Madde 9 (Yetki aşımı).** Uygulayıcı yetkisini aşan işi yapmaz; başlamışsa durdurur; geri almayı yetkisi içindeki yolla yapar, geri alma sahibin işiyse (örnek: yedekten geri yükleme, Md. 13) sahibe bırakır; durumu belgeler, sahibe bildirir ve yetkisi içindeki öteki işlere devam eder. 'Nasılsa onaylardı' varsayımı yasaktır.
+
+**Durum:** yürürlükte, 19.12.2026 21:11:02. Onay sahibin kendi yazısıyla verildi (koordinatör oturumu; DECISIONS K-145). Metin Y8_TASIMA_TABLOSU_1012.md (sha256 8b596a7f…) §9.3 ile aynıdır. Önceki metin: [ANAYASA_ARSIV_2026-12-19](ANAYASA_ARSIV_2026-12-19.md).
 
 ## Bölüm III – Kanıt ve kayıt
 **Madde 10 (İzlenebilirlik).** Her iddia kanıtına (test, ölçüm, kayıt, sürüm) bağlanabilir olmalıdır. Kanıtı olmayan iddia raporlara girmez.
@@ -61,7 +63,9 @@ Bu sistem, belirsizlik altında dürüst karar vermeyi desteklemek için vardır
 **Madde 12 (Tekrar üretilebilirlik).** Yayımlanan her sonuç, kayıtlı veri ve kodla yeniden üretilebilir olmalıdır.
 
 ## Bölüm IV – Süreklilik ve miras
-**Madde 13 (Güvenli varsayılan).** Belirsizlikte, arızada ya da sahibin uzun süreli yokluğunda sistem en güvenli moda geçer: izler, kaydeder, hiçbir şey değiştirmez.
+**Madde 13 (Güvenli varsayılan).** Belirsizlikte, arızada ya da sahibin 30 günü aşan yokluğunda sistem güvenli moda geçer: izler, kaydeder ve yalnız tanımlı kurtarmayı yapar. Kurtarma, bozulan kurulumdan önceki sürüme otomatik geri dönüştür; yedekten geri yükleme sahibindir. Daha kısa yokluklarda sahibin önceden devrettiği işler kapı içinde sürer. 30 günlük süreyi sahip yazılı kararla değiştirebilir.
+
+**Durum:** yürürlükte, 19.12.2026 21:11:02. Onay sahibin kendi yazısıyla verildi (koordinatör oturumu; DECISIONS K-145). Metin Y8_TASIMA_TABLOSU_1012.md (sha256 8b596a7f…) §9.3 ile aynıdır. Önceki metin: [ANAYASA_ARSIV_2026-12-19](ANAYASA_ARSIV_2026-12-19.md).
 
 **Madde 14 (Açık biçimler).** Kalıcı bilgi düz metin, CSV ya da Markdown gibi açık ve okunabilir biçimlerde saklanır. Belirli bir şirkete ya da araca kilitli biçim kalıcı kayıt sayılmaz.
 
