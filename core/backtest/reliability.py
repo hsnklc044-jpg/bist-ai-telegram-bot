@@ -256,6 +256,10 @@ def _builder(rule: str, regime: pd.Series):
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     from core.backtest.run import HOLDOUT_START, load_frames, tradable_symbols
     from core.market.universe import BENCHMARK
     from core.strategy.rules import regime_filter

@@ -263,6 +263,10 @@ def _approved_fixes(path: Path | None) -> tuple[Path | None, str | None]:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     parser = argparse.ArgumentParser(description="Research under four data scenarios (A-D).")
     parser.add_argument("--price-fixes", type=Path, default=None)
     parser.add_argument("--start", default=DEFAULT_START)

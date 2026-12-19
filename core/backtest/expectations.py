@@ -137,6 +137,10 @@ def load(path: Path | str | None = None, universe: str = OFFICIAL) -> dict[tuple
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     parser = argparse.ArgumentParser(description="Past results of the technical views (live reference).")
     parser.add_argument("--start", default=DEFAULT_START)
     parser.add_argument("--out", type=Path, default=None)

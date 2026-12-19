@@ -415,6 +415,10 @@ def _store_closes(symbol: str) -> pd.Series:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     import argparse
 
     p = argparse.ArgumentParser(description="Tahmin defteri: süresi dolan otomatik satırları işaretle, karneyi yaz.")

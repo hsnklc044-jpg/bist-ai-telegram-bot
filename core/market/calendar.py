@@ -192,6 +192,10 @@ def check_against_candles(candles: pd.DatetimeIndex, path: Path | str | None = N
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     from core.market import store
     from core.market.universe import BENCHMARK
 
