@@ -1,6 +1,6 @@
 # QuantBIST Anayasası
 
-**Belge no:** QB-ANAYASA · **Sürüm:** 1.0 (18.11.2026) · **Sahibi:** kullanıcı · **Süre:** süresiz
+**Belge no:** QB-ANAYASA · **Sürüm:** 1.1 (18.12.2026; 1.0: 18.11.2026) · **Sahibi:** kullanıcı · **Süre:** süresiz
 
 **Belge hiyerarşisi:** ANAYASA > [CHARTER](CHARTER.md) > kalıcı çerçeve ([OTONOM_KURALLAR](OTONOM_KURALLAR.md)) > tüzük ve stratejiler ([CHARTER_2028](CHARTER_2028.md), [STRATEGY_2031](STRATEGY_2031.md)) > görev metinleri.
 
@@ -11,9 +11,9 @@ Bu belgeyle çelişen her alt belge, çelişen kısmı bakımından geçersizdir
 ## Başlangıç
 Bu sistem, belirsizlik altında dürüst karar vermeyi desteklemek için vardır. Teknoloji, model ve piyasa değişebilir. Aşağıdaki ilkeler değişmez.
 
-## Amaç (TASLAK, yürürlükte değil)
+## Amaç
 
-**Durum:** sahibin önerisi 19.11.2026 (DECISIONS K-111). Değişiklik usulü (Md. 17) gereği 7 günlük soğuma süresi **26.11.2026**'da biter. Sahip o tarihte ya da sonrasında ayrıca "onaylıyorum" yazarsa yürürlüğe girer; yazmazsa taslak kalır. Onaylanana kadar yalnız yön bilgisidir ve hiçbir iş planını tek başına değiştirmez.
+**Durum:** yürürlükte, 18.12.2026 22:59. Onay sahibin kendi yazısıyla verildi (koordinatör oturumu; DECISIONS K-143). Metin 19.11.2026 taslağıyla (392c3e9, satır 18–28) aynıdır. Önceki metin: [ANAYASA_ARSIV_2026-12-18](ANAYASA_ARSIV_2026-12-18.md).
 
 > **Amaç.** QuantBIST'in amacı, Borsa İstanbul için kurulmuş en dürüst ve en sağlam kural tabanlı araştırma sistemi olmaktır.
 >
