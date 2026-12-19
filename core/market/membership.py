@@ -153,6 +153,10 @@ def ever_members(events=None, stable=None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     parser = argparse.ArgumentParser(description="BIST 100 point-in-time membership")
     parser.add_argument("--current", help="text file with today's official BIST 100 tickers (any separator)")
     parser.add_argument("--on", default=None, help="date of that list (default: today)")

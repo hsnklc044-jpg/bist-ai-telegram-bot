@@ -133,6 +133,10 @@ def diagnose(
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     parser = argparse.ArgumentParser(description="Explain the momentum rule's deepest drawdown.")
     parser.add_argument("--start", default=DEFAULT_START)
     parser.add_argument("--positions", type=int, default=10)

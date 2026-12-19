@@ -464,6 +464,10 @@ def format_suspects(found: list[dict], since: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     import argparse
 
     parser = argparse.ArgumentParser(description="Price data quality report")

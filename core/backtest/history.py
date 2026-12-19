@@ -227,6 +227,10 @@ def compare(path: Path | str) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     parser = argparse.ArgumentParser(description="Compare the latest research run with the previous one.")
     parser.add_argument("history", help="history.csv written by core.backtest.research --records")
     args = parser.parse_args(argv)

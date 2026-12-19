@@ -472,6 +472,10 @@ def inspect(items: list[tuple[str, date]], get=None, bars=None, sleep=None, arou
 
 
 def main(argv: list[str] | None = None) -> None:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4): a redirected stdout is cp1254 on Windows; the output has signs it lacks
+
     from core.market.universe import load_universe
 
     parser = argparse.ArgumentParser(description="Compare stored closes with İş Yatırım's price history.")
