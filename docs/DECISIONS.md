@@ -2,6 +2,33 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 18.12.2026
+
+**K-143. 18.12 karar paketi: sahibin kararları (18.12.2026; sahibin kendi yazısı, koordinatör oturumu; paket `SAHIP_1812_PAKET_SAHIBE.md` sha256 675ec0672ba884b5…; merkez her satırı dökümde aynen doğruladı).**
+
+(1) **G1, kapı satır 2 için tek seferlik S195 istisnası** (13:50): "Ev bilgisayarındaki koordinatörün kapıya tek seferlik istisna kodu eklemesini onaylıyorum: kapının 2. satırı 17.12.2026 15:35:36 bot.handlers ERROR satırını (S195) yalnız bundan sonraki ilk kurulumda saymaz; öteki satırlar ve öteki ERROR'lar aynen geçerlidir."
+- Kod: `claude/kapi-istisna-s195-1812` 7bdbee152b4b8be0691e3d6e2714150631d15745 (`scripts/surum_kapisi.py` ONE_TIME_EXCEPTION; testler `tests/test_s195_kapi_istisna.py`). İstisna yalnız canlı SHA 4da1da7 iken geçerlidir; ilk kurulum canlı SHA'yı değiştirir.
+- K-132 (4) "kapı eşikleri" için sahibin ayrı ve açık evet'i budur (merkez yorumu 19.12, K-118). İstisnayı tek başına taşıyan bir paketin kurulumunu KARARLAR 20 karşılar.
+
+(2) **A1–A6** (22:17): "Hepsi önerildiği gibi". Her maddede merkezin önerisi kabul edildi:
+- A1 evet: ilk test dalgası T5 (altın kesişim) ve R-U22 (22 günlük ortalama); R-U22 kural havuzuna eklenir. Pencere 31.12.2021'de biter, evren yalnız BIST 100. Test tarihi en erken 27.10.2027.
+- A2 evet: "reddedilen türlerin benzeri denenmez" kuralına bu iki kural için bilinçli istisna.
+- A3 evet: Borsa İstanbul'a veri kullanım izni e-postası. E-postayı sahip gönderir; Claude göndermez.
+- A4 hayır: H1 yeniden açılmaz. 27.10.2026 RED hükmü bağlayıcıdır; düzeltilmiş ölçüm yalnız bilgi olarak gösterilir.
+- A5 evet: birincil maliyet her alım ve satışta %0,10 komisyon ve %0,05 kayma. Gerçekçi model ve 2 kat maliyet yalnız ek satırdır. "2 kat"ın sayısal tanımı ilk ön kayıtta, sonuç görülmeden ve sahibin ayrı onayıyla yazılır.
+- A6 evet: K-134 koşu planı ön kayda tarihli ek olarak girer; eski metin değişmez. Yalnız Ö kurulduktan sonraki ilk ölçümü kapsar.
+
+(3) **B1 ve B2** (22:56): "B1: 1. seçenek, B2: 1. seçeneği seçiyorum"
+- B1 = 1: a3'ün H1 satırları düzeltilmiş evrenden (D1) çıkar; özgün evren "ileriye bakış içerir" etiketli, hükümsüz bilgi satırıdır. Kod ayrı dalda, önce kırmızı test; kurulumu sahibin ayrı evet'ini ister (K-132 (4)).
+- B2 = 1: bot kodu olduğu gibi, aylık dengeleme kapalı.
+- A4 "hayır" olduğu için a3'ün H1 resmî hükmü 27.10.2026 RED kalır; B1 ve B2 yalnız bilgi satırlarının evrenini ve biçimini belirler.
+
+(4) **B3** (22:59; 23:25'te aynen tekrar): "ANAYASA'nın Amaç bölümünü docs/ANAYASA.md'deki 19.11.2026 taslak metniyle (392c3e9, satır 18–28) onaylıyorum." Amaç bölümü yürürlüğe girdi (ANAYASA sürüm 1.1). Metin 392c3e9 satır 18–28 ile aynıdır; eski metin `docs/ANAYASA_ARSIV_2026-12-18.md` (Md. 17).
+
+(5) Kapsam dışı: Ö (ölçüm hattının kurulumu) ve C (anayasa Md. 7, 9, 13) bu kayıtta yoktur; 19.12'de ayrı cümlelerle sunuldu.
+
+Kanıt: `cikti/OTONOM_RAPOR.md` 18.12 satırları 1076, 1081, 1082, 1085; KUSURLAR S195 eki 18.12 14:21:42.
+
 ## 05.12.2026
 
 **K-142. Güvenlik taraması için iki paket yükseltildi; K-79 paket kilidi özeti güncellendi (05.12.2026 13:44; sahibin kendi yazısı, koordinatör oturumu: "Onay yalnız bu iki paketle sınırlı olmalı. Dondurulmuş diğer parçalara dokunulmamalı. Hepsine onay veriyorum").**
