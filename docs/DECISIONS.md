@@ -4,6 +4,26 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 19.12.2026
 
+**K-146. Ölçüm hattı ve tek seferlik S195 kapı istisnası: sahibin kurulum onayı (Ö; sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; K-132 (4)).**
+
+(1) **Sahibin sözü (aynen):** "Ölçüm hattının (D1–D4: B-009, B-007, B-008, B-034; S105, S106; B-008'in aylık eşit ağırlık anahtarı kapalı) ve kapı satır 2'nin tek seferlik S195 istisnasının claude/kapi-istisna-s195-1812 7bdbee152b4b8be0691e3d6e2714150631d15745 ucunun kapıdan geçtiği ilk akşam canlıya kurulmasını onaylıyorum." Koordinatör oturumunda sahibin kendi yazdığı metindir; 19.12.2026 21:12:22 (oturum dökümündeki mesaj zamanı 18:12:22Z; merkez Md. 8 doğrulaması 21:13:30). Merkezin 19.12'de sahibe sunduğu Ö cümlesiyle harf harf aynıdır (295 karakter; `cikti/koordinator/IS_KUYRUGU.md:69`).
+
+(2) **Ne kurulur:** `claude/kapi-istisna-s195-1812` ucu 7bdbee152b4b8be0691e3d6e2714150631d15745 (v0.99.184). Kurulum, bu tam SHA kapıdan 9/9 geçtiği ilk akşam yapılır; 19 ve 20.12'de kurulum yoktur (S3), ilk uygun akşam 21.12'dir. Kapı gevşetilmez; 9/9 olmazsa kurulum olmaz. SHA değişirse bu onay geçmez, Ö yeni SHA ile yeniden sorulur.
+
+(3) **Sonuç:** onay 21.12 19:15 sınırından önce geldi ve merkez 21:13:30'da doğruladı. 21.12 akşamı kapı 9/9 ise 7bdbee1 kurulur; B planı paketi (`claude/kapi-istisna-yalniz-1912` 55bfd34) kurulmaz, dal arşiv olarak kalır. Kapı 9/9 değilse o akşam kurulum olmaz; B planına geçilmez.
+
+(4) **Değişmeyenler:** ölçüm koşusu K-134 ve K-144 ile yapılır; ölçüt ve eşik değişmez. S195 istisnası yalnız 17.12.2026 15:35:36 bot.handlers ERROR satırı için ve yalnız bu ilk kurulumda geçerlidir (G1, K-143 (1)).
+
+**K-145. ANAYASA Madde 9 ve Madde 13 yeni metinle yürürlükte (sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; Md. 17; Madde 7 kapsam dışı).**
+
+(1) **Sahibin sözü (aynen):** "ANAYASA Md. 9 ve 13'ün Y8_TASIMA_TABLOSU_1012.md 9.3 bölümündeki metnini (sha256 8b596a7f) onaylıyorum; Md. 7 önerisi bu onayın dışındadır." Koordinatör oturumunda sahibin kendi yazdığı metindir; 19.12.2026 21:11:02 (oturum dökümündeki mesaj zamanı 18:11:02Z; merkez Md. 8 doğrulaması 21:13:30). Merkezin 19.12'de sahibe sunduğu cümleyle harf harf aynıdır (139 karakter; `cikti/koordinator/IS_KUYRUGU.md:70`).
+
+(2) **Onaylanan metin:** `C:/Projeler/QuantBIST-araclar/cikti/koordinator/Y8_TASIMA_TABLOSU_1012.md` (sha256 8b596a7f3da56d84dd942ca871b5e69b262c9ce546f6de772939503254d4aebb) §9.3 "Md. 9" ve "Md. 13" maddelerindeki "Öneri" metinleri. Tırnak içindeki metin ANAYASA'ya harfi harfine kondu; tırnak dışındaki "10.12 merkez eki" açıklamaları metne dahil değildir.
+
+(3) **Usul (Md. 17):** öneri gerekçesiyle 10–11.12'de sunuldu (Y8 §9.3); soğuma 18.12'de bitti; eski metin [ANAYASA_ARSIV_2026-12-19](ANAYASA_ARSIV_2026-12-19.md) dosyasında. Sürüm 1.2.
+
+(4) **Kapsam dışı:** Madde 7 önerisi bu onayın dışındadır; Madde 7 metni değişmedi. Madde 19 öneride yoktu. Madde 1–4 (çekirdek, Md. 18) değişmedi.
+
 **K-144. K-134 ön kaydına tarihli ek: koşu planı (A6; sahibin 18.12.2026 22:17 "Hepsi önerildiği gibi", K-143 (2); kayıt 19.12.2026; merkez okuması 19.12, K-118; K-134 ve K-137 metni değişmez).**
 
 (1) **Eklenen metin**, şu üç dosyanın bu sha256'daki halidir. Depo kopyası bayt bayt aynıdır; özgün yol bilgi içindir:
