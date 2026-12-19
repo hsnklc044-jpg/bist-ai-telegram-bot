@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.184 – 19.12.2026 (yalnız kapı satır 2'nin tek seferlik S195 istisnası; ölçüm hattı yok)
+- Kapı satır 2 (S195, sahibin 18.12 G cevabı, 1. seçenek; K-143 (1)): 17.12.2026 15:35:36 bot.handlers ERROR satırı, yalnız canlı sürüm 4da1da7 iken sayılmaz. İlk kurulum canlı SHA'yı değiştirdiği için istisna ondan sonra etkisizdir; öteki satırlar ve öteki ERROR'lar aynen geçerlidir. Kod claude/kapi-istisna-s195-1812 7bdbee1'in kapı kısmıyla aynıdır.
+- Neden ayrı paket: merkezin 19.12 B planı (K-118); sahibin ölçüm hattı onayı (Ö) 21.12 19:15'e kadar gelmezse yalnız bu paket kurulur.
+- Doğrulama: `tests/test_s195_kapi_istisna.py` (önce kırmızı: 5 failed, 1 passed), tam test paketi ve CI.
+
 ## v0.99.183 – 15.12.2026 (belge birimi: Z49 olumlu kurallar, ders defteri aktarımı, güncel tur takvimi ve olgunluk)
 - Z49 (sahibin KARARLAR 27'si): kuyruk boşsa olgunluk satırı açan iş seçilir; yeni hata yoksa akşam tekrarı kanıtlı tek satır (K-141 eki: yalnız "Kanıt:" doluysa ve o gün yeni hata yoksa); paket dışı notu.
 - `docs/DERS_DEFTERI.md`: taslağın 78-136. satırları aktarıldı (aktarım notu 5).
