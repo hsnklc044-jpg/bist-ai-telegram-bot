@@ -2,6 +2,24 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 19.12.2026
+
+**K-144. K-134 ön kaydına tarihli ek: koşu planı (A6; sahibin 18.12.2026 22:17 "Hepsi önerildiği gibi", K-143 (2); kayıt 19.12.2026; merkez okuması 19.12, K-118; K-134 ve K-137 metni değişmez).**
+
+(1) **Eklenen metin**, şu üç dosyanın bu sha256'daki halidir. Depo kopyası bayt bayt aynıdır; özgün yol bilgi içindir:
+- `docs/onkayit/K-144/KOSU_PLANI_1812.md` (özgün `C:/Projeler/QuantBIST-araclar/cikti/koordinator/KOSU_PLANI_1812.md`) e2c8ad93422634ebe7aa09476f21659e6b903dfee9884743a064bd3563dae774. 11.12'de yazıldı; 16–17.12 merkez düzeltmeleri dahil.
+- `docs/onkayit/K-144/KOSU_SAYFASI_1812_v2.md` (özgün merkez klasörü `quantbist-talimatlar/KOSU_SAYFASI_1812_v2.md`) f6b80da1fbd2172b10e4e9baf6197be25da3c1745cdd3f0f5c927a915263e4e8. Başlıktaki "TASLAK" ibaresi tarihçedir; sayfa 17.12'de merkez kararıyla geçerli oldu (KOSU_PLANI:135).
+- `docs/onkayit/K-144/KOSU_SAYFASI_1812_v2_DUZELTME_1712.md` (özgün aynı klasör) 6cfd20b5d070f4b1b4c2161d07c8c61d78425fe87190392d3280857ea27494e3.
+Dosyalar sonradan değişirse bu ek değişmez; değişiklik yeni tarihli ek ister.
+
+(2) **Kapsam:** yalnız Ö kurulduktan sonraki ilk ölçüm (K-134 ve içindeki K-137 DSR deneme sayısı satırı). Tek deneme (K-133 (1)). "Ö", ölçüm hattını kuran sahip onayıdır; B planından sonra yeni SHA ile yeniden sunulan Ö cümlesi de buna girer. Koşu, ölçüm hattını kuran akşama bağlıdır.
+
+(3) **Tarih ve SHA:** planda ve sayfalarda "18.12" geçen koşu tarihi, kurulum ve sağlık doğrulaması, `--run-date` ve kapı kanıtı (KOSU_PLANI:17, :32, :61, :78; v2:5 dahil), Ö'nün kurulduğu akşamın tarihi, o akşamın kurulumu ve sağlığı ve o akşamın kapı kanıtındaki tam SHA olarak okunur; saat ne olursa olsun (20:15 robot turu artık yok). Başka hiçbir satır değişmez. Ö kurulmazsa koşu yapılmaz.
+
+(4) **Değişmeyenler:** ölçüt, eşik (DSR ≥0,95, K-119), komut ve seçenekler. `provenance daily` o akşam da 56016f59…, index_digest cf063f22… vermelidir; vermezse koşu başlamaz (KOSU_PLANI:65 ve :91). Tarih yorumu özetleri yeniden yazma yetkisi vermez; yeni değer yeni tarihli ek ister.
+
+(5) Ek koşudan önce yazıldı; K-134 koşusu henüz yapılmadı. Ön kayıt kanıtı, bu commit'in koşudan önce GitHub'a itilmiş olmasıdır.
+
 ## 18.12.2026
 
 **K-143. 18.12 karar paketi: sahibin kararları (18.12.2026; sahibin kendi yazısı, koordinatör oturumu; paket `SAHIP_1812_PAKET_SAHIBE.md` sha256 675ec0672ba884b5…; merkez her satırı dökümde aynen doğruladı).**
