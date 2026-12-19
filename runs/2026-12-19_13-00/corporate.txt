@@ -1,0 +1,3 @@
+Kurumsal işlem şüphesi taraması (05.12.2026 sonrası): 1 yeni şüphe
+  BUCIM 10.12.2026 -18.2% limit aşımı (çarpan önerisi 0.8184)
+Yapılacak: her satırı KAP'ta (bedelsiz/bedelli/bölünme/temettü) doğrula; doğrulananı kaynağıyla data/corporate_actions.csv'ye ekle. Hiçbir şey otomatik uygulanmadı.

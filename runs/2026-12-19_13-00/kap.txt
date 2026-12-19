@@ -1,0 +1,17 @@
+KAP kurumsal işlem bildirimleri, son 14 gün (19.12.2026); hiçbir şey kendiliğinden uygulanmaz.
+
+Sermaye artırımı / azaltımı (bedelsiz, bedelli, bölünme):
+  HEKTS 08.12 – Tahsisli Sermaye Artırımına İlişkin Esas Sözleşme Tadil Tasarısı SPK Onayı – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1708956
+  HEKTS 15.12 – Tahsisli Sermaye Artırımı Sonucunda Esas Sözleşme Değişikliğinin Tescili – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1712022
+
+Kâr payı (temettü; fiyat düzeltmesini Yahoo yapar, elinde varsa deftere temettü işlenir):
+  CANTE 15.12 – Kar Payı Dağıtım İşlemlerine İlişkin Genel Kurul Kararı
+    https://www.kap.org.tr/tr/Bildirim/1711755
+  GWIND 16.12 – Nakit Kar Payı Ödeme Tarihi
+    https://www.kap.org.tr/tr/Bildirim/1712682
+  ODAS 16.12 – Kar Payı Dağıtım İşlemlerine İlişkin Genel Kurul Kararı
+    https://www.kap.org.tr/tr/Bildirim/1712453
+  GWIND 17.12 – Nakit Kar Payı Ödeme Tarihi
+    https://www.kap.org.tr/tr/Bildirim/1713382
