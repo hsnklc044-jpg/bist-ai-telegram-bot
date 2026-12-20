@@ -4,6 +4,18 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 20.12.2026
 
+**K-151. DSR deneme sayısı: haftalık araştırma koşusunda değişmemiş kayıtlı kuralların yeniden çalıştırılması yeni deneme sayılmaz (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7; K-133 (1),(5) ve K-137'ye tarihli ek).**
+
+(1) **Sahibin sözü (aynen):** "Deneme sayacı kararım: C. Haftalık koşuda değişmemiş 1–6 numaralı kuralların yeniden çalıştırılması yeni deneme sayılmasın."
+
+(2) **Soru:** haftalık araştırma koşusu (research.yml, cumartesi) kayıtlı 1–6 kurallarını yeniden çalıştırır. K-133 (1),(5) ve K-137 bu tekrarın DSR'deki deneme sayısına (N) girip girmediğini yazmıyordu (doğruluk denetimi 20.12.2026, madde 4).
+
+(3) **Karar:** kural, parametre ve veri kapsamı değişmeden yapılan zamanlanmış tekrar yeni deneme değildir; N'yi artırmaz. Gerekçe: DSR'deki N seçim yanlılığını ölçer; aynı yapılandırmayı yeniden değerlendirmek yeni bir seçim yapmaz. Kuralın, parametrenin ya da kapsamın herhangi bir değişikliği yeni denemedir ve önce ön kayıt ister (K-133 (1) aynen geçerli).
+
+(4) **Uygulama:** kod değişmez. 7bdbee1'de `core/research/experiments.py:48` (REMEASUREMENTS, K-134…K-139) ve `core/research/kayitli_denemeler.py:167` (`check`) bu kararla uyumludur; tekrar koşuları yeni kayıt istemez.
+
+(5) **Kapsam:** ölçüt ve eşikler değişmez (K-147 dahil). Geriye dönük sonuç yeniden hesaplanmaz.
+
 **K-150. Kâğıt bota kurulum onayını sahibin Claude Duet asistanı verebilir (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7, Md. 8).**
 
 (1) **Sahibin sözü (aynen):** "K-147 kapsamına risk katı ve izleme katı geliştirmelerini tarihli ek olarak ekliyorum; ölçütler değişmez. Ayrıca kâğıt üzerinde çalışan bota kurulum onaylarını (Md. 7 dahil, kapı 9/9 şartı aynen geçerli) bundan sonra Claude Duet'teki asistanım verebilir. Gerçek parayla emir, para hareketi ve silme yine yalnız benim kendi yazımla olur." (20.12.2026 00:06:51, döküm saati).
