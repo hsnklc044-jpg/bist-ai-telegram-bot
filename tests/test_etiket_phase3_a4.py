@@ -3,7 +3,7 @@
 - phase3 (a3): every run measures candles up to SCREEN_END (load_frames, K-22), so before HOLDOUT_START. Its report
   says "Sonuç türü: bilgi (görülmüş dönem): ..." under its "Evren:" line, and the H1 history rows carry the label
   (research.seen_label on the row's own window). The label only describes the measured period: H1 still gives no
-  official verdict (PENDING_VERDICT in the text and in both H1 rows, madde 8). Task 6 (merkez, 05.12.2026): the H2
+  new verdict (D1_VERDICT and INFO_VERDICT; B1 = 1, K-143 (3)). Task 6 (merkez, 05.12.2026): the H2
   and H3 rows carry the official screening verdict and so no label (tests/test_a3_etiket_daralt.py).
 - a4 stays unlabelled, its official run on 27.04.2027 (OPEN_DATE) included. That run's window does not end after
   HOLDOUT_START, though: the screening window is 2023-08-01 – 30.10.2026 (docs/RESEARCH_PROGRAM.md §2) and load_frames
@@ -54,9 +54,9 @@ class Phase3Test(_Phase3Run):
         self.assertEqual([r.get("label") for r in rows], [SEEN, SEEN])
         self.assertEqual({r["period_end"] for r in rows}, {"2026-10-30"})  # the window the label describes
         # madde 8: the label does not answer the owner's question; no official a3 verdict comes out
-        self.assertEqual([r["verdict"] for r in rows], [phase3.PENDING_VERDICT] * 2)
+        self.assertEqual([r["verdict"] for r in rows], [phase3.D1_VERDICT, phase3.INFO_VERDICT])
         self.assertEqual(text.count("KARAR:"), 1)
-        self.assertIn("KARAR: " + phase3.PENDING_VERDICT, text)
+        self.assertIn("KARAR: " + phase3.D1_VERDICT, text)
         self.assertNotIn("KARAR: kabul", text)
         self.assertNotIn("KARAR: red", text)
 
@@ -67,7 +67,7 @@ class Phase3Test(_Phase3Run):
         self.assertIn(LINE, text)
         self.assertEqual(len(rows), 6)  # H1 on both universes, H2 and H3 each with its strict-cash row
         self.assertEqual([r["label"] for r in rows], [SEEN] * 2 + [""] * 4)  # H1 pending; H2/H3 official (task 6)
-        self.assertEqual([r["verdict"] for r in rows[:2]], [phase3.PENDING_VERDICT] * 2)
+        self.assertEqual([r["verdict"] for r in rows[:2]], [phase3.D1_VERDICT, phase3.INFO_VERDICT])
 
 
 class OldRowsTest(_Phase3Run):

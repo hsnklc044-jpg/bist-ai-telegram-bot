@@ -17,13 +17,13 @@ Success (all must hold):
   least 3 of the 4 calendar years 2023–2026;
 - gate 3: its maximum drawdown is not worse than XU100's.
 
-D1 (audit B-009, 6c395fa) and the second eye on b1ee9b5 (merkez, 03.12.2026, item 8): H1's original
-universe, research._universe("pit", holdout_cut=False), the one a3 was registered with, leaks (its choice of
-stocks also reads holdout candles), and whether the D1-corrected universe (stocks judged on candles before
-HOLDOUT_START only) is a3's verdict too is the owner's question in the 18.12 package. Until the owner answers,
-no official a3 verdict comes out (judge_h1): the D1 row (D1_SUFFIX) and the original row (ORIGINAL_SUFFIX,
-labelled as containing look-ahead) are both shown, and the verdict, in the text and in both history rows, is
-PENDING_VERDICT. This reverses S104 (a) (712e0a4) for this verdict only. The criteria and thresholds above do
+D1 (audit B-009, 6c395fa), the second eye on b1ee9b5 (merkez, 03.12.2026, item 8) and the owner's B1 = 1
+(18.12.2026, K-143 (3); installation K-148 (2)): H1's original universe, research._universe("pit",
+holdout_cut=False), the one a3 was registered with, leaks (its choice of stocks also reads holdout candles). a3's
+H1 rows come from the D1-corrected universe (stocks judged on candles before HOLDOUT_START only; D1_SUFFIX); the
+original universe is an information row labelled as containing look-ahead (ORIGINAL_SUFFIX), with no verdict
+(INFO_VERDICT). A4 "hayır" (K-143 (3)): a3's official H1 verdict of 27.10.2026 stays RED, so the D1 row's KARAR
+line and history verdict are D1_VERDICT and no run gives a new a3 verdict. The criteria and thresholds above do
 not change. H2 and H3 hold only XU100 and are not affected.
 """
 
@@ -56,13 +56,14 @@ MIN_WINNING_YEARS = 3
 # engine can do it (BacktestConfig.rebalance_monthly); this switch is OFF (tip A). Tip B is the single commit that
 # turns it on; which tip counts for the verdict is the owner's answer in the 18.12 package.
 REBALANCE_MONTHLY = False
-# second eye on b1ee9b5 (item 8): H1 on both universes, labelled; no official verdict until the owner decides
+# B1 = 1 (owner, 18.12.2026, K-143 (3)): H1 rows from the D1 universe; the original one an information row
 D1_SUFFIX = " [D1 evreni, düzeltilmiş kod]"
 ORIGINAL_SUFFIX = " [özgün evren, bilgi satırı: ileriye bakış içerir]"
 ORIGINAL_NOTE = ("  Bilgi satırı: özgün evrende hisse seçimi holdout (02.11.2026 ve sonrası) mumlarına da bakar, yani "
                  "ileriye bakış içerir (B-009); bu satırdan resmî a3 hükmü çıkmaz.")
-PENDING_VERDICT = ("sahip kararını bekliyor (18.12 paketi: a3 için de düzeltilmiş evren hüküm sayılsın mı?); bu "
-                   "koşudan resmî a3 hükmü çıkmaz")
+D1_VERDICT = ("bilgi satırı, düzeltilmiş evren (sahip B1 = 1, K-143 (3)): a3 H1 resmî hükmü 27.10.2026 RED kalır "
+              "(A4 hayır); bu koşudan yeni a3 hükmü çıkmaz")
+INFO_VERDICT = "bilgi satırı, hüküm değil (özgün evren, ileriye bakış içerir)"
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ def _pct(x) -> str:
 
 def _label(part: dict) -> str:
     """research.seen_label on the window of the run from the first start (the one the history row gives). Only for a
-    row with no official verdict (PENDING_VERDICT or the information row): an official screening verdict, H2's and
+    row with no official verdict (D1_VERDICT or the information row): an official screening verdict, H2's and
     H3's included, gets no label, so a rejection stays binding (merkez, 05.12.2026, task 6)."""
 
     return seen_label(part["runs"][STARTS[0]].equity.index[-1])
@@ -124,11 +125,12 @@ def evaluate(frames, bench, eligible, seed: int = 0, rebalance_monthly: bool = F
 
 
 def report(result: dict, pending: bool = False) -> str:
-    """The H1 block with its KARAR line (kabul or red from the gates). `pending` (judge_h1; second eye on b1ee9b5,
-    item 8): the D1 universe's block, named with D1_SUFFIX, whose KARAR line is PENDING_VERDICT instead."""
+    """The H1 block with its KARAR line (kabul or red from the gates). `pending` (judge_h1; B1 = 1, K-143 (3)): the
+    D1 universe's block, named with D1_SUFFIX, whose KARAR line is D1_VERDICT instead (the official H1 verdict of
+    27.10.2026 stays RED)."""
 
     gates = result["gates"]
-    verdict = PENDING_VERDICT if pending else (
+    verdict = D1_VERDICT if pending else (
         "kabul – yalnız canlı ölçüme alınır (gerçek para yok)" if all(gates.values())
         else "red – kural ayarlanmaz, sonuç RESEARCH_LOG'a yazılır")
     label = _label(result) if pending else ""  # merkez (05.12.2026): only with no official verdict (task 6)
@@ -147,15 +149,15 @@ def report(result: dict, pending: bool = False) -> str:
 
 def extra_report(result: dict) -> str:
     """H1 on the original universe: the same figures and gates, an information row labelled as containing
-    look-ahead, with no KARAR line (second eye on b1ee9b5, item 8)."""
+    look-ahead, with no KARAR line (B1 = 1, K-143 (3))."""
 
     return "\n".join(["", NAME + ORIGINAL_SUFFIX, ORIGINAL_NOTE, *_h1_lines(result)])
 
 
 def judge_h1(bench) -> tuple[str, list[dict]]:
-    """H1 on the D1-corrected universe and on the original one, the one a3 was registered with (it leaks, B-009):
-    both labelled, and no official verdict until the owner decides (PENDING_VERDICT; 18.12 package). The report
-    text and the history rows, the D1 row first."""
+    """B1 = 1 (owner, K-143 (3)): H1 on the D1-corrected universe (D1_VERDICT: the official verdict of 27.10.2026
+    stays RED) and on the original one, the one a3 was registered with (it leaks, B-009), as an information row
+    labelled as containing look-ahead (INFO_VERDICT). The report text and the history rows, the D1 row first."""
 
     frames, _, eligible = _universe("pit")
     corrected = evaluate(frames, bench, eligible, rebalance_monthly=REBALANCE_MONTHLY)
@@ -275,8 +277,8 @@ def index_records(result: dict) -> list[dict]:
 
 
 def records(result: dict, extra: bool = False, pending: bool = False) -> list[dict]:
-    """The H1 history row. judge_h1 (second eye on b1ee9b5, item 8): `pending`, the D1 universe's row (D1_SUFFIX);
-    `extra`, the original universe's row (ORIGINAL_SUFFIX); both with PENDING_VERDICT in place of a verdict."""
+    """The H1 history row. judge_h1 (B1 = 1, K-143 (3)): `pending`, the D1 universe's row (D1_SUFFIX) with
+    D1_VERDICT; `extra`, the original universe's information row (ORIGINAL_SUFFIX) with INFO_VERDICT."""
 
     m, s = result["runs"][STARTS[0]].metrics, result["stats"]
     return [{
@@ -286,7 +288,7 @@ def records(result: dict, extra: bool = False, pending: bool = False) -> list[di
         "strategy": NAME + (ORIGINAL_SUFFIX if extra else D1_SUFFIX if pending else ""), "cagr": m.get("cagr"), "max_drawdown": m.get("max_drawdown"), "sharpe": m.get("sharpe"),
         "trades": m.get("trades", 0), "excess": s.mean if s else None, "excess_low": s.low if s else None,
         "excess_high": s.high if s else None, "level": result["level"],
-        "verdict": PENDING_VERDICT if extra or pending else (s.verdict if s else "veri yetersiz"),
+        "verdict": INFO_VERDICT if extra else D1_VERDICT if pending else (s.verdict if s else "veri yetersiz"),
         "benchmark": PRICE_INDEX,  # S93 (5): judged against XU100.IS as registered (K-133 (4))
         "label": _label(result) if extra or pending else "",  # only with no official verdict (task 6)
     }]
@@ -304,7 +306,7 @@ def main(argv: list[str] | None = None) -> None:
     from core.backtest.cash import load_rate_series
 
     bench = load_frames([BENCHMARK])[BENCHMARK]
-    text, rows = judge_h1(bench)  # both universes, labelled; no official verdict until the owner decides (item 8)
+    text, rows = judge_h1(bench)  # B1 = 1: the D1 row, then the original universe's information row
     print(text)
     cash = load_rate_series(POLICY_RATE, WITHHOLDING)
     strict = load_rate_series(POLICY_RATE, WITHHOLDING, spread=STRICT_SPREAD)
@@ -323,5 +325,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["D1_SUFFIX", "H2", "H3", "IndexRule", "ORIGINAL_SUFFIX", "PENDING_VERDICT", "REBALANCE_MONTHLY", "evaluate", "evaluate_index",
+__all__ = ["D1_SUFFIX", "D1_VERDICT", "H2", "H3", "INFO_VERDICT", "IndexRule", "ORIGINAL_SUFFIX", "REBALANCE_MONTHLY", "evaluate", "evaluate_index",
            "extra_report", "index_records", "judge_h1", "records", "report", "report_index"]

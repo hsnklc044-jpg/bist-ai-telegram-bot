@@ -201,8 +201,9 @@ def _universe(universe: str, holdout_cut: bool = True):
     Who uses which (second eye on b1ee9b5, items 7 and 8; second eye on c91bd5c, item 4):
     - a4: the verdict comes from the D1-corrected universe (K-119 (1) Ç3: the corrected code counts); the original
       universe is only an information row beside it, labelled as containing look-ahead, with no verdict (a4.py);
-    - a3 (H1): no official verdict until the owner decides, in the 18.12 package, whether the D1-corrected universe
-      counts for a3 too; both rows are shown, labelled, with the verdict pending (phase3.PENDING_VERDICT);
+    - a3 (H1): the owner's B1 = 1 (K-143 (3)): the H1 rows come from the D1-corrected universe (phase3.D1_VERDICT:
+      the official verdict of 27.10.2026 stays RED); the original universe is an information row labelled as
+      containing look-ahead (phase3.INFO_VERDICT);
     - the /performans reference (expectations.main) keeps the original universe as its official rows, the D1 rows
       beside them (S104 (a), K-133 (4))."""
 

@@ -8,8 +8,8 @@ index). The 36 a3 rows carry five names, copied below as stored (the strict rows
 - H2 and H3 (4 names, 28 rows): the current code writes the same names against the same index (the price index),
   so compare() continues them: the previous figure is shown and a verdict change would be flagged.
 - H1 (1 name, 8 rows, all "anlamlı değil"): the original universe under the plain name. The current code writes no
-  row under that name while the owner's decision is pending: the D1 row (D1_SUFFIX) and the original row
-  (ORIGINAL_SUFFIX, information only) both carry PENDING_VERDICT. Neither is matched to the old rows: the D1 row is
+  row under that name (owner's B1 = 1, K-143 (3)): the D1 row (D1_SUFFIX) and the original row
+  (ORIGINAL_SUFFIX, information only) carry D1_VERDICT and INFO_VERDICT (B1 = 1). Neither is matched to the old rows: the D1 row is
   another universe, and the information row has no verdict to compare, so no "karar değişti" can come from them.
 Synthetic figures only (the names are the stored ones): no market data, no measurement.
 """
@@ -52,8 +52,8 @@ class StoredA3NamesTest(unittest.TestCase):
         self.d1 = phase3.NAME + phase3.D1_SUFFIX
         self.original = phase3.NAME + phase3.ORIGINAL_SUFFIX
         self.index_rows = (phase3.H2.name, phase3.H2.name + STRICT, phase3.H3.name, phase3.H3.name + STRICT)
-        rows = [{**_row(self.d1, phase3.PENDING_VERDICT), "benchmark": history.PRICE_INDEX},
-                {**_row(self.original, phase3.PENDING_VERDICT), "benchmark": history.PRICE_INDEX}]
+        rows = [{**_row(self.d1, phase3.D1_VERDICT), "benchmark": history.PRICE_INDEX},
+                {**_row(self.original, phase3.INFO_VERDICT), "benchmark": history.PRICE_INDEX}]
         rows += [{**_row(name, cagr=0.06), "benchmark": history.PRICE_INDEX} for name in self.index_rows]
         history.append_records(rows, self.path, run_date="2026-12-18 10:00", code_version="t", data_digest="t")
         self.lines = {line.strip().split(": yıllık")[0]: line for line in history.compare(self.path).splitlines()
