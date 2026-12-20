@@ -2,7 +2,41 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 20.12.2026
+
+**K-150. Kâğıt bota kurulum onayını sahibin Claude Duet asistanı verebilir (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7, Md. 8).**
+
+(1) **Sahibin sözü (aynen):** "K-147 kapsamına risk katı ve izleme katı geliştirmelerini tarihli ek olarak ekliyorum; ölçütler değişmez. Ayrıca kâğıt üzerinde çalışan bota kurulum onaylarını (Md. 7 dahil, kapı 9/9 şartı aynen geçerli) bundan sonra Claude Duet'teki asistanım verebilir. Gerçek parayla emir, para hareketi ve silme yine yalnız benim kendi yazımla olur." (20.12.2026 00:06:51, döküm saati).
+
+(2) **Kapsam:** kâğıt üzerinde çalışan bota kurulum onayı; yalnız sahibin Duet oturumundan gelen mesajla (diğer oturumlar bilgi). Kapı 9/9, kurulum saatleri, günde ≤4, güncelleyici paketlerinin hafta sonu ve dr-drill kuralı aynen geçerli.
+
+(3) **Kapsam dışı (yalnız sahibin koordinatör oturumuna kendi yazısı):** gerçek parayla emir, para hareketi, silme; ayrıca ölçüt, eşik ve ön kayıt kararları ile ANAYASA metni (bu sözde devredilmedi). CLAUDE.md kesin sınırları değişmez.
+
+(4) **Md. 8 ile ilişki:** onay, sahibin bu kayıttaki kendi yazılı ve açık ifadesidir; Duet mesajı bu önceden verilmiş onayın tetikleyicisidir. Md. 8 metninin bunu açıkça yazması için Md. 17 usulüyle öneri yazılır (en erken karar 7 gün sonra); öneri sonuçlanana kadar bu kayıt geçerlidir.
+
+**K-149. K-147 kapsamına tarihli ek: risk katı ve izleme katı geliştirmeleri (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7).**
+
+(1) **Sahibin sözü (aynen, ilk cümle):** "K-147 kapsamına risk katı ve izleme katı geliştirmelerini tarihli ek olarak ekliyorum; ölçütler değişmez." (20.12.2026 00:06:51).
+
+(2) **Etkisi:** K-147 §1 'sadeleştirme dışındaki her geliştirme 1.0 sonrası' maddesine iki istisna: risk katı (hisse/toplam azami ağırlık, günlük/aylık kayıp sınırı, aşılınca davranış) ve izleme katı. Eşiklerin sayıları ayrı tarihli DECISIONS kaydıyla ve sahip onayıyla gelir. K-147 ölçütleri (a)–(e), 1.1 ölçütleri ve kilitli metin (e31b8806) değişmez; yeni strateji yok. Her iş kırmızı testle başlar, tam test yeşil olmadan commit yok.
+
 ## 19.12.2026
+
+**K-148. S181 ve B1 kurulumu: sahibin ayrı onayları (sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; K-132 (4), K-143 (3)).**
+
+(1) **S181 (aynen):** "S181 güç denetimini onaylıyorum" (22:32:58'de okundu). Güncelleyici, bilgisayar pildeyken o saatin :40 kurulumunu atlar. Önce kırmızı test, ayrı dal, tam test, CI, bağımsız denetim; tek başına hafta sonu paketi, en erken Pazar 03.01.2027 09:40, 27.12 güncelleyici paketinin ilk çalışması ve ilk yedeği doğrulandıktan sonra; aynı SHA'da dr-drill; kapı 9/9.
+
+(2) **B1 (aynen):** "B1 kodunun kapıdan geçince kurulmasını onaylıyorum" (22:33:58'de okundu). Kapsam K-143 (3) B1 = 1; H1 RED kalır, ölçüt ve eşik değişmez. Kurulum kapı 9/9 ve bağımsız denetimle.
+
+**K-147. QuantBIST 1.0 tanımı ve ölçütleri kilitlendi (sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; ön kayıt; Md. 7).**
+
+(1) **Sahibin sözü (aynen):** "QuantBIST 1.0 tanımını ve ölçütlerini QUANTBIST_1_0_TANIMI_TASLAK.md (sha256 e31b8806) metniyle onaylıyorum." 22:45:03'te okundu.
+
+(2) **Kilitli metin:** `docs/onkayit/K-147/QUANTBIST_1_0_TANIMI.md` e31b88061bfd36c1b7ea4c5302a76965131d1d4c68bd24d9ae6759b8efad59e6 (özgün `C:/Projeler/QuantBIST-araclar/cikti/koordinator/QUANTBIST_1_0_TANIMI_TASLAK.md`, bayt bayt aynı). Metin iki bağımsız okumadan geçti (taze alt ajan; 8 + 2 bulgu düzeltildi). Hedef tarih 28.02.2027.
+
+(3) **Özet:** 1.0 = 6/6 araştırma doğruluğu testi, iki önceden kayıtlı ileri ölçümün (5 teknik görünüm, en erken 06.01.2027; K-64, Şubat 2027) donmuş kodla zamanında ve aynen raporlanması, ileri/geçmiş farkının yazılı açıklanması, 04.01–26.02.2027 güvenilirlik penceresi, bağımsız denetçinin yazılı KABUL'ü. 1.1 = örneklem dışı (02.11.2026 sonrası, ≥250 seans) XU100 getiri endeksini maliyetler dahil geçmek, K-119 Protokol v1, en büyük düşüş XU100'ünkinden kötü değil ve en çok %30; 'maliyetin 2 katı' = %0,20 komisyon + %0,10 kayma (A5'in istediği ayrı onay). 1.1 bu kayıttan sonra yazılan ön kayıtlara uygulanır; a4'e uygulanmaz.
+
+(4) **Değişmeyenler:** K-22, K-119, K-133, K-134, K-143 A1/A4, a4 ön kaydı. Ölçütler sonradan değişmez; değişiklik yalnız tarihli yeni sürümle ve sahibin yazısıyla.
 
 **K-146. Ölçüm hattı ve tek seferlik S195 kapı istisnası: sahibin kurulum onayı (Ö; sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; K-132 (4)).**
 
