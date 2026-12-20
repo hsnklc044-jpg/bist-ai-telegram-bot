@@ -31,7 +31,11 @@ research run measured only before HOLDOUT_START (the period already
 seen: information only; core.backtest.research.seen_label) and on the a3
 rows with no official verdict (pending H1, information row); a row with
 an official screening verdict (a3 H2/H3, a4) has none, so a rejection
-stays binding (task 6). A file written before these columns gets only
+stays binding (task 6). `wf_params` (DUZELTME_ESLEME_2012 item 6) is, on
+the research walk-forward row only, the parameter dict walk-forward chose
+at every step, in step order, as JSON with sorted keys (wf_params_cell),
+so data version + commit + parameters name the number; empty on every
+other row and on rows written before the column. A file written before these columns gets only
 its header line widened; its rows stay byte for byte.
 
 Looking at the same strategies every week is itself repeated testing:
@@ -45,6 +49,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import json
 import math
 import os
 from pathlib import Path
@@ -65,7 +70,9 @@ FIELDS_V3 = (*FIELDS_V2, "benchmark")
 # S93 second eye (03.12.2026): the official return index a research run read, and the data options it used
 FIELDS_V4 = (*FIELDS_V3, "index_digest", "data_options")
 # merkez (05.12.2026, K-118): the run's label, SEEN_PERIOD on a research run measured before HOLDOUT_START
-FIELDS = (*FIELDS_V4, "label")
+FIELDS_V5 = (*FIELDS_V4, "label")
+# DUZELTME_ESLEME_2012 item 6: the parameters walk-forward chose, every step in order, as sorted JSON (wf_params_cell)
+FIELDS = (*FIELDS_V5, "wf_params")
 SIGNIFICANT = "XU100'den anlamlı yüksek"
 UNMEASURED = "ölçülemedi"
 SEEN_PERIOD = "bilgi (görülmüş dönem)"  # merkez (05.12.2026): a result on the period already seen is information
@@ -109,7 +116,7 @@ def _header_line(fields) -> bytes:
 
 def _has_header(path: Path) -> bool:
     """True when the file starts with the FIELDS header; False for a missing or empty file (header still to write).
-    A FIELDS_V1, FIELDS_V2, FIELDS_V3 or FIELDS_V4 header is widened in place first: only that line is rewritten, the old
+    A FIELDS_V1 to FIELDS_V5 header is widened in place first: only that line is rewritten, the old
     rows stay byte for byte (pandas reads their new cells as NaN, csv.DictReader as None). Any other header: ValueError,
     file untouched."""
 
@@ -120,7 +127,7 @@ def _has_header(path: Path) -> bool:
     header = tuple(next(csv.reader([first.decode("utf-8", errors="replace").rstrip("\r\n")]), ()))
     if header == FIELDS:
         return True
-    if header not in (FIELDS_V1, FIELDS_V2, FIELDS_V3, FIELDS_V4):
+    if header not in (FIELDS_V1, FIELDS_V2, FIELDS_V3, FIELDS_V4, FIELDS_V5):
         raise ValueError(f"{path}: ilk satır araştırma geçmişinin ne eski ne yeni başlığı; dosyaya dokunulmadı "
                          f"({','.join(header)[:200]!r})")
     rest = path.read_bytes()[len(first):]
@@ -134,7 +141,7 @@ def append_records(records: list[dict], path: Path | str, run_date: str | None =
                    code_version: str | None = None, data_digest: str = "") -> int:
     """One row per record. `code_version` (default current_code_version()) and `data_digest` (the caller's
     research.store_digest(), K-133 (2); empty when it cannot give one) are written to every row; a record's own
-    `benchmark`, `index_digest`, `data_options` and `label` as given (empty when it has none)."""
+    `benchmark`, `index_digest`, `data_options`, `label` and `wf_params` as given (empty when it has none)."""
 
     path = Path(path)
     run_date = run_date or now_istanbul().strftime("%Y-%m-%d %H:%M")
@@ -151,6 +158,13 @@ def append_records(records: list[dict], path: Path | str, run_date: str | None =
             writer.writerow({k: _cell(row.get(k)) for k in FIELDS})
 
     return len(records)
+
+
+def wf_params_cell(steps) -> str:
+    """The parameters walk-forward chose, for history.csv's wf_params: each step's params in step order, as JSON with
+    sorted keys and no spaces, so the same choice always gives the same text. Record keeping only."""
+
+    return json.dumps([step.params for step in steps], sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def _pct(x) -> str:
@@ -223,4 +237,5 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["PRICE_INDEX", "RETURN_INDEX", "SEEN_PERIOD", "append_records", "compare", "current_code_version"]
+__all__ = ["PRICE_INDEX", "RETURN_INDEX", "SEEN_PERIOD", "append_records", "compare", "current_code_version",
+           "wf_params_cell"]

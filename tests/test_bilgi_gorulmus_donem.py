@@ -57,14 +57,14 @@ class HistoryFileTest(unittest.TestCase):
                                data_digest="d" * 64)
 
     def test_the_label_column_goes_at_the_end(self):
-        self.assertEqual(history.FIELDS, (*V4, "label"))
+        self.assertEqual(history.FIELDS, (*V4, "label", "wf_params"))  # wf_params: DUZELTME_ESLEME_2012 item 6
         self.assertEqual(history.SEEN_PERIOD, SEEN)
 
     def test_the_previous_header_is_widened_and_its_rows_read_without_a_label(self):
         self.path.write_bytes(V4_FILE)
         self.append(label=SEEN)
         header, rest = self.path.read_bytes().split(b"\n", 1)
-        self.assertEqual(header.decode("utf-8"), ",".join((*V4, "label")))
+        self.assertEqual(header.decode("utf-8"), ",".join((*V4, "label", "wf_params")))
         self.assertTrue(rest.startswith(V4_FILE.split(b"\n", 1)[1]))  # the old row, byte for byte
         self.assertEqual([r["label"] for r in _rows(self.path)], [None, SEEN])
         self.assertTrue(pd.isna(pd.read_csv(self.path)["label"].iloc[0]))

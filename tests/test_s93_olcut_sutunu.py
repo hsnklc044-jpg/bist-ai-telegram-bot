@@ -29,7 +29,8 @@ OLD = ("run_date", "universe", "period_start", "period_end", "strategy", "cagr",
        "excess", "excess_low", "excess_high", "level", "verdict")
 VD10 = (*OLD, "code_version", "data_digest")
 NEW = (*VD10, "benchmark", "index_digest", "data_options",  # these two: S93 second eye, 03.12.2026
-       "label")  # merkez, 05.12.2026
+       "label",  # merkez, 05.12.2026
+       "wf_params")  # DUZELTME_ESLEME_2012 item 6
 VD10_FILE = (
     ",".join(VD10) + "\n"
     "2026-12-02 15:00,pit,2023-08-01,2026-10-23,Trend kuralı,0.300000,-0.300000,0.500000,10,0.010000,-0.100000,"
