@@ -2,6 +2,20 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 21.12.2026
+
+**K-152. ANAYASA Madde 7 yeni metinle yürürlükte; Madde 9 ve 13'ün yürürlükteki metni teyit edildi (sahibin 21.12.2026 kendi yazısı, koordinatör oturumu; Md. 17; K-145'e tarihli ek).**
+
+(1) **Sahibin sözü (aynen):** "ANAYASA Md. 7, 9 ve 13'ün Y8_TASIMA_TABLOSU_1012.md 9.3 bölümündeki metnini (sha256 8b596a7f) onaylıyorum." Koordinatör oturumunda sahibin kendi yazdığı metindir; 21.12.2026 17:22:03 (oturum dökümündeki mesaj zamanı 2026-12-21T14:22:03Z, userType external, masaüstü uygulaması). Y8 §9.3'te hazırlanan "Sahibin satırı" ile aynıdır; sha256 parantezi eklidir.
+
+(2) **Onaylanan metin:** `C:/Projeler/QuantBIST-araclar/cikti/koordinator/Y8_TASIMA_TABLOSU_1012.md` (sha256 8b596a7f3da56d84dd942ca871b5e69b262c9ce546f6de772939503254d4aebb, 21.12.2026'da yeniden hesaplandı, K-145 ile aynı) §9.3 "Md. 7", "Md. 9" ve "Md. 13" maddelerindeki "Öneri" metinleri. Tırnak dışındaki "10.12 merkez eki" açıklamaları metne dahil değildir.
+
+(3) **Ne değişti:** Madde 7 tırnak içindeki metinle harfi harfine değiştirildi (251 karakter). Madde 9 (298 karakter) ve Madde 13 (368 karakter) K-145 ile 19.12.2026'dan beri yürürlükteki metinle harfi harfine aynıdır; bu onay onları teyit eder, metinleri değişmedi. Karşılaştırma betikle yapıldı.
+
+(4) **Usul (Md. 17):** öneri gerekçesiyle Y8 §9.3'te 10–11.12'de yazıldı; merkez 19.12'de sahibe sundu (K-145 (1), `cikti/koordinator/IS_KUYRUGU.md:70`); soğuma 18.12'de bitti; eski metin (sürüm 1.2) [ANAYASA_ARSIV_2026-12-21](ANAYASA_ARSIV_2026-12-21.md) dosyasında. Sürüm 1.3.
+
+(5) **Değişmeyenler:** Madde 1–4 (çekirdek, Md. 18), Madde 8 (onayın biçimi) ve Madde 19 değişmedi. Kurulum kapısının kuralları, ölçütler, eşikler ve ön kayıtlar sahibinde kalır; kapıdan 9/9 geçen bir paket kapının kuralını değiştiremez. Canlıya kurulum yalnız kapıdan geçer.
+
 ## 20.12.2026
 
 **K-151. DSR deneme sayısı: haftalık araştırma koşusunda değişmemiş kayıtlı kuralların yeniden çalıştırılması yeni deneme sayılmaz (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7; K-133 (1),(5) ve K-137'ye tarihli ek).**
