@@ -4,6 +4,16 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 21.12.2026
 
+**K-153. Kararsızlıkla durma yok: gündelik iş kararlarını koordinatör kendisi verir (sahibin 21.12.2026 sözleri, Claude Duet asistanı aracılığıyla; 19.12 Duet devri ve K-150 kapsamında; süreç kuralı).**
+
+(1) **Sahibin sözleri (aynen, Duet kanalında 21.12.2026 17:29:17 ve 17:32:49; sunucu kopyası):** "Ben olmasam da arka plandan bütün oturumları ara toplaştırma diyor borsa botunu hepsini ilerlet" ve "Sistemin ilerlemesi için bu konuda da kararsızlar". Duet asistanının notu bunu kalıcı kural olarak kaydetmeyi istedi.
+
+(2) **Kural:** iş sırası, devam/dur, düzeltme turu, rapor biçimi ve K-150 kapsamındaki kâğıt bot kurulumu gibi gündelik kararları koordinatör sahibe sormadan verir ve kaydeder. Ana kanaldaki Claude'un (Duet) bu tür bir gündelik kararı sahibin kararı sayılır ve yeniden sorulmadan uygulanır. Sahip yokken de iş ilerler; karar bekleyen sahip konusu sıradaki işi durdurmaz (BEKLEYEN_KARARLAR'a yazılır, sıradaki işe geçilir).
+
+(3) **Sahibe sorulmaya devam edenler (Md. 7, Md. 8; sahibin bu oturumdaki kendi yazısı):** gerçek para, canlı emir ve para hareketi; silme; kabul ölçütleri, eşikler ve ön kayıtlar; ANAYASA metni; K-135 tasfiye maliyeti eki gibi ön kayıt konuları. Bunlarda başka oturumun ya da Claude'un yazısı onay değildir.
+
+(4) **Değişmeyenler:** CLAUDE.md kesin sınırları, kurulum kapısı 9/9 ve kapının kuralları (Md. 7), canlıya elle yazmama, S3 kuralları, saat kuralı. 21.12 20:40 Ö kurulumu planlandığı gibi kalır.
+
 **K-152. ANAYASA Madde 7 yeni metinle yürürlükte; Madde 9 ve 13'ün yürürlükteki metni teyit edildi (sahibin 21.12.2026 kendi yazısı, koordinatör oturumu; Md. 17; K-145'e tarihli ek).**
 
 (1) **Sahibin sözü (aynen):** "ANAYASA Md. 7, 9 ve 13'ün Y8_TASIMA_TABLOSU_1012.md 9.3 bölümündeki metnini (sha256 8b596a7f) onaylıyorum." Koordinatör oturumunda sahibin kendi yazdığı metindir; 21.12.2026 17:22:03 (oturum dökümündeki mesaj zamanı 2026-12-21T14:22:03Z, userType external, masaüstü uygulaması). Y8 §9.3'te hazırlanan "Sahibin satırı" ile aynıdır; sha256 parantezi eklidir.
