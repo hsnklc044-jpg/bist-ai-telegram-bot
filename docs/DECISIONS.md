@@ -16,6 +16,11 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 (5) **Değişmeyenler:** Madde 1–4 (çekirdek, Md. 18), Madde 8 (onayın biçimi) ve Madde 19 değişmedi. Kurulum kapısının kuralları, ölçütler, eşikler ve ön kayıtlar sahibinde kalır; kapıdan 9/9 geçen bir paket kapının kuralını değiştiremez. Canlıya kurulum yalnız kapıdan geçer.
 
+(6) **Ek 21.12.2026 (kayıt düzeltmesi, Md. 10 ve 11; eski merkezin notu, koordinatör kaynaktan doğruladı; yukarıdaki satırlar değiştirilmedi):**
+- **Saat:** (1)'deki 17:22:03 yanlıştır. Sahibin mesajı oturum dökümünde 2026-12-21T14:21:20.273Z (queue-operation enqueue 14:21:20.262Z), yani 21.12.2026 **17:21:20**. 14:22:03Z, sözü içeren sonraki bir araç kaydının saatiydi. ANAYASA Md. 7 "Durum" satırı aynı commit dizisinde 17:21:20 olarak düzeltildi.
+- **Sunum kanıtı (Md. 17):** (4)'teki "merkez 19.12'de sundu (K-145 (1), IS_KUYRUGU.md:70)" yanlış yere işaret eder. 19.12 sunumu Md. 7'yi ertelemişti (`quantbist-talimatlar/SAHIP_1912_SUNUM_TASLAK.md:25`, "Md. 7 ertelendi"); sahibin 19.12 satırı da Md. 7'yi dışarıda bırakmıştı (K-145 (1)). Doğru kanıt: 11.12 gerekçeli sunum `quantbist-talimatlar/ANAYASA_SUNUM_1112_TASLAK.md:9-13` ve 18.12 sahip paketi C bölümü `quantbist-talimatlar/SAHIP_1812_PAKET_SAHIBE.md:64-66`. Sahibin 21.12 satırı buradaki hazır satırla harf harf aynıdır (sha256 parantezi dahil); (1)'deki "sha256 parantezi eklidir" ifadesi Y8 §9.3'teki satıra göredir.
+- **Sonuç:** soğuma 18.12'de bitti (11.12 sunumundan 7 gün). 19.12'deki erteleme önerisi merkezin önerisiydi; sahip 21.12'de kendi yazısıyla Md. 7'yi onaylayarak onu aştı (Md. 7, Md. 8). Karar geçerlidir; değişen yalnız kanıt satırlarıdır.
+
 ## 20.12.2026
 
 **K-151. DSR deneme sayısı: haftalık araştırma koşusunda değişmemiş kayıtlı kuralların yeniden çalıştırılması yeni deneme sayılmaz (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7; K-133 (1),(5) ve K-137'ye tarihli ek).**
