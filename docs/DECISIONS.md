@@ -14,6 +14,14 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 (4) **Değişmeyenler:** CLAUDE.md kesin sınırları, kurulum kapısı 9/9 ve kapının kuralları (Md. 7), canlıya elle yazmama, S3 kuralları, saat kuralı. 21.12 20:40 Ö kurulumu planlandığı gibi kalır.
 
+(5) **Ek 21.12.2026 (daraltma; eski merkezin notu; yukarıdaki satırlar değiştirilmedi):** (3)'teki liste örnektir, sınır değildir. Sahibe kalan her şey şöyle okunur:
+- Md. 7 v1.3'ün sahibe bıraktığı her şey, aynen: ölçüt, eşik, ön kayıt, kapsam (araştırma kapsamı, hipotez ve dalga seçimi dahil), para, hesap, şifre ve token, canlı sistemin ve kurulum kapısının kuralları, ANAYASA;
+- silme;
+- K-135 eki;
+- KARARLAR 25 (5)'teki dosya indirme ve zamanlanmış görev değişikliği. Sahibin bu oturumdaki açık isteğiyle yapılan görev kurulumu buna girer.
+
+Duet'in ya da başka bir Claude'un "gündelik kararı" bunlardan birine uzanamaz. Sahibin kendi yazdığı bir "DUR" yalnız sahibin kendi yazısıyla kalkar.
+
 **K-152. ANAYASA Madde 7 yeni metinle yürürlükte; Madde 9 ve 13'ün yürürlükteki metni teyit edildi (sahibin 21.12.2026 kendi yazısı, koordinatör oturumu; Md. 17; K-145'e tarihli ek).**
 
 (1) **Sahibin sözü (aynen):** "ANAYASA Md. 7, 9 ve 13'ün Y8_TASIMA_TABLOSU_1012.md 9.3 bölümündeki metnini (sha256 8b596a7f) onaylıyorum." Koordinatör oturumunda sahibin kendi yazdığı metindir; 21.12.2026 17:22:03 (oturum dökümündeki mesaj zamanı 2026-12-21T14:22:03Z, userType external, masaüstü uygulaması). Y8 §9.3'te hazırlanan "Sahibin satırı" ile aynıdır; sha256 parantezi eklidir.
