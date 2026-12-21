@@ -4,6 +4,18 @@ Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tar
 
 ## 21.12.2026
 
+**K-154. K-134 sonucu: Geçti (tek deneme, Ö akşamı 21.12.2026; K-134 ve K-144 ön kaydı değişmedi; bağımsız okuma: taze alt ajan, ONAYLANIR).**
+
+(1) **Koşu:** worktree `wt-kosu-2112`, HEAD 7bdbee152b4b8be0691e3d6e2714150631d15745 (21.12 19:31 kapı kanıtı, v0.99.184; canlıya 20:52:37'de kuruldu, sağlık 21:02 ✅). `--run-date "2026-12-21 21:05"` (K-144 (3)); bitiş "SHA: 7bdbee1… · BİTTİ 21.12.2026 21:17:20 · cikis=0"; hata dosyası 0 bayt. Koşu öncesi satırlar (KOSU_SAYFASI v2 ve DÜZELTME 1): botun 21:00 işleri bitti; görüntüden depo TUTUYOR; official.db 75bb15ac, cpi_local 1cd1b63f, usdtry 8b 2d415f91 ve 8c yalnız sona eklenmiş satırlar; kayıtlı deneme 18; provenance 56016f59; index_digest 8956 cf063f22; canlı history.csv önce ve sonra YOK.
+
+(2) **Ham sonuç (rapor sha256 922df9b0e803224cedba4dcb0bf375a5d46b3e1a8dfce717fb4bd4891dc6c3d5; kopya `C:/Projeler/QuantBIST-araclar/cikti/koordinator/kapi_kanit_1312/K134_rapor_2112.txt`):** "K-134: Geçti", yedi kuralın yedisinde düzeltilmiş − eski yıllık fazla getiri farkı ≤ +0,05 puan. Farklar (puan): bot sinyali -2,053; bot sinyali + rejim -2,068; trend -2,144; momentum 6 ay -1,920; momentum + rejim -1,947; momentum walk-forward -2,115; XU100 al-tut (fiyat endeksi) -2,065. Altı stratejinin hiçbiri XU100 getiri endeksinden anlamlı yüksek değil (eski ve yeni ölçütte 0/6). Düzeltilmiş DSR satırı (bilgi) N = 18 kayıtlı deneme + 18 ızgara = 36 (K-137; KOSU_PLANI_1812:85, :93 koşudan önce 36 bekliyordu); koşu yeni deneme kaydı yazmadı.
+
+(3) **Beklentiyle karşılaştırma (bilgi):** ön kayıttaki tahmin 0–4 puan/yıl düşüştü; gerçekleşen 1,92–2,14 puan.
+
+(4) **Bağımsız okuma (21.12 22:0x, taze alt ajan, salt okuma, research koşulmadı):** dokuz maddenin hepsi geçti: rapor ve bitiş özeti, veri ve endeks özetleri, dönem ve evren, hükmün yeniden hesabı ve kodu (research.py:94-124, sınır 0,05, yedi kural), "ölçülemedi" koşulları tetiklenmedi, N = 36, history ve tarih kuralı, sonuca göre seçim yok. Genel hüküm: ONAYLANIR.
+
+(5) **Kapsam:** bu kayıt bir ölçüm sonucudur; kod, eşik, canlı kurulum ve botun davranışı değişmez. Sonuç al/sat önerisi değildir; eski ölçütün kuralların fazla getirisini yılda yaklaşık 2 puan yüksek gösterdiğini kayda geçirir.
+
 **K-153. Kararsızlıkla durma yok: gündelik iş kararlarını koordinatör kendisi verir (sahibin 21.12.2026 sözleri, Claude Duet asistanı aracılığıyla; 19.12 Duet devri ve K-150 kapsamında; süreç kuralı).**
 
 (1) **Sahibin sözleri (aynen, Duet kanalında 21.12.2026 17:29:17 ve 17:32:49; sunucu kopyası):** "Ben olmasam da arka plandan bütün oturumları ara toplaştırma diyor borsa botunu hepsini ilerlet" ve "Sistemin ilerlemesi için bu konuda da kararsızlar". Duet asistanının notu bunu kalıcı kural olarak kaydetmeyi istedi.
