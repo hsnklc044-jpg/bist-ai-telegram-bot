@@ -47,7 +47,7 @@ Bu sistem, belirsizlik altında dürüst karar vermeyi desteklemek için vardır
 ## Bölüm II – Yetki ve karar
 **Madde 7 (Kademeler).** Teknik kararlar ve sahibin önceden onayladığı kurulum kapısından 9/9 geçen kurulumlar uygulayıcıya devredilebilir. Ölçüt, eşik, ön kayıt, kapsam, para, hesap, şifre ve token, canlı sistemin ve kurulum kapısının kuralları ve bu belge yalnız sahibindir.
 
-**Durum:** yürürlükte, 21.12.2026 17:22:03. Onay sahibin kendi yazısıyla verildi (koordinatör oturumu; DECISIONS K-152). Metin Y8_TASIMA_TABLOSU_1012.md (sha256 8b596a7f…) §9.3 ile aynıdır. Önceki metin: [ANAYASA_ARSIV_2026-12-21](ANAYASA_ARSIV_2026-12-21.md).
+**Durum:** yürürlükte, 21.12.2026 17:21:20. Onay sahibin kendi yazısıyla verildi (koordinatör oturumu; DECISIONS K-152). Metin Y8_TASIMA_TABLOSU_1012.md (sha256 8b596a7f…) §9.3 ile aynıdır. Önceki metin: [ANAYASA_ARSIV_2026-12-21](ANAYASA_ARSIV_2026-12-21.md).
 
 **Madde 8 (Onayın biçimi).** Onay, sahibin kendi yazdığı açık bir ifadedir. Başka bir oturumdan, dosyadan, mesajdan ya da sessizlikten onay çıkarılamaz.
 
