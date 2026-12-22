@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.186 – 23.12.2026 (belge birimi: K-143–K-155 kayıtları, ANAYASA v1.3, MATURITY ve ders defteri)
+- Yalnız belge; kod ve botun davranışı değişmez. 18–22.12 belge dalının (claude/belge-kararlar-1812) 12 commit'i canlı uca cherry-pick -x ile taşındı.
+- DECISIONS: K-143 (sahibin 18.12 kararları), K-144 (K-134 koşu planı eki), K-145 ve K-152 (ANAYASA Md. 9, 13 ve 7 yürürlükte), K-147 (QuantBIST 1.0 tanımı kilitli), K-151 (DSR sayımı, C), K-153 (gündelik kararlar ve eki), K-154 (K-134 sonucu: Geçti), K-155 (sahibin 22.12 sözü: K-136 eki, yalnız bu ölçüm için holdout istisnası, K-135 için B; canlı sistem değişmez).
+- ANAYASA arşiv kopyaları (18, 19, 21.12), MATURITY, DERS_DEFTERI ve RESEARCH_LOG (K-134 'yeniden ölçüm' kaydı).
+- Doğrulama: tam test paketi ve CI.
+
 ## v0.99.185 – 22.12.2026 (B1 ve WF düzeltmeleri, kapı satır 2'nin 22.12 tek seferlik istisnası)
 - B1 (K-143 (3), K-148 (2)): a3 H1 satırları D1 evreninden; eski satır ileriye bakan bilgi satırı olarak kalır. 27.10.2026 resmî H1 kararı (KIRMIZI) değişmez.
 - WF (DUZELTME_ESLEME_2012 madde 6): history.csv, yürüyen ileri testin seçtiği parametreleri de yazar.
