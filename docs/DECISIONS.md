@@ -2,6 +2,30 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 22.12.2026
+
+**K-155. K-135 ve K-136 ön kayıtlarına tarihli ek (sahip, 22.12.2026, koordinatör oturumuna kendi yazdığı söz; ANAYASA Md. 7, Md. 8; K-153 (5)).**
+
+(0) **Sahibin sözü (aynen):** "K-136 ekini ve yalnız bu ölçüm için holdout istisnasını onaylıyorum, K-135 için B; canlı sistem değişmeyecek." Dayanak: seçenek notu sürüm 2 (`C:/Projeler/QuantBIST-araclar/cikti/koordinator/K135_K136_SECENEK_NOTU_2212.md`; eski denetçinin bağımsız okuması DÜZELTMEYLE GEÇTİ, düzeltmeler işlendi). Ek sonuç görülmeden yazıldı: K-135 ve K-136 koşuları yapılmadı. K-135 ve K-136'nın asıl metni değişmez; bu ek onların altında okunur (Md. 11). Dosya:satır ve commit kaynakları bot dalı 7bdbee1 itibarıyladır (bu belge dalının tabanı daha eskidir).
+
+(1) **K-136 eki.** Neden: kayıtlı görüntü `snap_daily` (56016f59) 30.10.2026'da bitiyor, HOLDOUT_START 02.11.2026 (`core/backtest/run.py:31`); `before` süzgeci hiçbir mumu çıkarmadığından iki küme kurgu gereği aynıdır ve ölçüt her koşuda "geçti" verir (eski denetçinin (c) bulgusu).
+- (a) **Holdout istisnası:** yalnız K-136'nın küme karşılaştırması için, holdout mumu içeren ayrı bir görüntü kullanılır. Bu, K-133 (2) "holdout'a dokunulmaz" kuralının ve onaylı veri seçeneğinin (`snap_daily`) yalnız bu ölçüm için istisnasıdır. Ölçüm getiri hesaplamaz; holdout mumları yalnız sembol kümesini belirler. Bu görüntüyü başka hiçbir ölçüm, araştırma ya da strateji seçimi okumaz.
+- (b) **Görüntünün tarihi:** en kısa seri 30.10 itibarıyla 236 mumdur, 300 mum eşiğine en erken 29.01.2027'de ulaşır. Görüntü en erken 29.01.2027 kapanışından sonra alınır; ana koşu ondan önce yapılmaz.
+- (c) **Veri özeti:** görüntünün tamamının özeti (holdout kısmı dahil) koşudan önce bu dosyaya yazılır; bugünkü özet araçları HOLDOUT_START'ta kestiği için (`research.py:139-148`, `provenance.py:397`) özetin nasıl alındığı da yazılır.
+- (d) **Üretim yolu:** görüntü bugünkü `freeze-daily` ile üretilemiyorsa (`provenance.py:402-405`) gereken kod K-133 (6) gereği ayrıca sahibin onayını ister; bu ek o onayı içermez. Kod gerekirse dalda, önce kırmızı testle, kapıdan geçer.
+- (e) **Değişmeyenler:** ölçüt, eşik, beklenti ve "ölçülemedi" durumu (K-136 metni); ek satırlar (B-028, B-029, B-058, B-026, B-053) eski görüntüyle aynen yapılır.
+
+(2) **K-135 eki: B seçeneği (tek commit, iki satır).**
+- (a) "Önce" ve "sonra" eğrileri aynı commit'te üretilir: aylık yeniden dengeleme anahtarı kapalı (önce) ve açık (sonra) (`core/backtest/engine.py:70`, `rebalance_monthly`). Kullanılan tam SHA rapora yazılır.
+- (b) Yıllık getiri farkı ölçütün ilk satırına gider. Eğri sonu tasfiye etkisi (0b1d18b'den beri eğride, kapatılamıyor; `engine.py:354-357`) ölçütün ikinci satırından ("eğri sonu tasfiye farkı birkaç yüz TL") aynı koşudan TL olarak okunur; tasfiye walk-forward pencere sınırında bir kez sayılır (20.12 doğruluk denetimi).
+- (c) **Bilinen sapma:** hipotez iki etkiyi birlikte ister; B'de ilk satır yalnız yeniden dengelemeyi ölçer. Tasfiyenin yıllık getiriye etkisi bağımsız okumaya göre yılda yaklaşık 0,03 puandır (tolerans 0,05). Rapor bu sapmayı ve tasfiye satırını ayrı yazar.
+- (d) Tasfiye tutarını ayrı okumak için araç gerekirse koşudan önce yazılır ve bağımsız okunur.
+- (e) Değişmeyenler: muhasebe değişmezleri (önce sentetik veride), sınır |fark| ≤ 0,15 × piyasada kalma oranı + 0,05 puan, deneme sayısı (K-133 madde 5).
+
+(3) **Canlı sistem değişmez** (sahibin sözü): bot, sinyaller, kilitli ölçütler ve canlı kurulum bu ekle değişmez. Ekin gerektirdiği kod (görüntü üretimi, tasfiye aracı) yalnız ölçüm yolunda kalır; canlıyı değiştirmesi gerekirse o adım yapılmaz ve sahibe yazılır. Davranış değiştiren her kod (görüntü üretimi, tasfiye aracı, tasfiyenin walk-forward sınırında bir kez sayılması dahil) K-133 (6) gereği ayrıca sahibin onayını ister.
+
+(4) **Sıra:** bu ek belge dalıyla kapıdan geçip kurulduktan sonra koşular K-133 sırasıyla yapılır; her sonuç bağımsız okunur. K-136 ana koşusu en erken 29.01.2027'den sonradır.
+
 ## 21.12.2026
 
 **K-154. K-134 sonucu: Geçti (tek deneme, Ö akşamı 21.12.2026; K-134 ve K-144 ön kaydı değişmedi; bağımsız okuma: taze alt ajan, ONAYLANIR).**
