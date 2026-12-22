@@ -261,6 +261,7 @@ Kanıt: `cikti/OTONOM_RAPOR.md` 18.12 satırları 1076, 1081, 1082, 1085; KUSURL
 - **Beklenti (tahmin, kaynaksız):** Düşüş 0–4 puan/yıl (temettü verimi × piyasada kalma oranı). "Anlamlı" sayısı 0/13 olarak kalır.
 - **Reddedilen:** ölçütü sonuca göre seçmek; endeksi hisse evreniyle hizalamak için dönemi değiştirmek; bugünkü listeyle test.
 - **Doğrulanmadı:** `official.indices` serisinin tam dönemi kapsayıp kapsamadığı ve XU100.IS'in fiyat endeksi olduğu ayrıca teyit edilmedi (kod okundu, veri görülmedi).
+- **Sonuç (22.12.2026 eki, K-133 (8); ölçüt değişmedi):** Geçti. Tek koşu 21.12.2026 21:05–21:17:20, kod 7bdbee1, rapor sha256 922df9b0…; yedi kuralın yedisinde düzeltilmiş − eski fark ≤ +0,05 puan (−1,920 … −2,144). Ayrıntı, bağımsız okuma ve koşu sonrası denetim aracı (TUTUYOR): K-154.
 
 **K-133. Grup B ön kayıtları: sahip onayı ve ortak kurallar (29.11.2026; sahibin onayı: "Taslakları onaylıyorum, DECISIONS'a taşı"; kaynak `docs/ON_KAYIT_TASLAK_GRUP_B_2026-11-29.md`, denetim `docs/denetim/denetim_raporu_2026-11-28.md` §7.3).**
 - **Kapsam:** K-134 (K-T2), K-135 (K-T3), K-136 (K-T4), K-137 (K-T5), K-138 (K-T6), K-139 (K-T7). K-T1 ayrı ve onaylı: K-129. Yalnız belge; kod, veri ve canlı kurulum değişmedi, hiçbir ölçüm çalıştırılmadı.

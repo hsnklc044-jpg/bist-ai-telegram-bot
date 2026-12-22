@@ -803,3 +803,9 @@ A: Actions 41880444802, 04.11 20:47 TSİ, `4fc8a1bc…`, 62.075 mum. B: bilgisay
 - **Durum:** Anahtar varsayılan olarak kapalı. Kayıtlı puanlama ve K-80'in dondurduğu hesap değişmedi; düzeltilmiş hesap ancak anahtar açıkça açılırsa ek bilgi olarak üretilir (K-138 'Veri' maddesi).
 - **Ölçüm:** Çalıştırılmadı. K-138'in ön kayıtlı ölçümü ayrı iştir ve 18.12'den önce yapılmaz.
 - **Karar:** Değişen bir sonuç yok. Kaynak: v0.99.179 (CHANGELOG), commit'ler 80c26f8..16d9fc3.
+
+## 21.12.2026 – K-134 yeniden ölçüm: karşılaştırma ölçütü XU100 getiri endeksi (K-133 (5); yeni hipotez değil, N artmaz)
+- **Hipotez ve ölçüt:** DECISIONS K-134 (29.11.2026 ön kayıt), koşu planı K-144. Ölçüt sonuçtan önce yazıldı, değişmedi.
+- **Yöntem:** `snap_daily` görüntüsünden kurulan depo (sha256 56016f59…), resmî XU100 getiri endeksi (cf063f22…, 8956 seans), 01.08.2023 – 30.10.2026, geçmiş BIST 100 üyeliği; worktree `wt-kosu-2112`, kod 7bdbee1, tek deneme.
+- **Sonuç:** Geçti. Yedi kuralın yedisinde XU100'e göre yıllık fazla getiri yeni ölçütle 1,92–2,14 puan düştü (beklenti 0–4). Altı stratejinin hiçbiri getiri endeksinden anlamlı yüksek değil (0/6). Düzeltilmiş DSR (bilgi) N = 36.
+- **Karar:** Eski ölçüt fazla getiriyi temettü verimi kadar yüksek gösteriyordu; K-134 düzeltmesi geçerli. Strateji kararı değişmez; al/sat önerisi değildir. Kayıt: DECISIONS K-154; denetim: taze alt ajan ONAYLANIR, `olcum_sonrasi_denetim_1812.py` v3 TUTUYOR (22.12.2026).
