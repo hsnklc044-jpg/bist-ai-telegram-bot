@@ -52,10 +52,13 @@ EXTERNAL_LOGGERS = ("yfinance",)  # B-040: their ERROR lines are counted in row 
 # S195 (owner 18.12.2026, G option 1): this one ERROR line is not counted in row 2, only while the live SHA is
 # the one it happened on; the first install changes the live SHA and the exception has no effect after it.
 # 22.12.2026 (owner in the coordinator session: "İstisna veriyorum"): the DNS outage line of 18:33:42 (__main__
-# "Screen subscriptions failed", getaddrinfo 11002) on live 7bdbee1, bound the same way.
+# "Screen subscriptions failed", getaddrinfo 11002) on live 7bdbee1, bound the same way and to its message text
+# (None: S195 keeps its original binding without the message).
 ONE_TIME_EXCEPTIONS = (
-    ("2026-12-17 15:35:36", "bot.handlers", "4da1da773fee76f1c489f9755c7214525d2b7cff", "S195, sahip 18.12"),
-    ("2026-12-22 18:33:42", "__main__", "7bdbee152b4b8be0691e3d6e2714150631d15745", "sahip 22.12"),
+    ("2026-12-17 15:35:36", "bot.handlers", "4da1da773fee76f1c489f9755c7214525d2b7cff", None,
+     "S195, sahip 18.12"),
+    ("2026-12-22 18:33:42", "__main__", "7bdbee152b4b8be0691e3d6e2714150631d15745",
+     "Screen subscriptions failed", "sahip 22.12"),
 )
 
 
@@ -137,7 +140,7 @@ def external_error(line: str) -> bool:
 
 
 def one_time_exception(line: str, live_sha: str | None) -> bool:
-    """S195 and 22.12: the exact line (time to the second, ERROR, logger) on the live SHA it happened on."""
+    """S195 and 22.12: the exact line (time to the second, ERROR, logger, message where given) on the live SHA it happened on."""
 
     return _exception_label(line, live_sha) is not None
 
@@ -146,8 +149,9 @@ def _exception_label(line: str, live_sha: str | None) -> str | None:
     parts = line.split(" | ", 3)
     if len(parts) != 4 or parts[1].strip() != "ERROR":
         return None
-    for when, logger, sha, label in ONE_TIME_EXCEPTIONS:
-        if live_sha == sha and parts[0][:19] == when and parts[2].strip() == logger:
+    for when, logger, sha, message, label in ONE_TIME_EXCEPTIONS:
+        if (live_sha == sha and parts[0][:19] == when and parts[2].strip() == logger
+                and (message is None or parts[3].strip() == message)):
             return f"{label}: {when} {logger}"
     return None
 

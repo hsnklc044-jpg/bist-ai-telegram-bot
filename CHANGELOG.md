@@ -5,8 +5,8 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 ## v0.99.185 – 22.12.2026 (B1 ve WF düzeltmeleri, kapı satır 2'nin 22.12 tek seferlik istisnası)
 - B1 (K-143 (3), K-148 (2)): a3 H1 satırları D1 evreninden; eski satır ileriye bakan bilgi satırı olarak kalır. 27.10.2026 resmî H1 kararı (KIRMIZI) değişmez.
 - WF (DUZELTME_ESLEME_2012 madde 6): history.csv, yürüyen ileri testin seçtiği parametreleri de yazar.
-- Kapı satır 2 (sahip 22.12, koordinatör oturumu: "İstisna veriyorum"): 22.12.2026 18:33:42 __main__ "Screen subscriptions failed" ERROR satırı (kısa DNS kesintisi, getaddrinfo 11002), yalnız canlı sürüm 7bdbee1 iken sayılmaz. S195 gibi ilk kurulumdan sonra etkisizdir; öteki satırlar ve öteki ERROR'lar aynen geçerli. İstisnalar artık bir listede; S195'in bağı değişmedi.
-- Doğrulama: `tests/test_dns_2212_kapi_istisna.py` (önce kırmızı: 3 test), `tests/test_s195_kapi_istisna.py`, tam test paketi ve CI.
+- Kapı satır 2 (sahip 22.12, koordinatör oturumu: "İstisna veriyorum"): 22.12.2026 18:33:42 __main__ "Screen subscriptions failed" ERROR satırı (kısa DNS kesintisi, getaddrinfo 11002), yalnız canlı sürüm 7bdbee1 iken ve saniyesi, kaynağı ve mesaj metni aynıysa sayılmaz. S195 gibi ilk kurulumdan sonra etkisizdir; öteki satırlar ve öteki ERROR'lar aynen geçerli. İstisnalar artık bir listede; S195'in bağı değişmedi.
+- Doğrulama: `tests/test_dns_2212_kapi_istisna.py` (önce kırmızı: 3 test, mesaj bağı için 1 test daha), `tests/test_s195_kapi_istisna.py`, tam test paketi ve CI.
 
 ## v0.99.184 – 18.12.2026 (ölçüm hattı D1–D4 ve kapı satır 2'nin tek seferlik S195 istisnası)
 - Ölçüm hattı (ölçüm dalı f85fb7e'nin değişiklikleri canlı sürümün üstüne taşındı): B-009 (hisse evreni yalnız 02.11.2026 öncesi mumlarla, D1), B-007, B-034, B-008 için kapalı "her ay eşit ağırlık" anahtarı; S105, S106 (sıfır ya da eksi fiyatlı mum depoya yazılmaz); geçmiş veri testlerinde son gün açık kalan pozisyonun satış maliyeti eğride (K-135). Botun günlük sinyalleri değişmez; /performans raporuna "D1 evreni" ek sütunu gelir.

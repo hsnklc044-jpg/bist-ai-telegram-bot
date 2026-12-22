@@ -59,3 +59,17 @@ def test_the_dns_line_does_not_count_on_the_s195_sha_and_s195_not_on_7bdbee1():
     assert not kapi.one_time_exception(DNS, "4da1da773fee76f1c489f9755c7214525d2b7cff")
     assert not kapi.one_time_exception(s195, LIVE_SHA)
     assert kapi.one_time_exception(DNS, LIVE_SHA)
+
+
+def test_another_message_in_the_same_second_and_logger_still_counts():
+    other = "2026-12-22 18:33:42,900 | ERROR | __main__ | Daily report failed"
+    ok, detail = kapi.live_health([START, other], BEATS, VERSION, LIVE_SHA)
+
+    assert not ok
+    assert "1 ERROR" in detail
+
+
+def test_without_a_live_sha_the_dns_line_still_counts():
+    ok, _ = kapi.live_health([START, DNS], BEATS, VERSION)
+
+    assert not ok
