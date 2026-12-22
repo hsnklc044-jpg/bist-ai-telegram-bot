@@ -18,6 +18,7 @@ known-first-party = ["core", "bot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-rfE"
 markers = [
     "allow_network: the test really needs the network (B-014); none does today",
 ]

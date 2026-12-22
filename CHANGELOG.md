@@ -6,6 +6,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 - Yalnız belge; kod ve botun davranışı değişmez. 18–22.12 belge dalının (claude/belge-kararlar-1812) 12 commit'i canlı uca cherry-pick -x ile taşındı.
 - DECISIONS: K-143 (sahibin 18.12 kararları), K-144 (K-134 koşu planı eki), K-145 ve K-152 (ANAYASA Md. 9, 13 ve 7 yürürlükte), K-147 (QuantBIST 1.0 tanımı kilitli), K-151 (DSR sayımı, C), K-153 (gündelik kararlar ve eki), K-154 (K-134 sonucu: Geçti), K-155 (sahibin 22.12 sözü: K-136 eki, yalnız bu ölçüm için holdout istisnası, K-135 için B; canlı sistem değişmez).
 - ANAYASA arşiv kopyaları (18, 19, 21.12), MATURITY, DERS_DEFTERI ve RESEARCH_LOG (K-134 'yeniden ölçüm' kaydı).
+- Test aracı: pyproject'e addopts "-rfE"; sessiz (-q) koşuda da düşen testin adı özet satırında yazılır (23.12 gece bir tam koşuda '1 failed' görüldü, adı kayboldu; sonraki 4 koşu temiz). tests/test_pytest_hata_adi.py önce kırmızı.
 - Doğrulama: tam test paketi ve CI.
 
 ## v0.99.185 – 22.12.2026 (B1 ve WF düzeltmeleri, kapı satır 2'nin 22.12 tek seferlik istisnası)
