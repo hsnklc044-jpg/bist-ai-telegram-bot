@@ -51,7 +51,12 @@ RANK = {"✅": 0, "❔": 1, "⚠️": 2, "🛑": 3}
 EXTERNAL_LOGGERS = ("yfinance",)  # B-040: their ERROR lines are counted in row 2, they do not close it
 # S195 (owner 18.12.2026, G option 1): this one ERROR line is not counted in row 2, only while the live SHA is
 # the one it happened on; the first install changes the live SHA and the exception has no effect after it.
-ONE_TIME_EXCEPTION = ("2026-12-17 15:35:36", "bot.handlers", "4da1da773fee76f1c489f9755c7214525d2b7cff")
+# 22.12.2026 (owner in the coordinator session: "İstisna veriyorum"): the DNS outage line of 18:33:42 (__main__
+# "Screen subscriptions failed", getaddrinfo 11002) on live 7bdbee1, bound the same way.
+ONE_TIME_EXCEPTIONS = (
+    ("2026-12-17 15:35:36", "bot.handlers", "4da1da773fee76f1c489f9755c7214525d2b7cff", "S195, sahip 18.12"),
+    ("2026-12-22 18:33:42", "__main__", "7bdbee152b4b8be0691e3d6e2714150631d15745", "sahip 22.12"),
+)
 
 
 # --- pure rules (tested) --------------------------------------------------------------------------
@@ -132,12 +137,19 @@ def external_error(line: str) -> bool:
 
 
 def one_time_exception(line: str, live_sha: str | None) -> bool:
-    """S195: the exact line (time to the second, ERROR, logger bot.handlers) on the live SHA it happened on."""
+    """S195 and 22.12: the exact line (time to the second, ERROR, logger) on the live SHA it happened on."""
 
-    when, logger, sha = ONE_TIME_EXCEPTION
+    return _exception_label(line, live_sha) is not None
+
+
+def _exception_label(line: str, live_sha: str | None) -> str | None:
     parts = line.split(" | ", 3)
-    return (live_sha == sha and len(parts) == 4 and parts[0][:19] == when and parts[1].strip() == "ERROR"
-            and parts[2].strip() == logger)
+    if len(parts) != 4 or parts[1].strip() != "ERROR":
+        return None
+    for when, logger, sha, label in ONE_TIME_EXCEPTIONS:
+        if live_sha == sha and parts[0][:19] == when and parts[2].strip() == logger:
+            return f"{label}: {when} {logger}"
+    return None
 
 
 def live_health(log_lines: list[str], beats: list[datetime], version: str,
@@ -157,7 +169,7 @@ def live_health(log_lines: list[str], beats: list[datetime], version: str,
                 + (f" (ilk: {errors[0][:100]})" if errors else "")
                 + (f"; dış kaynak ERROR {len(external)} (yfinance, satır 2'yi kapatmaz; veri tazeliği satır 3'te)"
                    if external else "")
-                + (f"; tek seferlik istisna {len(excepted)} (S195, sahip 18.12: {excepted[0][:19]} bot.handlers)"
+                + (f"; tek seferlik istisna {len(excepted)} ({_exception_label(excepted[0], live_sha)})"
                    if excepted else ""))
 
 
