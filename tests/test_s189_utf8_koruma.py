@@ -74,7 +74,7 @@ def _first_call(func: ast.AST) -> str | None:
         if isinstance(n, ast.Call):
             calls.append((n.lineno, n.col_offset, _called(n)))
         todo.extend(ast.iter_child_nodes(n))
-    return min(calls)[2] if calls else None
+    return min(calls, key=lambda c: (c[0], c[1]))[2] if calls else None  # f()(x): same place, no name
 
 
 def needs_utf8_first(source: str) -> bool | None:
