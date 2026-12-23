@@ -4,7 +4,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 
 ## v0.99.190 – 23.12.2026 (S190, yalnız belge: MATURITY güç izleme satırına tarihli düzeltme)
 - docs/MATURITY.md 'Açılış / uyku / ağ kesintisi senaryoları testli' satırı 'güç kesintisi izleme kodu yolda' diyordu; güç izleme paketi v0.99.167 02.12.2026 21:45:56'dan beri canlıda (15 dakikada bir bakar; pildeyken şarj %30'un altına inince tek Telegram satırı, %15'in altında bir kez daha, 23:00–07:00 arası susar). Eski metin silinmedi, arkasına tarihli DÜZELTME eklendi; hüküm ve renk (🟡 kısmi) değişmez. 23.12'ye kadar uyarı hiç gitmedi (logda "Power watch:" satırı ve giden mesaj kaydında pil uyarısı yok).
-- Kod değişikliği yok. Doğrulama: tam test paketi ve CI.
+- Kod değişikliği yok; tests/test_guc_izleme.py belge dizesinde gece için 'logged only' yazıyordu, oysa gece hiçbir şey loglanmaz (bağımsız okuma 23.12): metin düzeltildi. Doğrulama: tam test paketi ve CI.
 
 ## v0.99.189 – 23.12.2026 (S189 (4): yazdıran her core komutu önce utf8_output çağırır; yönlendirilen çıktıda ölmez)
 - Windows'ta yönlendirilen stdout (dosya, zamanlanmış görev) cp1254 kullanır; çıktısında bu kodlamada olmayan işaret (ok, uyarı işareti) olan bir komut ilk satırında UnicodeEncodeError ile ölüyordu (S189'da research.main böyle bulundu, yalnız o düzeltilmişti). Artık python -m ile çalışan ve yazdıran 12 core komutunun main() işlevi ilk print'ten önce utf8_output() çağırır (backtest: candidates, diagnose, expectations, history, reliability, run, scenarios; market: calendar, crosscheck, membership, quality; research: tahmin_defteri).
