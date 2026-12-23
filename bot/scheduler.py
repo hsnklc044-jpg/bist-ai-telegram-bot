@@ -503,33 +503,56 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         otonom.save_weekly(now, text)
     except OSError:
         logger.exception("Weekly SLO table could not be written")
+    problems = None
     try:  # K-93 (1), (4): the live first decision and the S5 notice, each written once
         from core.reports import s4_decision
 
-        extra = await asyncio.to_thread(s4_decision.run, now.date())
-    except Exception:  # noqa: BLE001
-        logger.exception("S4 decision check failed")
+        problems = s4_decision.Problems()  # A5 (7): at most one ERROR line an evening from the S4 path
+        extra = await asyncio.to_thread(s4_decision.run, now.date(), problems)
+    except Exception as exc:  # noqa: BLE001
+        if problems is None:
+            logger.exception("S4 decision check failed")
+        else:
+            problems.add(f"S4 decision check failed ({type(exc).__name__}: {exc})", exc)
         extra = []
     chat = getattr(getattr(context, "job", None), "chat_id", None)
-    if chat:
-        from core.infrastructure import outbox
+    failed = None
+    try:
+        if chat:
+            from telegram.error import BadRequest, NetworkError
 
-        failed = None
-        try:  # B-002: a summary that is not sent never holds back the S4 messages
-            with outbox.source("robot özeti"):
-                await context.bot.send_message(chat, text)
-        except Exception as exc:  # noqa: BLE001 - raised below
-            failed = exc
-        with outbox.source("S4 kararı"):
-            for message in extra:
-                try:
-                    await context.bot.send_message(chat, message)
-                except Exception as exc:  # noqa: BLE001 - it stays waiting: the next evening sends it again
-                    failed = failed or exc
-                    continue
-                s4_decision.mark_sent(message)
-        if failed:
-            raise failed  # to the error handler as before (bot/handlers.on_error: a network failure is a WARNING)
+            from core.infrastructure import outbox
+
+            try:  # B-002: a summary that is not sent never holds back the S4 messages
+                with outbox.source("robot özeti"):
+                    await context.bot.send_message(chat, text)
+            except Exception as exc:  # noqa: BLE001 - raised below
+                failed = exc
+            summary_went = failed is None
+            with outbox.source("S4 kararı"):
+                for key, message in extra:  # A5: rebuilt from the record files; a sent one gets its marker
+                    try:
+                        await context.bot.send_message(chat, message)
+                    except BadRequest as exc:
+                        if summary_went and "message is not modified" not in str(exc).lower():
+                            # A5 (5): the chat took the summary, so Telegram refuses this message itself, for good
+                            s4_decision.set_aside(key, message, exc, now.date(), problems)
+                        else:  # the chat refused the summary too ('Chat not found'): the next evening sends it
+                            failed = failed or exc
+                        continue
+                    except NetworkError as exc:  # B-060: a WARNING; the next evening sends it again
+                        failed = failed or exc
+                        continue
+                    except Exception as exc:  # noqa: BLE001 - one line of the evening's ERROR; sent again tomorrow
+                        problems.add(f"{key.name} gönderilemedi ({type(exc).__name__}: {exc}); yarın yeniden denenir",
+                                     exc)
+                        continue
+                    s4_decision.mark_sent(key, problems)
+    finally:
+        if problems is not None:
+            problems.write()
+    if failed:
+        raise failed  # to the error handler as before (bot/handlers.on_error: a network failure is a WARNING)
 
 
 def _weekly_series_lines(now) -> list[str]:
