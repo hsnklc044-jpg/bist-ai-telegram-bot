@@ -529,25 +529,29 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             except Exception as exc:  # noqa: BLE001 - raised below
                 failed = exc
             summary_went = failed is None
+            waiting = []  # S4 messages not sent on an evening whose summary failed too
             with outbox.source("S4 kararı"):
                 for key, message in extra:  # A5: rebuilt from the record files; a sent one gets its marker
                     try:
                         await context.bot.send_message(chat, message)
-                    except BadRequest as exc:
-                        if summary_went and "message is not modified" not in str(exc).lower():
+                    except Exception as exc:  # noqa: BLE001 - no marker: the next evening sends it again
+                        why = f"{type(exc).__name__}: {exc}"
+                        if not summary_went:
+                            # audit 23.12 F1, F3: the summary's own line (bot/handlers.on_error) marks the evening;
+                            # whatever this failure is ('Chat not found' included) it is no second ERROR line
+                            waiting.append(f"{key.name} ({why})")
+                        elif isinstance(exc, BadRequest) and "message is not modified" not in str(exc).lower():
                             # A5 (5): the chat took the summary, so Telegram refuses this message itself, for good
                             s4_decision.set_aside(key, message, exc, now.date(), problems)
-                        else:  # the chat refused the summary too ('Chat not found'): the next evening sends it
+                        elif isinstance(exc, NetworkError):  # B-060: a WARNING in on_error ('not modified' too)
                             failed = failed or exc
-                        continue
-                    except NetworkError as exc:  # B-060: a WARNING; the next evening sends it again
-                        failed = failed or exc
-                        continue
-                    except Exception as exc:  # noqa: BLE001 - one line of the evening's ERROR; sent again tomorrow
-                        problems.add(f"{key.name} gönderilemedi ({type(exc).__name__}: {exc}); yarın yeniden denenir",
-                                     exc)
+                        else:  # Forbidden, RetryAfter, anything else: one line of the evening's ERROR
+                            problems.add(f"{key.name} gönderilemedi ({why}); yarın yeniden denenir", exc)
                         continue
                     s4_decision.mark_sent(key, problems)
+            if waiting:  # a WARNING does not close the gate (row 2 counts ERROR lines); a normal evening writes none
+                logger.warning("S4 bildirimi gönderilemedi, robot özeti de gitmedi: %s; işaret yok, yarın yeniden "
+                               "gönderilir", "; ".join(waiting))
     finally:
         if problems is not None:
             problems.write()
