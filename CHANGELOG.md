@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.189 – 23.12.2026 (S169 A4, A6, A1 ve Z59: işin BadRequest'i ERROR satırı, log temizleyici kodlanmış token'ı da yakalar)
+- A4: zamanlanmış bir işin mesajını Telegram kalıcı olarak reddederse (BadRequest) bot/handlers.py artık bunu işin adıyla bir ERROR satırı yazar; eskiden ağ kesintisi gibi WARNING yazıyordu ve kapı ile gün sonu kontrolü görmüyordu (Forbidden ve RetryAfter gibi, S68). Z59: 'Message is not modified' (düzenleme bir şey değiştirmedi, kayıp yok) WARNING kalır.
+- A6: log temizleyici, URL'de kodlanmış token'ı (rakamlar%3Agizli) ve ayarlı BOT_TOKEN'ı biçimi ne olursa olsun, yazıldığı ve kodlandığı hâliyle [gizli] yapar (core/infrastructure/logger.py, outbox.py).
+- A1 (yalnız belge): yanıtı kaybolan bir zaman aşımı yeniden denenince aynı mesaj iki kez gidebilir; tasarım kaybı değil tekrarı seçer (docs/OPERATIONS.md).
+- 17.12 dalının (claude/a4a6-1712) dört commit'i (80d25e9, 55f275b, 2237820, f98b6db) v0.99.188'in üstüne cherry-pick -x ile taşındı.
+- Doğrulama: tests/test_s68_is_adi.py ve tests/test_s169_a6_gizli_kayit.py düzeltmeden önce 3 kırmızı, sonra 10 yeşil; tam test paketi ve CI.
+
 ## v0.99.188 – 23.12.2026 (S169 A5: S4 bekleyen bildirim dosyası bozuksa üzerine yazılmaz)
 - Hata: S4 karar bildirimlerinin bekleyen listesi (core/reports/s4_decision.py) bozuk ya da okunamaz olunca boş sayılıyor, bir sonraki yazım dosyanın üzerine yazıp bekleyen mesajları siliyordu. mark_sent'in yazma hatası gönderim döngüsünden dışarı fırlayabiliyordu; Telegram'ın kalıcı olarak reddettiği (BadRequest) bir mesaj her akşam yeniden deneniyordu.
 - Düzeltme: bozuk dosya (kesik JSON ya da metin listesi olmayan geçerli JSON) tarihli .bozuk- adıyla kenara alınır ve bir ERROR satırı yazılır; okunamayan ya da kenara alınamayan dosyaya hiç yazılmaz, o akşamın mesajları yine gider. mark_sent hata fırlatmaz, mesaj bekleyende kalır. Kalıcı reddedilen mesaj harfi harfine tarihli .reddedildi- dosyasına yazılır, listeden çıkar, bir ERROR satırı dosya adını ve hatayı söyler; yan dosya yazılamazsa mesaj bekleyende kalır (kaybolmaz). Ağ hataları eskisi gibi yeniden denenir.
