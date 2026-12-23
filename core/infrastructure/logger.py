@@ -26,8 +26,8 @@ class _SecretFreeFormatter(logging.Formatter):
     does), so the finished text of every record is scrubbed, whoever logged it."""
 
     def format(self, record: logging.LogRecord) -> str:
-        # S169 A6: the configured token whatever its shape, as written and URL-encoded (%XX in either case), first,
-        # so the shape patterns leave no piece of it behind (independent audit 23.12)
+        # S169 A6: the configured token whatever its shape, as written and URL-encoded (%XX in either case), before
+        # the shape patterns, so they leave no piece of it behind (independent audit 23.12)
         return scrub_secrets(scrub_configured(super().format(record), ("BOT_TOKEN",)))
 
 

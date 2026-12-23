@@ -75,8 +75,7 @@ def _value_pattern(value: str) -> re.Pattern[str]:
 
 
 def scrub_configured(text: str, keys: tuple[str, ...]) -> str:
-    """The configured values of `keys` (5 characters or more), before the shape patterns run, so no piece of a
-    value the patterns cut short is left behind (independent audit 23.12)."""
+    """The configured values of `keys` (5 characters or more), as written and URL-encoded."""
     out = str(text)
     for key in keys:
         value = (os.environ.get(key) or "").strip()
@@ -86,7 +85,11 @@ def scrub_configured(text: str, keys: tuple[str, ...]) -> str:
 
 
 def scrub(text: str) -> str:
-    return scrub_secrets(scrub_configured(text, ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL")))
+    """The bot token before the shape patterns (they stop before a trailing '-', audit 23.12); the short ids and
+    monitoring addresses after them, so cutting one out of a longer secret never hides that secret from its pattern
+    (recheck 23.12)."""
+    out = scrub_secrets(scrub_configured(text, ("BOT_TOKEN",)))
+    return scrub_configured(out, ("CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL"))
 
 
 def _now() -> datetime:

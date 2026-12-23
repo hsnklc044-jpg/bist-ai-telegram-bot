@@ -67,3 +67,31 @@ def test_the_outbox_copy_scrubs_the_encoded_odd_token(monkeypatch):
     odd = "tok:" + "Z" * 20
     monkeypatch.setenv("BOT_TOKEN", odd)
     assert "Z" * 20 not in outbox.scrub(f"{odd.replace(':', '%3A')} and {odd.replace(':', '%3a')}")
+
+
+# --- independent recheck 23.12.2026 (d70b1a8): the outbox order must not cut another secret open ----------------
+
+
+def test_a_short_configured_id_inside_another_token_does_not_open_it(monkeypatch):
+    """USER_ID cleaned first cut a piece out of an unconfigured token, so the shape pattern no longer saw it."""
+    from core.infrastructure import outbox
+
+    other = "123456789:" + "C" * 35
+    monkeypatch.delenv("BOT_TOKEN", raising=False)
+    monkeypatch.setenv("USER_ID", "23456789")
+    assert "C" * 35 not in outbox.scrub(f"other bot {other} seen")
+
+
+def test_a_configured_monitoring_address_leaves_no_tail_of_a_longer_one(monkeypatch):
+    from core.infrastructure import outbox
+
+    monkeypatch.setenv("HC_REPORT_URL", "https://hc-ping.com/abc")
+    assert "def" not in outbox.scrub("ping https://hc-ping.com/abcdef failed")
+
+
+def test_the_outbox_copy_also_leaves_nothing_of_a_token_ending_in_a_dash(monkeypatch):
+    from core.infrastructure import outbox
+
+    token = "123456789:" + "A" * 34 + "-"
+    monkeypatch.setenv("BOT_TOKEN", token)
+    assert outbox.scrub(f"refused {token}").endswith("refused [gizli]")
