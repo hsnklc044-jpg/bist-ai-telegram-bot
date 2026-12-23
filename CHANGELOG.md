@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.189 – 23.12.2026 (S189 (4): yazdıran her core komutu önce utf8_output çağırır; yönlendirilen çıktıda ölmez)
+- Windows'ta yönlendirilen stdout (dosya, zamanlanmış görev) cp1254 kullanır; çıktısında bu kodlamada olmayan işaret (ok, uyarı işareti) olan bir komut ilk satırında UnicodeEncodeError ile ölüyordu (S189'da research.main böyle bulundu, yalnız o düzeltilmişti). Artık python -m ile çalışan ve yazdıran 11 core komutunun main() işlevi ilk print'ten önce utf8_output() çağırır (backtest: candidates, diagnose, expectations, history, reliability, run, scenarios; market: calendar, crosscheck, membership, quality; research: tahmin_defteri).
+- Koruma testi (tests/test_s189_utf8_koruma.py) core altındaki her `if __name__ == "__main__"` modülünün main()'ini okur; yazdıran ama önce utf8_output çağırmayan yeni bir komut eklenirse test kırmızı olur. Bot içinden çağrılan bir main yoktur; pythonw altında stdout None iken utf8_output hiçbir şey yapmaz.
+- 17.12 yan oturumunun dalı (claude/utf8-koruma-canli-1812: 1c529b5, a717cc7) v0.99.188'in (A4) üstüne cherry-pick -x ile taşındı. Doğrulama: yeni tabanda düzeltmeden önce 2 kırmızı (koruma listesi 11 dosya, history cp1254 borusunda ölüyor), sonra 3 yeşil; tam test paketi ve CI.
+
 ## v0.99.188 – 23.12.2026 (S169 A4 ve Z59: işin BadRequest'i ERROR satırı; 'Message is not modified' WARNING kalır)
 - A4: zamanlanmış bir işin mesajını Telegram kalıcı olarak reddederse (BadRequest) bot/handlers.py artık bunu işin adıyla bir ERROR satırı yazar; eskiden ağ kesintisi gibi WARNING yazıyordu ve kapı ile gün sonu kontrolü görmüyordu (Forbidden ve RetryAfter gibi, S68). Z59: 'Message is not modified' (düzenleme bir şey değiştirmedi, kayıp yok) WARNING kalır.
 - Ağ hataları (TimedOut, NetworkError, 502) WARNING kalır. 23.12 bağımsız denetimi: 03.11-23.12 canlı loglarında işin BadRequest'i hiç görülmedi; A4 hiçbir normal akşamı kapı satır 2'de kapatmazdı.
