@@ -11,7 +11,8 @@ gate made a no-op together) still passed the full suite. Here the two differ:
 Pinned: the former members are in the backtest, no gated signal enters a stock on a day it was not a member, and no
 momentum signal does either before any gate (the walk-forward rows have no gate; their only guard is eligible=).
 Shown to bite, each alone: ever_members removed (research.py:217); gate a no-op (:287); eligible= dropped from the
-two momentum rows (:313, :315); eligible=None in walk_forward and wf_cash (:318-345).
+two momentum rows (:313, :315); eligible=None in walk_forward (:318-333) or, alone, in wf_cash (:337-351; runs only
+with a cash model, so the report is called with one).
 """
 
 import unittest
@@ -36,6 +37,7 @@ def _panel(index, names, **_):
 class OfficialResearchUsesHistoricalMembershipTest(unittest.TestCase):
     def test_former_members_are_in_and_non_member_days_never_enter(self):
         from core.backtest import research
+        from core.backtest.cash import FixedRate
         from core.market import store
         from core.market.universe import BENCHMARK
         from tests.helpers import offline_market
@@ -62,12 +64,15 @@ class OfficialResearchUsesHistoricalMembershipTest(unittest.TestCase):
                 mock.patch.object(research, "run_backtest", side_effect=spy), \
                 mock.patch.object(research, "momentum_signals", side_effect=momentum_spy):
             store.update([BENCHMARK, *EVER])
-            research.research_report(start="2025-06-01", positions=3, universe="pit", records=[])
+            # with a cash model the Y4 extra walk-forward (wf_cash, research.py:337-351) runs too; without one it
+            # does not (audit of 6875b80: wf_cash alone with eligible=None passed)
+            research.research_report(start="2025-06-01", positions=3, cash=FixedRate(0.40), universe="pit",
+                                     records=[])
 
         self.assertTrue(seen, "the research report ran no backtest")
         self.assertTrue(any(set(FORMER) <= frames for frames, _ in seen),
                         "former members (not on today's list) must be in the official universe")
-        self.assertGreaterEqual(len(momentum), 3, "momentum rows and walk-forward must build their signals")
+        self.assertGreaterEqual(len(momentum), 4, "two momentum rows, walk-forward and wf_cash must build signals")
 
         gated = [signals for _, signals in seen]
         index = pd.DatetimeIndex(sorted(set().union(*(sig.index for sigs in gated + momentum
