@@ -6,7 +6,8 @@ Run by the "QuantBIST Guncelle" task from 07:40 once an hour (DECISIONS K-27, K-
 scripts/register_update_task.ps1). The project is the folder this script is in. A git clone is
 moved by fast-forward to the green commit (never another branch, never over local changes;
 rollback = back to the old commit); an unpacked folder is updated by copying as before.
-18:00–20:00 it waits for the daily report. Steps, each one a
+18:00–20:00 it waits for the daily report; off mains power (battery or unknown) a new version waits for
+the next run (S181, as the gate's row 8). Steps, each one a
 gate (a failure stops before the live folder changes):
 1. The newest commit of the branch whose CI run succeeded (GitHub API); its version must be
    newer than the installed one, else nothing to do. A red or running CI is never installed.
@@ -179,6 +180,30 @@ def report_window(now: datetime) -> bool:
     return 18 <= now.hour < 20
 
 
+def _ac_line_status() -> int | None:
+    """S181: Windows SYSTEM_POWER_STATUS.ACLineStatus (1 mains, 0 battery, 255 unknown); None if unreadable.
+    The same reading as the gate's row 8 (scripts/surum_kapisi.py)."""
+    try:
+        import ctypes
+
+        class _Status(ctypes.Structure):
+            _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                        ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                        ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+        status = _Status()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            return None
+        return status.ACLineStatus
+    except (AttributeError, OSError):
+        return None
+
+
+def on_mains(ac_line_status: int | None) -> bool:
+    """S181: install only on mains power; battery and unknown wait (as the gate's row 8: unknown is not mains)."""
+    return ac_line_status == 1
+
+
 def apply_git(project: Path, sha: str, run=None) -> tuple[str, str | None]:
     """A git clone moves to the green commit by fast-forward only: (old commit, error or None).
     Local changes to tracked files stop it (nothing is overwritten); untracked files (data, logs)
@@ -319,6 +344,10 @@ def _main(argv: list[str]) -> int:
         log(f"kurulu {installed}, GitHub'da CI'ı yeşil son sürüm {latest} ({sha[:7]})")
         if not newer(latest, installed):
             summary = f"GÜNCEL: v{installed} kurulu, yeni sürüm yok."
+            code = 0
+            return code
+        if not on_mains(_ac_line_status()):  # S181: a cut after the gate must not run the install on battery
+            summary = f"BEKLİYOR: şebeke gücü yok (pil ya da bilinmiyor); v{latest} kurulmadı, sonraki çalışmada denenecek."
             code = 0
             return code
 

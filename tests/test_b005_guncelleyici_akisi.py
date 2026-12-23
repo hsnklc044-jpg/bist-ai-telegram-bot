@@ -78,6 +78,7 @@ class World:
         self.branch, self.dirty = gun.BRANCH, ""
         self.start_results = [True]
         self.crash_in_backup = False
+        self.ac = 1  # S181: Windows ACLineStatus, 1 mains, 0 battery, 255 or None unknown
 
     # -- fakes --------------------------------------------------------------------------------
     def proc(self, rc=0, out=""):
@@ -158,6 +159,7 @@ class World:
         m.setattr(g, "start_bot", self.fake_start)
         m.setattr(g, "notify", lambda summary: self.notices.append(summary))
         m.setattr(g.time, "sleep", lambda s: None)  # with_network waits 30/60/120 s on a network error
+        m.setattr(g, "_ac_line_status", lambda: self.ac)  # S181: never the PC's real power
         clock = self.clock
 
         class Clock(datetime):
@@ -236,6 +238,25 @@ def test_the_same_version_is_up_to_date_and_quiet(world):
 
     assert code == 0 and summary.startswith("GÜNCEL")
     assert world.ran("core.backup") == [] and world.untouched_bot() and world.notices == []
+
+
+@pytest.mark.parametrize("ac", [0, 255, None])
+def test_off_mains_a_new_version_waits_quietly_and_nothing_is_touched(world, ac):
+    """S181: the gate checks power (row 8) only when it merges; a cut after that ran the :40 install on battery
+    (17.11). The updater checks too, before the backup: battery or unknown waits for the next run."""
+    world.ac = ac
+    code, summary = world.run()
+
+    assert code == 0 and summary.startswith("BEKLİYOR") and "şebeke" in summary
+    assert world.ran("core.backup") == [] and "zip" not in [d for k, d in world.events if k == "fetch"]
+    assert world.untouched_bot() and world.notices == []
+
+
+def test_off_mains_with_nothing_new_it_is_still_up_to_date(world):
+    world.ac, world.latest = 0, OLD
+    code, summary = world.run()
+
+    assert code == 0 and summary.startswith("GÜNCEL")
 
 
 def test_an_older_version_on_github_is_never_installed(world):
