@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.188 – 23.12.2026 (S169 A4, A6, A1 ve Z59: işin BadRequest'i ERROR satırı, log temizleyici kodlanmış token'ı da yakalar)
+- A4: zamanlanmış bir işin mesajını Telegram kalıcı olarak reddederse (BadRequest) bot/handlers.py artık bunu işin adıyla bir ERROR satırı yazar; eskiden ağ kesintisi gibi WARNING yazıyordu ve kapı ile gün sonu kontrolü görmüyordu (Forbidden ve RetryAfter gibi, S68). Z59: 'Message is not modified' (düzenleme bir şey değiştirmedi, kayıp yok) WARNING kalır.
+- A6: log temizleyici, URL'de kodlanmış token'ı (rakamlar%3Agizli) ve ayarlı BOT_TOKEN'ı biçimi ne olursa olsun, yazıldığı ve kodlandığı hâliyle [gizli] yapar (core/infrastructure/logger.py, outbox.py).
+- A1 (yalnız belge): yanıtı kaybolan bir zaman aşımı yeniden denenince aynı mesaj iki kez gidebilir; tasarım kaybı değil tekrarı seçer (docs/OPERATIONS.md).
+- 17.12 dalının (claude/a4a6-1712) dört commit'i (80d25e9, 55f275b, 2237820, f98b6db) v0.99.187'nin üstüne cherry-pick -x ile taşındı. A5 (S4 bekleyen dosyası) bu pakete girmedi: iki bağımsız denetim turunda yeni kayıp yolları bulundu, yeniden tasarım için kenara ayrıldı.
+- Doğrulama: tests/test_s68_is_adi.py ve tests/test_s169_a6_gizli_kayit.py düzeltmeden önce 3 kırmızı, sonra 10 yeşil; tam test paketi ve CI.
+
 ## v0.99.187 – 23.12.2026 (S178: 21:00 robot özeti dönen günlükteki kurulumu da görür)
 - Hata: günlük 5 MB'ta dönünce önceki sürümün başlangıç satırı quantbist.log.1'de kalıyordu; 21:00 özeti yalnız quantbist.log'u okuduğu için o günkü kurulumu "Bugün kurulum yok" diye yazıyordu (15.12'de v0.99.181 kurulumu böyle kaçtı).
 - Düzeltme: özet, dönen günlükleri eskiden yeniye (quantbist.log.5 … .1) ve en son quantbist.log'u okur. Dönen dosya sayısı logger.py backupCount ile aynıdır; bir test ikisini eşit tutar.
