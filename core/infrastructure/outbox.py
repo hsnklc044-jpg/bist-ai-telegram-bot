@@ -33,8 +33,9 @@ _archived_on: date | None = None
 _PATTERNS = (
     re.compile(r"https?://api\.telegram\.org/bot[^\s/]+[^\s]*"),
     re.compile(r"https?://hc-ping\.com/\S+"),
-    # any bot token, also glued as "bot<token>" (S69) and URL-encoded as digits%3Asecret (S169 A6)
-    re.compile(r"(?<!\d)\d{6,12}(?::|%3[Aa])[A-Za-z0-9_-]{30,}\b"),
+    # any bot token, also glued as "bot<token>" (S69) and URL-encoded as digits%3Asecret (S169 A6); the secret runs
+    # to the end of its alphabet, so a trailing '-' is never left behind (recheck 23.12)
+    re.compile(r"(?<!\d)\d{6,12}(?::|%3[Aa])[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])"),
 )
 
 
@@ -56,10 +57,7 @@ def current_source() -> str:
 def scrub_secrets(text: str) -> str:
     """Bot token, Bot API and monitoring addresses by their shape. Every log line passes through this (S67)."""
 
-    out = str(text)
-    for pattern in _PATTERNS:
-        out = pattern.sub("[gizli]", out)
-    return out
+    return scrub_text(text, ())
 
 
 @functools.lru_cache(maxsize=16)
@@ -74,22 +72,35 @@ def _value_pattern(value: str) -> re.Pattern[str]:
     return re.compile(f"{encoded}|{re.escape(value)}")
 
 
-def scrub_configured(text: str, keys: tuple[str, ...]) -> str:
-    """The configured values of `keys` (5 characters or more), as written and URL-encoded."""
+def scrub_text(text: str, keys: tuple[str, ...]) -> str:
+    """The shape patterns and the configured values of `keys` (5 characters or more, as written and URL-encoded),
+    all found in the original text and joined where they overlap or touch, then each joined stretch written once as
+    [gizli]. No order: one secret cut out first can never hide another from its pattern (S169 A6, rechecks 23.12)."""
+
     out = str(text)
+    patterns = list(_PATTERNS)
     for key in keys:
         value = (os.environ.get(key) or "").strip()
         if len(value) >= 5:
-            out = _value_pattern(value).sub("[gizli]", out)
-    return out
+            patterns.append(_value_pattern(value))
+    spans = sorted(m.span() for pattern in patterns for m in pattern.finditer(out) if m.end() > m.start())
+    pieces, last, start, end = [], 0, None, None
+    for s, e in spans:
+        if start is not None and s <= end:
+            end = max(end, e)
+            continue
+        if start is not None:
+            pieces += [out[last:start], "[gizli]"]
+            last = end
+        start, end = s, e
+    if start is not None:
+        pieces += [out[last:start], "[gizli]"]
+        last = end
+    return "".join(pieces) + out[last:]
 
 
 def scrub(text: str) -> str:
-    """The bot token before the shape patterns (they stop before a trailing '-', audit 23.12); the short ids and
-    monitoring addresses after them, so cutting one out of a longer secret never hides that secret from its pattern
-    (recheck 23.12)."""
-    out = scrub_secrets(scrub_configured(text, ("BOT_TOKEN",)))
-    return scrub_configured(out, ("CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL"))
+    return scrub_text(text, ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL"))
 
 
 def _now() -> datetime:

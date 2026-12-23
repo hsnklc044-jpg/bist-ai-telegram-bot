@@ -95,3 +95,71 @@ def test_the_outbox_copy_also_leaves_nothing_of_a_token_ending_in_a_dash(monkeyp
     token = "123456789:" + "A" * 34 + "-"
     monkeypatch.setenv("BOT_TOKEN", token)
     assert outbox.scrub(f"refused {token}").endswith("refused [gizli]")
+
+
+# --- second recheck 23.12.2026 (3e89b96): no order at all; every match is found in the original text -------------
+
+import pytest  # noqa: E402
+
+KEYS = ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL")
+FULL = "123456789:" + "D" * 35
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    for key in KEYS:
+        monkeypatch.delenv(key, raising=False)
+    return monkeypatch
+
+
+def test_a_configured_token_that_is_only_part_of_a_longer_token_does_not_open_it(clean_env):
+    """BOT_TOKEN set to the bot id alone: cleaned first, it hid the full token from its pattern."""
+    from core.infrastructure import outbox
+
+    clean_env.setenv("BOT_TOKEN", "123456789")
+    assert "D" * 10 not in outbox.scrub(f"refused {FULL} here")
+    assert "D" * 10 not in _format(f"refused {FULL} here")
+
+
+def test_an_unconfigured_token_ending_in_a_dash_leaves_nothing_behind(clean_env):
+    token = "987654321:" + "E" * 34 + "-"
+    assert scrub_secrets(f"other {token} seen") == "other [gizli] seen"
+
+
+def test_a_secret_glued_to_a_configured_address_does_not_hide_it(clean_env):
+    from core.infrastructure import outbox
+
+    clean_env.setenv("HC_BOT_URL", "https://ping.example.org/abc-uuid-123")
+    out = outbox.scrub(f"{FULL}https://ping.example.org/abc-uuid-123 failed")
+    assert "abc-uuid" not in out and "D" * 10 not in out
+
+
+def test_an_id_inside_a_configured_address_does_not_open_it(clean_env):
+    from core.infrastructure import outbox
+
+    clean_env.setenv("USER_ID", "4455667788")
+    clean_env.setenv("HC_REPORT_URL", "https://ping.example.org/x4455667788yz-secret")
+    assert "yz-secret" not in outbox.scrub("ping https://ping.example.org/x4455667788yz-secret failed")
+
+
+def test_a_chat_id_inside_another_token_does_not_open_it(clean_env):
+    from core.infrastructure import outbox
+
+    clean_env.setenv("CHAT_ID", "23456789")
+    assert "D" * 10 not in outbox.scrub(f"other {FULL} seen")
+
+
+def test_a_monitoring_address_that_prefixes_another_leaves_no_tail(clean_env):
+    from core.infrastructure import outbox
+
+    clean_env.setenv("HC_BOT_URL", "https://hc-ping.com/abc")
+    assert "def" not in outbox.scrub("ping https://hc-ping.com/abcdef failed")
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_every_configured_value_is_scrubbed_in_the_outbox_copy(clean_env, key):
+    from core.infrastructure import outbox
+
+    value = "cfg-" + key.lower() + "-value-77"
+    clean_env.setenv(key, value)
+    assert value not in outbox.scrub(f"text {value} text")
