@@ -1,0 +1,546 @@
+"""A5, single source (23.12.2026): the S4 first decision and the S5 notice are rebuilt every evening from their own
+record files (logs/s4_ilk_karar.json, logs/s5_bildirim.json); there is no waiting list any more.
+
+Two earlier attempts kept the texts in logs/s4_bekleyen_bildirim.json and each audit round found a new way to lose
+them: a broken, locked or unwritable list read as empty, and check() wrote the once-only decision file before the
+draft and before its text was safe anywhere, so a later failure lost the message for good.
+
+Now the records stay immutable research records; the delivery state is a marker file next to each record
+("<record>.gonderildi" after Telegram took it, "<record>.reddedildi" for a message Telegram refuses for good).
+check() builds every text before it writes anything and writes the draft before the decision. The S4 path writes at
+most one ERROR line an evening (release gate row 2 counts them) and none on a normal evening.
+Written before the fix: red first. No network, no real wait, every file in tmp_path."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+import pytest
+from telegram.error import BadRequest, TimedOut
+
+from bot import scheduler
+from core import otonom
+from core.backtest import expectations
+from core.market.calendar import ISTANBUL
+from core.reports import forward, s4_decision
+from core.reports.forward import VIEW_ORDER
+
+WEDNESDAY = datetime(2027, 1, 6, 21, 0, tzinfo=ISTANBUL)  # the earliest S4 first decision (MATURITY S4)
+DAY = WEDNESDAY.date()
+DECISION_HEAD = "📏 S4 canlı ölçüm: ilk karar"
+NOTICE_HEAD = "🔔 Kural anlamlı çıktı"
+
+
+def log_of(days=46, excess=0.02):
+    """Five views at 5 sessions; 46 days with a constant +2% give the first decision and the S5 notice."""
+
+    start = date(2026, 10, 23)
+    return pd.DataFrame([{"source": "daily", "view": view, "day": start + timedelta(days=i), "horizon": 5,
+                          "excess": excess, "symbol": "AAA"} for i in range(days) for view in VIEW_ORDER])
+
+
+def heads(sent):
+    return [text.split(" (")[0] for text in sent]
+
+
+def problems(caplog):
+    return [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def errors(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def sent_marker(record: Path) -> Path:
+    return record.with_name(record.name + ".gonderildi")
+
+
+def refused_marker(record: Path) -> Path:
+    return record.with_name(record.name + ".reddedildi")
+
+
+@contextmanager
+def refuse_writes(fragment: str):
+    """Every write whose path holds `fragment` fails as on a locked folder (backup or virus scanner)."""
+
+    real = {name: getattr(Path, name) for name in ("write_text", "write_bytes", "replace", "touch")}
+
+    def guard(name):
+        def method(self, *args, **kwargs):
+            names = [str(self)] + [str(a) for a in args if isinstance(a, (str, Path))]
+            if any(fragment in n for n in names):
+                raise PermissionError(13, "locked", str(self))
+            return real[name](self, *args, **kwargs)
+        return method
+
+    with mock.patch.multiple(Path, **{name: guard(name) for name in real}):
+        yield
+
+
+@contextmanager
+def unreadable(path: Path):
+    real = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError(13, "locked", str(self))
+        return real(self, *args, **kwargs)
+
+    with mock.patch.object(Path, "read_text", read_text):
+        yield
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """The real s4_decision.run, check and the 21:00 job on a synthetic log; every file in tmp_path."""
+
+    files = SimpleNamespace(dir=tmp_path, decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                            notice=tmp_path / "s5_bildirim.json", pending=tmp_path / "s4_bekleyen_bildirim.json",
+                            log=log_of())
+    monkeypatch.setattr(s4_decision, "DECISION_FILE", files.decision)
+    monkeypatch.setattr(s4_decision, "NOTICE_FILE", files.notice)
+    monkeypatch.setattr(s4_decision, "DRAFT_DIR", files.drafts)
+    monkeypatch.setattr(s4_decision, "PENDING_FILE", files.pending)
+    real_check = s4_decision.check
+
+    def check(day, scored, reference, decision=None, drafts=None, notice=None, reasons=None):
+        # the live wiring passes the module's paths (or none): either way the files of this test
+        assert decision in (None, files.decision) and notice in (None, files.notice)
+        return real_check(day, scored, reference, decision=files.decision, drafts=files.drafts,
+                          notice=files.notice, reasons=reasons)
+
+    monkeypatch.setattr(s4_decision, "check", check)
+    monkeypatch.setattr(forward, "score_log", lambda **kwargs: files.log)
+    monkeypatch.setattr(expectations, "load", lambda *args, **kwargs: {})
+    monkeypatch.setattr(otonom, "build_summary", lambda now: "ROBOT")
+    return files
+
+
+def telegram(sent, fails=lambda text: None):
+    """A fake send_message: `fails(text)` gives the exception to raise (None: Telegram took the text)."""
+
+    async def send_message(chat_id, text):
+        exc = fails(text)
+        if exc is not None:
+            raise exc
+        sent.append(text)
+
+    return send_message
+
+
+def evening(monkeypatch, send, now=WEDNESDAY):
+    monkeypatch.setattr(scheduler, "now_istanbul", lambda: now)
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=send), job=SimpleNamespace(chat_id=42))
+    asyncio.run(scheduler.otonom_summary_job(context))
+
+
+def make_records(files, day=DAY):
+    """The records of an evening whose messages did not go (as the 21:00 job writes them), with their texts."""
+
+    return s4_decision.check(day, log_of(), {}, decision=files.decision, drafts=files.drafts, notice=files.notice)
+
+
+# --- the text comes from the record itself ----------------------------------------------------------------------
+
+
+def test_the_texts_rebuilt_from_the_records_are_the_texts_check_returned(world):
+    texts = make_records(world)
+    assert heads(texts) == [DECISION_HEAD, NOTICE_HEAD]
+
+    assert s4_decision.outstanding(world.decision, world.notice) == [(world.decision, texts[0]),
+                                                                     (world.notice, texts[1])]
+    assert s4_decision.outstanding() == [(world.decision, texts[0]), (world.notice, texts[1])]  # the module paths
+
+
+def test_the_round_trip_keeps_nan_numpy_numbers_and_not_finite_rows_word_for_word(tmp_path, monkeypatch):
+    """The record is JSON (NaN, numpy numbers through default=str); the message is built from what the file holds,
+    so the evening that wrote it and any later evening send the same bytes."""
+    views = [{"view": view, "verdict": "XU100'den farkı anlamlı değil", "mean": np.float64(0.0123456789),
+              "low": np.float64(-0.004), "high": np.float64(0.0287), "days": np.int64(46), "periods": np.int64(10),
+              "records": np.int64(138), "hit_rate": np.float64(0.52), "low99_after_cost": float("nan"),
+              "reference": None, "drift": "", "reasons": []} for view in VIEW_ORDER]
+    views[0].update(mean=float("nan"), low=float("nan"), high=float("nan"), hit_rate=float("nan"),
+                    verdict="ölçülemedi (2 satır sonlu değil)",
+                    not_finite=["02.11.2026 ZZZ: inf", "03.11.2026 BBB: nan"])
+    views[1].update(low99_after_cost=np.float64(0.0011), days=np.int64(47))  # the S5 notice, numpy numbers
+    decision = {"rule": "K-93 (1)", "horizon": 5, "views": views, "first_day": "2026-10-23",
+                "last_day": "2026-12-07"}
+    monkeypatch.setattr(s4_decision, "first_decision", lambda scored, reference, reasons=None: decision)
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+
+    texts = s4_decision.check(DAY, pd.DataFrame(), {}, **files)
+
+    assert heads(texts) == [DECISION_HEAD, NOTICE_HEAD]
+    assert "sonlu değil: 02.11.2026 ZZZ: inf" in texts[0] and "47 gün" in texts[1]
+    stored = json.loads(files["decision"].read_text(encoding="utf-8"))
+    assert math.isnan(stored["views"][0]["mean"])  # NaN went through the file
+    assert s4_decision.outstanding(files["decision"], files["notice"]) == [(files["decision"], texts[0]),
+                                                                           (files["notice"], texts[1])]
+
+
+# --- check(): nothing is written before every text is ready; the draft before the decision -----------------------
+
+
+def test_a_draft_that_cannot_be_written_leaves_no_decision_and_the_next_evening_tries_again(tmp_path):
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+    files["drafts"].write_text("a file where the draft folder should be", encoding="utf-8")
+
+    with pytest.raises(OSError):
+        s4_decision.check(DAY, log_of(), {}, **files)
+    assert not files["decision"].exists() and not files["notice"].exists()  # the decision is not used up
+
+    files["drafts"].unlink()  # the folder problem is fixed (a test file)
+    texts = s4_decision.check(DAY + timedelta(days=1), log_of(47), {}, **files)
+    assert heads(texts) == [DECISION_HEAD, NOTICE_HEAD] and "07.01.2027" in texts[0]
+    assert json.loads(files["decision"].read_text(encoding="utf-8"))["date"] == "2027-01-07"
+    assert [p.name for p in files["drafts"].glob("*.md")] == ["2027-01-07_canli_ilk_karar.md"]
+
+
+def test_a_draft_text_that_cannot_be_built_leaves_no_file(tmp_path, monkeypatch):
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+
+    def broken(day, decision):
+        raise KeyError("hit_rate")
+
+    monkeypatch.setattr(s4_decision, "research_log_draft", broken)
+    with pytest.raises(KeyError):
+        s4_decision.check(DAY, log_of(), {}, **files)
+    assert sorted(p.name for p in tmp_path.rglob("*")) == []
+
+
+def test_a_decision_that_cannot_be_written_leaves_no_draft_under_its_name_and_comes_again(tmp_path, monkeypatch):
+    """The draft is written first; when the decision file then fails, that evening's draft must not stand as if a
+    decision had been made: it is kept aside (never deleted) and the next evening writes both."""
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+    real = s4_decision._write
+
+    def write(path, data):
+        if path == files["decision"]:
+            raise PermissionError(13, "locked", str(path))
+        return real(path, data)
+
+    monkeypatch.setattr(s4_decision, "_write", write)
+    with pytest.raises(PermissionError):
+        s4_decision.check(DAY, log_of(), {}, **files)
+    assert not files["decision"].exists() and not files["notice"].exists()
+    assert not list(files["drafts"].glob("*.md"))
+    kept = list(files["drafts"].iterdir())
+    assert len(kept) == 1 and kept[0].read_text(encoding="utf-8").startswith("## 06.01.2027")
+
+    monkeypatch.setattr(s4_decision, "_write", real)
+    assert heads(s4_decision.check(DAY + timedelta(days=1), log_of(47), {}, **files)) == [DECISION_HEAD, NOTICE_HEAD]
+    assert [p.name for p in files["drafts"].glob("*.md")] == ["2027-01-07_canli_ilk_karar.md"]
+
+
+def test_check_still_returns_only_tonights_new_texts(world):
+    texts = make_records(world)
+    assert s4_decision.check(DAY + timedelta(days=1), log_of(47), {}, decision=world.decision,
+                             drafts=world.drafts, notice=world.notice) == []
+    assert [text for _, text in s4_decision.outstanding()] == texts  # unsent: still outstanding
+
+
+# --- markers: existence is the state; the records never change --------------------------------------------------
+
+
+def test_a_sent_record_gets_a_marker_and_is_not_outstanding_again(world):
+    texts = make_records(world)
+    records = (world.decision.read_bytes(), world.notice.read_bytes())
+
+    assert s4_decision.mark_sent(world.decision) is True
+
+    stamp = sent_marker(world.decision).read_text(encoding="utf-8")
+    assert datetime.fromisoformat(stamp.strip()).tzinfo is not None  # the time Telegram took it
+    assert s4_decision.outstanding() == [(world.notice, texts[1])]
+    assert (world.decision.read_bytes(), world.notice.read_bytes()) == records  # the research records unchanged
+
+
+@pytest.mark.parametrize("content", ['{"date": "2027-01-06", "views": [', '{"a": 1}', "[]", "null", '"text"',
+                                     '{"date": "2027-01-06", "views": [{"view": "x"}]}'])
+def test_a_record_that_cannot_be_parsed_is_one_error_and_stays(world, caplog, content):
+    texts = make_records(world)
+    world.decision.write_text(content, encoding="utf-8")
+
+    assert s4_decision.outstanding() == [(world.notice, texts[1])]  # the other record still goes
+    assert len(errors(caplog)) == 1 and "s4_ilk_karar.json" in errors(caplog)[0]
+    assert world.decision.read_text(encoding="utf-8") == content  # left in place, retried every evening
+
+    caplog.clear()
+    s4_decision.outstanding()
+    assert len(errors(caplog)) == 1
+
+
+def test_a_locked_record_is_one_error_not_silent(world, caplog):
+    texts = make_records(world)
+    with unreadable(world.notice):
+        assert s4_decision.outstanding() == [(world.decision, texts[0])]
+    assert len(errors(caplog)) == 1 and "s5_bildirim.json" in errors(caplog)[0]
+    assert s4_decision.outstanding() == [(world.decision, texts[0]), (world.notice, texts[1])]
+
+
+# --- the 21:00 job -----------------------------------------------------------------------------------------------
+
+
+def test_a_normal_evening_writes_no_error_and_no_warning(world, monkeypatch, caplog):
+    world.log = log_of(40)  # not mature yet
+    sent = []
+    evening(monkeypatch, telegram(sent), WEDNESDAY - timedelta(days=1))
+    assert sent == ["ROBOT"]
+
+    world.log = log_of()
+    evening(monkeypatch, telegram(sent), WEDNESDAY)
+    assert heads(sent) == ["ROBOT", "ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    assert sent_marker(world.decision).exists() and sent_marker(world.notice).exists()
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert sent == ["ROBOT"]  # delivered once
+    assert problems(caplog) == []
+
+
+def test_a_marker_that_cannot_be_written_is_one_error_and_the_message_goes_again(world, monkeypatch, caplog):
+    sent = []
+    with refuse_writes(".gonderildi"):
+        evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    assert len(errors(caplog)) == 1  # one line for both markers (gate row 2)
+    assert not sent_marker(world.decision).exists() and not sent_marker(world.notice).exists()
+
+    caplog.clear()
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]  # a duplicate rather than a loss
+    assert "06.01.2027" in sent[1]  # the text of the evening it was decided
+    assert errors(caplog) == []
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"]
+
+
+def test_a_corrupt_record_is_one_error_every_evening_and_never_silent(world, monkeypatch, caplog):
+    make_records(world)
+    world.decision.write_text('{"date": "2027-01-06", "vie', encoding="utf-8")
+    before = world.decision.read_bytes()
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    assert len(errors(caplog)) == 1 and "s4_ilk_karar.json" in errors(caplog)[0]
+    assert world.decision.read_bytes() == before  # never rewritten
+
+    caplog.clear()
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert sent == ["ROBOT"] and len(errors(caplog)) == 1
+
+
+def test_summary_through_and_a_bad_request_set_the_message_aside_once(world, monkeypatch, caplog):
+    sent = []
+    refusal = BadRequest("Message is too long")
+    evening(monkeypatch, telegram(sent, lambda text: refusal if text.startswith("📏") else None))  # no raise
+
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    text = s4_decision._decision_text(DAY, json.loads(world.decision.read_text(encoding="utf-8")))
+    side = world.dir / "s4_reddedilen_ilk_karar_2027-01-06.txt"
+    assert side.read_bytes() == text.encode("utf-8")  # the full text, word for word
+    assert refused_marker(world.decision).exists() and not sent_marker(world.decision).exists()
+    assert sent_marker(world.notice).exists()
+    assert len(errors(caplog)) == 1 and side.name in errors(caplog)[0] and "too long" in errors(caplog)[0]
+
+    caplog.clear()
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert sent == ["ROBOT"] and problems(caplog) == []  # not sent again, no new ERROR
+
+
+def test_summary_refused_too_and_a_bad_request_set_nothing_aside(world, monkeypatch, caplog):
+    """'Chat not found' is about the chat, not the message: with the summary refused as well nothing is set aside
+    and every message goes once the chat works again."""
+    with pytest.raises(BadRequest):  # to the error handler as before
+        evening(monkeypatch, telegram([], lambda text: BadRequest("Chat not found")))
+    assert not list(world.dir.glob("s4_reddedilen_*")) and not list(world.dir.glob("*.reddedildi"))
+    assert not list(world.dir.glob("*.gonderildi"))
+    assert errors(caplog) == []  # the job itself adds nothing; bot/handlers.on_error writes the one line
+
+    sent = []
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+
+
+def test_a_network_error_sends_the_message_the_next_evening_without_an_error(world, monkeypatch, caplog):
+    sent = []
+    with pytest.raises(TimedOut):  # a WARNING in bot/handlers.on_error (B-060)
+        evening(monkeypatch, telegram(sent, lambda text: TimedOut() if text.startswith("📏") else None))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    assert not sent_marker(world.decision).exists() and not refused_marker(world.decision).exists()
+    assert errors(caplog) == []
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and "06.01.2027" in sent[1]
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"] and errors(caplog) == []
+
+
+def test_at_most_one_s4_error_an_evening(world, monkeypatch, caplog):
+    """A refusal set aside, a marker that cannot be written and a failed check on one evening: one ERROR line."""
+    make_records(world)  # yesterday's records, not sent
+
+    def broken(**kwargs):
+        raise RuntimeError("veri yok")
+
+    monkeypatch.setattr(forward, "score_log", broken)
+    sent = []
+    with refuse_writes("s5_bildirim.json.gonderildi"):
+        evening(monkeypatch, telegram(sent, lambda text: BadRequest("Message is too long")
+                                      if text.startswith("📏") else None))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    lines = errors(caplog)
+    assert len(lines) == 1, lines
+    assert "S4 decision check failed" in lines[0] and "s4_reddedilen_ilk_karar_2027-01-06.txt" in lines[0]
+    assert "s5_bildirim.json" in lines[0]
+
+
+def test_a_corrupt_record_and_a_failed_check_are_one_error(world, monkeypatch, caplog):
+    make_records(world)
+    world.notice.write_text("{", encoding="utf-8")
+
+    def broken(**kwargs):
+        raise RuntimeError("veri yok")
+
+    monkeypatch.setattr(forward, "score_log", broken)
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]  # a failed check never holds back an unsent message
+    assert len(errors(caplog)) == 1 and "S4 decision check failed" in errors(caplog)[0]
+
+
+def test_a_refused_message_whose_side_file_cannot_be_written_stays(world, monkeypatch, caplog):
+    sent = []
+    with refuse_writes("s4_reddedilen_"):
+        evening(monkeypatch, telegram(sent, lambda text: BadRequest("Message is too long")
+                                      if text.startswith("📏") else None))
+    assert not refused_marker(world.decision).exists() and not list(world.dir.glob("s4_reddedilen_*"))
+    assert len(errors(caplog)) == 1
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]  # nothing lost
+
+
+def test_a_refusal_marker_that_cannot_be_written_keeps_the_side_file_and_tries_again(world, monkeypatch, caplog):
+    sent = []
+    with refuse_writes(".reddedildi"):
+        evening(monkeypatch, telegram(sent, lambda text: BadRequest("Message is too long")
+                                      if text.startswith("📏") else None))
+    assert (world.dir / "s4_reddedilen_ilk_karar_2027-01-06.txt").exists()
+    assert not refused_marker(world.decision).exists() and len(errors(caplog)) == 1
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]
+
+
+# --- migration from logs/s4_bekleyen_bildirim.json (B-002 design) --------------------------------------------------
+
+
+def test_migration_a_record_still_in_the_old_list_is_sent_and_one_missing_from_it_was_sent(world, monkeypatch,
+                                                                                          caplog):
+    texts = make_records(world)
+    world.pending.write_text(json.dumps([texts[0]], ensure_ascii=False, indent=1), encoding="utf-8")
+    old = world.pending.read_bytes()
+
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]  # still waiting in the old list: sent now
+    assert sent_marker(world.notice).exists()  # not in the readable old list: the old design sent it
+    assert sent_marker(world.decision).exists()
+    assert world.pending.read_bytes() == old  # never deleted or rewritten
+    assert problems(caplog) == []
+
+
+def test_migration_an_empty_old_list_means_both_were_sent(world, monkeypatch):
+    make_records(world)
+    world.pending.write_text("[]", encoding="utf-8")
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert sent == ["ROBOT"]
+    assert sent_marker(world.decision).exists() and sent_marker(world.notice).exists()
+    assert world.pending.read_text(encoding="utf-8") == "[]"
+
+
+@pytest.mark.parametrize("content", ['["ilk karar", "S5 bild', '{"a": 1}', "[1, 2]"])
+def test_migration_an_unreadable_old_list_counts_as_unsent(world, monkeypatch, content):
+    make_records(world)
+    world.pending.write_text(content, encoding="utf-8")
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]  # a duplicate rather than a loss
+    assert world.pending.read_text(encoding="utf-8") == content
+
+
+def test_migration_a_locked_old_list_counts_as_unsent(world, monkeypatch):
+    make_records(world)
+    world.pending.write_text("[]", encoding="utf-8")
+    sent = []
+    with unreadable(world.pending):
+        evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+
+
+def test_migration_matches_the_old_message_by_its_first_line(world, monkeypatch):
+    """The old list holds the text check() returned then; the first line (kind and date) names the record even if a
+    later line was worded differently, so a waiting message is never taken for a sent one."""
+    texts = make_records(world)
+    world.pending.write_text(json.dumps([texts[0] + "\n(eski sürüm satırı)"], ensure_ascii=False), encoding="utf-8")
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and sent[1] == texts[0]
+
+
+def test_a_record_written_after_the_migration_is_sent_although_the_old_list_stays(world, monkeypatch, caplog):
+    """The old list is never deleted; a decision made on a later evening is not in it and must still go."""
+    world.pending.write_text("[]", encoding="utf-8")
+    world.log = log_of(40)
+    sent = []
+    evening(monkeypatch, telegram(sent), WEDNESDAY - timedelta(days=1))
+    assert sent == ["ROBOT"]
+
+    world.log = log_of()
+    sent.clear()
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    assert world.pending.read_text(encoding="utf-8") == "[]"
+    assert problems(caplog) == []
+
+
+def test_a_migration_that_cannot_be_recorded_makes_no_new_decision_that_evening(world, monkeypatch, caplog):
+    """If the migration cannot be recorded, a record written that evening could later be taken for an old one:
+    check() waits a day (one ERROR line), nothing is lost."""
+    world.pending.write_text("[]", encoding="utf-8")
+    sent = []
+    with refuse_writes("s4_bekleyen_bildirim.json."):
+        evening(monkeypatch, telegram(sent))
+    assert sent == ["ROBOT"] and not world.decision.exists()
+    assert len(errors(caplog)) == 1
+
+    caplog.clear()
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD] and "07.01.2027" in sent[1]
+    assert errors(caplog) == []
