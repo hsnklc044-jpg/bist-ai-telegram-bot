@@ -179,6 +179,23 @@ def test_a_network_failure_still_waits_for_the_next_evening(s4_files, monkeypatc
     assert not list(s4_decision.PENDING_FILE.parent.glob("*.reddedildi-*"))
 
 
+def test_a_chat_level_refusal_keeps_the_s4_messages_waiting(s4_files, monkeypatch):
+    """Independent audit 23.12: 'Chat not found' is about the chat, not the message. When the robot summary to the
+    same chat did not go either, nothing is set aside: the messages wait and go once the chat works again."""
+    from telegram.error import BadRequest
+
+    async def send_message(chat_id, text):
+        raise BadRequest("Chat not found")
+
+    with pytest.raises(BadRequest):
+        evening(monkeypatch, send_message, WEDNESDAY)
+    assert not list(s4_decision.PENDING_FILE.parent.glob("*.reddedildi-*"))
+
+    sent = []
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent)[0] == "ROBOT" and len(sent) == 3  # both S4 messages came back
+
+
 # --- battery warning (core/infrastructure/power.py, power_job) --------------------------------------------
 
 def test_a_battery_warning_that_did_not_go_is_sent_at_the_next_look():

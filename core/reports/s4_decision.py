@@ -231,24 +231,95 @@ def _waiting(path: Path, level: int = 40) -> list[str] | None:
         return []
 
 
+def _extras(path: Path) -> list[Path]:
+    """Independent audit 23.12: side files holding messages the waiting file could not take (see _keep)."""
+    if not path.parent.exists():
+        return []
+    return sorted(p for p in path.parent.glob(f"{path.name}.ek-*") if not p.name.endswith(".tmp"))
+
+
+def _read_extra(extra: Path) -> list[str]:
+    try:
+        data = json.loads(extra.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []  # left as it is; nothing writes over it
+    return [m for m in data if isinstance(m, str)] if isinstance(data, list) else []
+
+
+def _keep(messages: list[str], path: Path) -> None:
+    """Independent audit 23.12: the first decision and the S5 notice are made once (check writes their files
+    first). When the waiting file cannot take tonight's new messages they wait in a dated side file next to it;
+    the next evening pending() merges them back. If even that cannot be written, a WARNING names them."""
+    import logging
+    from datetime import datetime
+
+    if not messages:
+        return
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    extra = path.with_name(f"{path.name}.ek-{stamp}")
+    n = 1
+    while extra.exists():
+        n += 1
+        extra = path.with_name(f"{path.name}.ek-{stamp}-{n}")
+    try:
+        _write(extra, messages)
+    except OSError:
+        logging.getLogger(__name__).warning("S4 bildirimi kenar dosyaya da yazılamadı; yalnız bu akşam gönderilir: "
+                                            "%d mesaj", len(messages))
+
+
+def _forget(message: str, path: Path) -> None:
+    """The message leaves every side file that holds it (sent, or set aside); an emptied side file stays as []."""
+    import logging
+
+    for extra in _extras(path):
+        held = _read_extra(extra)
+        if message in held:
+            try:
+                _write(extra, [m for m in held if m != message])
+            except OSError:
+                logging.getLogger(__name__).warning("S4 kenar dosyası güncellenemedi: %s", extra.name)
+
+
 def pending(messages: list[str], path: Path | None = None) -> list[str]:
     """B-002: tonight's new messages added to the ones Telegram has not taken yet; all of them, oldest first.
-    A message leaves the list only through mark_sent, so one that could not be sent goes the next evening."""
+    A message leaves the list only through mark_sent (or set_aside), so one that could not be sent goes the next
+    evening. Independent audit 23.12: this never raises; what the waiting file cannot take waits in a side file."""
+    import logging
 
     path = path or PENDING_FILE
     waiting = _waiting(path)
-    if waiting is None:  # tonight's messages still go; the file stays as it is
-        return list(dict.fromkeys(messages))
-    new = [m for m in messages if m not in waiting]
-    if new:
-        _write(path, waiting + new)
-    return waiting + new
+    extras = _extras(path)
+    kept: list[str] = []
+    for extra in extras:
+        kept += [m for m in _read_extra(extra) if m not in kept]
+    known = (waiting or []) + [m for m in kept if m not in (waiting or [])]
+    new = [m for m in dict.fromkeys(messages) if m not in known]
+    if waiting is None:  # the file stays as it is; tonight's new messages wait in a side file
+        _keep(new, path)
+        return known + new
+    if new or any(m not in waiting for m in kept):
+        try:
+            _write(path, known + new)
+        except OSError:
+            logging.getLogger(__name__).error("S4 bekleyen bildirim dosyası yazılamadı; yeni mesajlar kenar "
+                                              "dosyada bekliyor: %s", path)
+            _keep(new, path)
+            return known + new
+        for extra in extras:  # merged: emptied, not deleted
+            if _read_extra(extra):
+                try:
+                    _write(extra, [])
+                except OSError:
+                    logging.getLogger(__name__).warning("S4 kenar dosyası boşaltılamadı: %s", extra.name)
+    return known + new
 
 
 def mark_sent(message: str, path: Path | None = None) -> None:
     """B-002: the bot calls this after Telegram took the message."""
 
     path = path or PENDING_FILE
+    _forget(message, path)
     waiting = _waiting(path, level=30)  # WARNING: pending() already wrote the evening's ERROR line
     if waiting is not None and message in waiting:
         waiting.remove(message)
@@ -283,6 +354,7 @@ def set_aside(message: str, error: BaseException, path: Path | None = None) -> N
         log.exception("S4 bildirimi Telegram'ca reddedildi ve kenara yazılamadı; bekleyende kalıyor: %s", error)
         return
     log.error("S4 bildirimi Telegram'ca reddedildi, kenara alındı: %s (%s)", kept.name, error)
+    _forget(message, path)
     waiting = _waiting(path, level=30)
     if waiting is not None and message in waiting:
         waiting.remove(message)

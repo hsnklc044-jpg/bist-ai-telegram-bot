@@ -522,11 +522,15 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             failed = exc
         from telegram.error import BadRequest
 
+        summary_went = failed is None
         with outbox.source("S4 kararı"):
             for message in extra:
                 try:
                     await context.bot.send_message(chat, message)
                 except BadRequest as exc:  # merkez 17.12 (A5): permanent; kept aside, one ERROR line, not retried
+                    if not summary_went:  # independent audit 23.12: the chat refused the summary too ('Chat not
+                        failed = failed or exc  # found'); not this message's fault, so it waits for the next evening
+                        continue
                     s4_decision.set_aside(message, exc)
                     continue
                 except Exception as exc:  # noqa: BLE001 - it stays waiting: the next evening sends it again
