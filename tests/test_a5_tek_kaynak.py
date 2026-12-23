@@ -26,9 +26,9 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 import pytest
-from telegram.error import BadRequest, TimedOut
+from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TimedOut
 
-from bot import scheduler
+from bot import handlers, scheduler
 from core import otonom
 from core.backtest import expectations
 from core.market.calendar import ISTANBUL
@@ -563,3 +563,241 @@ def test_an_old_list_that_appears_after_the_first_evening_never_marks_a_record_s
     sent.clear()
     evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
     assert heads(sent) == ["ROBOT", DECISION_HEAD]
+
+
+# --- audit 23.12.2026 on 12ae280 (F1-F4) ---------------------------------------------------------------------------
+
+
+def evening_handled(monkeypatch, send, now=WEDNESDAY):
+    """The 21:00 job as the bot runs it: an exception it raises goes to bot/handlers.on_error, which writes that
+    evening's line for it (ERROR, or a WARNING for a network failure), so caplog holds every line of the evening."""
+
+    try:
+        evening(monkeypatch, send, now)
+    except Exception as exc:  # noqa: BLE001 - python-telegram-bot hands it to the error handler
+        context = SimpleNamespace(error=exc, job=SimpleNamespace(name=scheduler.OTONOM_JOB, chat_id=42))
+        asyncio.run(handlers.on_error(None, context))
+
+
+def warnings_naming(caplog, name):
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and name in r.getMessage()]
+
+
+NOT_NETWORK = {  # send failures that bot/handlers.on_error writes as an ERROR line
+    "Forbidden": lambda: Forbidden("Forbidden: bot was blocked by the user"),
+    "RetryAfter": lambda: RetryAfter(30),
+    "RuntimeError": lambda: RuntimeError("beklenmeyen hata"),
+}
+S4_FAILURES = {**NOT_NETWORK, "BadRequest": lambda: BadRequest("Message is too long"), "TimedOut": TimedOut}
+
+
+@pytest.mark.parametrize("s4_failure", sorted(S4_FAILURES))
+@pytest.mark.parametrize("summary_failure", sorted(NOT_NETWORK))
+def test_summary_failed_and_an_s4_send_failure_is_one_error_and_the_message_waits(world, monkeypatch, caplog,
+                                                                                  summary_failure, s4_failure):
+    """F1: the summary's own ERROR line (bot/handlers.on_error) marks the evening. An S4 message that fails as well,
+    whatever the failure, keeps no marker, adds no second ERROR line and goes the next evening (612b0b9 wrote one
+    line; 12ae280 wrote two when both failed with the same non-network error)."""
+    summary_error, s4_error = NOT_NETWORK[summary_failure](), S4_FAILURES[s4_failure]()
+    sent = []
+    evening_handled(monkeypatch, telegram(sent, lambda text: summary_error if text == "ROBOT"
+                                          else s4_error if text.startswith("📏") else None))
+    assert heads(sent) == [NOTICE_HEAD]
+    lines = errors(caplog)
+    assert len(lines) == 1, lines  # gate row 2: one evening, one ERROR line
+    assert not sent_marker(world.decision).exists() and not refused_marker(world.decision).exists()
+    assert not list(world.dir.glob("s4_reddedilen_*"))
+    assert sent_marker(world.notice).exists()
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and "06.01.2027" in sent[1]
+    assert problems(caplog) == []
+
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"]  # delivered once
+
+
+@pytest.mark.parametrize("s4_failure", sorted(S4_FAILURES))
+@pytest.mark.parametrize("summary_failure", ["Forbidden", "NetworkError", "TimedOut"])
+def test_s4_messages_kept_while_the_summary_failed_are_named_in_one_warning(world, monkeypatch, caplog,
+                                                                            summary_failure, s4_failure):
+    """F3: with the summary failed, an S4 send failure (a BadRequest after a network failure of the summary
+    included) was logged nowhere. It is one WARNING line naming the records (a WARNING does not close the gate);
+    the next evening, a normal one, writes none."""
+    network = {"NetworkError": lambda: NetworkError("httpx.ConnectError: getaddrinfo failed"), "TimedOut": TimedOut}
+    summary_error = {**NOT_NETWORK, **network}[summary_failure]()
+    s4_error = S4_FAILURES[s4_failure]()
+    sent = []
+    evening_handled(monkeypatch, telegram(sent, lambda text: summary_error if text == "ROBOT" else s4_error))
+    assert sent == []
+    named = warnings_naming(caplog, "s4_ilk_karar.json")
+    assert len(named) == 1, named
+    assert "s5_bildirim.json" in named[0] and s4_failure in named[0]
+    assert len(errors(caplog)) == (0 if summary_failure in network else 1)  # on_error's line for the summary
+    assert not list(world.dir.glob("*.gonderildi")) and not list(world.dir.glob("*.reddedildi"))
+    assert not list(world.dir.glob("s4_reddedilen_*"))
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    assert problems(caplog) == []
+
+
+@pytest.mark.parametrize("s4_failure", sorted(NOT_NETWORK))
+def test_summary_through_and_an_s4_failure_that_is_no_refusal_is_one_error_and_goes_later(world, monkeypatch, caplog,
+                                                                                          s4_failure):
+    """F2: Forbidden, RetryAfter or another exception on an S4 message while the summary went through. The message
+    was not delivered, so it keeps no marker; the job raises nothing and writes one ERROR line naming it; the next
+    evening delivers it, once."""
+    s4_error = NOT_NETWORK[s4_failure]()
+    sent = []
+    evening(monkeypatch, telegram(sent, lambda text: s4_error if text.startswith("📏") else None))  # raises nothing
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    lines = errors(caplog)
+    assert len(lines) == 1, lines
+    assert "s4_ilk_karar.json" in lines[0] and s4_failure in lines[0]
+    assert not sent_marker(world.decision).exists() and not refused_marker(world.decision).exists()
+    assert not list(world.dir.glob("s4_reddedilen_*"))
+    assert sent_marker(world.notice).exists()
+
+    caplog.clear()
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and "06.01.2027" in sent[1]
+    assert problems(caplog) == []
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"]
+
+
+def test_two_s4_failures_with_the_summary_through_are_one_error_line(world, monkeypatch, caplog):
+    sent = []
+    evening(monkeypatch, telegram(sent, lambda text: None if text == "ROBOT" else Forbidden("Forbidden: blocked")))
+    assert sent == ["ROBOT"]
+    lines = errors(caplog)
+    assert len(lines) == 1 and "s4_ilk_karar.json" in lines[0] and "s5_bildirim.json" in lines[0]
+    assert not list(world.dir.glob("*.gonderildi")) and not list(world.dir.glob("*.reddedildi"))
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+
+
+def test_run_gives_its_problems_to_migrate(world, caplog):
+    """F4 (a): a migration that cannot be recorded is a line of the evening's one ERROR, not a line of its own."""
+    world.pending.write_text("[]", encoding="utf-8")
+    found = s4_decision.Problems()
+    with refuse_writes("s4_bekleyen_bildirim.json."):
+        assert s4_decision.run(DAY, found) == []
+    assert errors(caplog) == []  # nothing written before the evening ends
+    assert len(found.lines) == 1 and "s4_bekleyen_bildirim.json" in found.lines[0]
+    assert not world.decision.exists()
+    found.write()
+    assert len(errors(caplog)) == 1
+
+
+def test_migration_keeps_a_record_it_cannot_read_unsent(world, monkeypatch, caplog):
+    """F4 (b): with a readable old list a record missing from it counts as sent, but one the migration cannot read
+    is never marked: it stays outstanding (a duplicate rather than a loss) and the migration is still recorded."""
+    make_records(world)
+    world.pending.write_text("[]", encoding="utf-8")
+    sent = []
+    with unreadable(world.decision):
+        evening(monkeypatch, telegram(sent))
+    assert sent == ["ROBOT"]
+    assert sent_marker(world.notice).exists() and not sent_marker(world.decision).exists()
+    assert (world.dir / "s4_bekleyen_bildirim.json.tasindi").exists()
+    lines = errors(caplog)
+    assert len(lines) == 1 and "s4_ilk_karar.json" in lines[0] and "check failed" not in lines[0]
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]
+
+
+@pytest.mark.parametrize("content", ["[1, 2]", '["x", 2]', '{"a": 1}', '"metin"'])
+def test_migration_an_old_list_that_is_not_a_list_of_texts_is_its_warning_and_no_error(world, monkeypatch, caplog,
+                                                                                        content):
+    """F4 (c): only a list of strings is the B-002 list; anything else counts as unreadable, with its WARNING."""
+    make_records(world)
+    world.pending.write_text(content, encoding="utf-8")
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    named = warnings_naming(caplog, "s4_bekleyen_bildirim.json")
+    assert len(named) == 1 and "okunamadı" in named[0]
+    assert errors(caplog) == []
+    assert (world.dir / "s4_bekleyen_bildirim.json.tasindi").exists()
+
+
+def test_the_one_s4_error_line_carries_the_first_exceptions_traceback(caplog):
+    """F4 (d)."""
+    first, second = RuntimeError("ilk"), ValueError("ikinci")
+    for exc in (first, second):
+        try:
+            raise exc
+        except Exception:  # noqa: BLE001 - each gets a traceback
+            pass
+    found = s4_decision.Problems()
+    found.add("a", first)
+    found.add("b")
+    found.add("c", second)
+    found.write()
+    found.write()  # nothing left: no second line
+    records = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(records) == 1 and records[0].getMessage() == "S4 bildirimi: a | b | c"
+    assert records[0].exc_info[1] is first
+    assert first.__traceback__ is not None and records[0].exc_info[2] is first.__traceback__
+
+
+def test_a_failed_check_writes_its_traceback_with_the_evenings_line(world, monkeypatch, caplog):
+    boom = RuntimeError("veri yok")
+
+    def broken(**kwargs):
+        raise boom
+
+    monkeypatch.setattr(forward, "score_log", broken)
+    evening(monkeypatch, telegram([]))
+    records = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(records) == 1 and records[0].exc_info[1] is boom
+
+
+def test_mark_sent_says_false_when_the_marker_cannot_be_written(world, caplog):
+    """F4 (e)."""
+    make_records(world)
+    with refuse_writes(".gonderildi"):
+        assert s4_decision.mark_sent(world.decision) is False
+    lines = errors(caplog)
+    assert len(lines) == 1 and "s4_ilk_karar.json.gonderildi" in lines[0]
+
+    found = s4_decision.Problems()
+    with refuse_writes(".gonderildi"):
+        assert s4_decision.mark_sent(world.notice, found) is False
+    assert len(found.lines) == 1 and len(errors(caplog)) == 1  # the given Problems holds it
+    assert [key for key, _ in s4_decision.outstanding()] == [world.decision, world.notice]
+
+
+def test_a_notice_text_that_cannot_be_built_leaves_no_notice_file(tmp_path, monkeypatch):
+    """F4 (f): the notice is written once; its text is built before the file, so a text that cannot be built leaves
+    no record that every later evening would fail to rebuild."""
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+    real = s4_decision._notice_text
+
+    def broken(day, passing):
+        raise KeyError("low99_after_cost")
+
+    monkeypatch.setattr(s4_decision, "_notice_text", broken)
+    with pytest.raises(KeyError):
+        s4_decision.check(DAY, log_of(), {}, **files)
+    assert files["decision"].exists() and not files["notice"].exists()
+
+    monkeypatch.setattr(s4_decision, "_notice_text", real)
+    assert heads(s4_decision.check(DAY + timedelta(days=1), log_of(47), {}, **files)) == [NOTICE_HEAD]
+    assert [key for key, _ in s4_decision.outstanding(files["decision"], files["notice"])] == [files["decision"],
+                                                                                              files["notice"]]
