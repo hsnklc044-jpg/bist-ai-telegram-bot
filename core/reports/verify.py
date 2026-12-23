@@ -97,16 +97,16 @@ def verify_report(backup: bool = True, secrets: dict[str, str] | None = None,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Installation proof, safe to share.")
-    parser.add_argument("--no-backup", action="store_true", help="skip the backup and the restore test")
-    parser.add_argument("--out", type=Path, default=REPORT_FILE)
-    args = parser.parse_args(argv)
-
     import sys
 
     from core.infrastructure.console import utf8_output
 
-    utf8_output(sys.stdout)  # a Windows console is cp1254: the report's emoji would crash the print
+    # a Windows console is cp1254: the report's emoji would crash the print; first, before argparse writes (S189 (4))
+    utf8_output(sys.stdout)
+    parser = argparse.ArgumentParser(description="Installation proof, safe to share.")
+    parser.add_argument("--no-backup", action="store_true", help="skip the backup and the restore test")
+    parser.add_argument("--out", type=Path, default=REPORT_FILE)
+    args = parser.parse_args(argv)
     text = verify_report(backup=not args.no_backup)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8")

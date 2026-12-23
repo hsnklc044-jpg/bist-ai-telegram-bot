@@ -20,6 +20,9 @@ from core.reports.daily import send_telegram  # noqa: E402
 
 
 def main(argv: list[str]) -> int:
+    from core.infrastructure.console import utf8_output
+
+    utf8_output()  # S189 (4) audit 23.12: a redirected cp1254 stdout killed print(text) before the send
     if len(argv) == 2 and argv[0] == "--file":
         text = Path(argv[1]).read_text(encoding="utf-8")
     else:
