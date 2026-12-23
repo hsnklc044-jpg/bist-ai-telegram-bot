@@ -122,6 +122,37 @@ class SummaryTest(unittest.TestCase):
         self.assertNotIn("Bugün kurulum yok.", text)
         self.assertIn("v0.99.113 (17:44)", text)
 
+    @staticmethod
+    def _start(stamp: str, version: str) -> str:
+        return f"{stamp},1 | INFO | bot.application | QuantBIST v{version} Telegram bot started (x).\n"
+
+    def _summary(self, logs) -> str:
+        with mock.patch("core.reports.slo.measure", return_value=SLO), \
+                mock.patch.object(otonom, "LOG_DIR", logs):
+            return otonom.build_summary(NOW)
+
+    def test_every_rotated_log_is_read(self):
+        """Independent audit 23.12 (S178): only the constant was pinned; a loop that skips one backup stayed green.
+        Each backup in turn holds the only earlier start line, so skipping any of them hides the install."""
+        for n in range(1, otonom.ROTATED_LOGS + 1):
+            with self.subTest(backup=n):
+                logs = otonom.TOOLS_DIR / f"tek_{n}"
+                logs.mkdir(parents=True)
+                (logs / f"quantbist.log.{n}").write_text(self._start("2026-11-09 20:00:00", "0.99.112"), encoding="utf-8")
+                (logs / "quantbist.log").write_text(self._start("2026-11-10 17:44:22", "0.99.113"), encoding="utf-8")
+                self.assertIn("v0.99.113 (17:44)", self._summary(logs))
+
+    def test_the_rotated_logs_are_read_oldest_first(self):
+        """Independent audit 23.12 (S178): reading the backups newest first stayed green but, on a day with only a
+        restart of the version installed the day before, reported a false install."""
+        logs = otonom.TOOLS_DIR / "sira"
+        logs.mkdir(parents=True)
+        for n in range(otonom.ROTATED_LOGS, 0, -1):  # .5 oldest (v0.99.109, 05.11) … .1 newest (v0.99.113, 09.11)
+            version = f"0.99.{114 - n}"
+            (logs / f"quantbist.log.{n}").write_text(self._start(f"2026-11-{10 - n:02d} 20:45:00", version), encoding="utf-8")
+        (logs / "quantbist.log").write_text(self._start("2026-11-10 07:00:00", "0.99.113"), encoding="utf-8")
+        self.assertIn("Bugün kurulum yok.", self._summary(logs))
+
     def test_the_summary_reads_as_many_rotated_logs_as_the_logger_keeps(self):
         """Merkez 17.12 (S178): if backupCount changed alone, the summary would silently read too few files."""
         import re
