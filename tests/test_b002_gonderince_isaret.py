@@ -101,13 +101,20 @@ def mature_log():
 
 @pytest.fixture
 def s4_files(tmp_path, monkeypatch):
-    """The real s4_decision.run and check on a synthetic mature log; every file in tmp_path."""
+    """The real s4_decision.run and check on a synthetic mature log; every file in tmp_path.
+    A5 (23.12.2026): the messages are rebuilt from the record files, so the module's paths point here too."""
 
     files = {"decision": tmp_path / "s4_ilk_karar.json", "drafts": tmp_path / "taslak",
              "notice": tmp_path / "s5_bildirim.json"}
     check = s4_decision.check
-    monkeypatch.setattr(s4_decision, "check", lambda day, scored, reference, reasons=None:
-                        check(day, scored, reference, reasons=reasons, **files))
+
+    def checked(day, scored, reference, decision=None, drafts=None, notice=None, reasons=None):
+        return check(day, scored, reference, reasons=reasons, **files)
+
+    monkeypatch.setattr(s4_decision, "check", checked)
+    monkeypatch.setattr(s4_decision, "DECISION_FILE", files["decision"])
+    monkeypatch.setattr(s4_decision, "NOTICE_FILE", files["notice"])
+    monkeypatch.setattr(s4_decision, "DRAFT_DIR", files["drafts"])
     monkeypatch.setattr(s4_decision, "PENDING_FILE", tmp_path / "s4_bekleyen_bildirim.json")
     monkeypatch.setattr(forward, "score_log", lambda **kwargs: mature_log())
     monkeypatch.setattr(otonom, "build_summary", lambda now: "ROBOT")
@@ -142,6 +149,8 @@ def test_an_s4_message_that_did_not_go_comes_back_the_next_evening(s4_files, mon
     sent.clear()
     evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
     assert sent == ["ROBOT"]  # delivered once: not again
+    assert sorted(p.name for p in s4_files["decision"].parent.glob("*.gonderildi")) == [
+        "s4_ilk_karar.json.gonderildi", "s5_bildirim.json.gonderildi"]  # A5: the delivery state beside the records
 
 
 # --- battery warning (core/infrastructure/power.py, power_job) --------------------------------------------
