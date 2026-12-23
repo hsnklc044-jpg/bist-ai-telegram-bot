@@ -32,33 +32,79 @@ def _has_main_guard(tree: ast.Module) -> bool:
                and n.test.left.id == "__name__" for n in tree.body)
 
 
-def _calls(node: ast.AST, name: str) -> list[int]:
-    found = []
-    for n in ast.walk(node):
+# Independent audit 23.12.2026: output can come before the first print (argparse --help, a helper that prints,
+# sys.stdout.write), so the rule is stricter: in a module that writes output, utf8_output is the FIRST call main makes.
+OUTPUT_CALLS = {"print", "parse_args", "print_help", "print_usage"}
+EXTRA = ("scripts/bildir.py",)  # outside core/, prints the message before sending it (audit 23.12)
+
+
+def _called(call: ast.Call) -> str | None:
+    f = call.func
+    return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+
+
+def _writes_output(tree: ast.Module) -> bool:
+    for n in ast.walk(tree):
         if isinstance(n, ast.Call):
-            f = n.func
-            called = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
-            if called == name:
-                found.append(n.lineno)
-    return found
+            if _called(n) in OUTPUT_CALLS:
+                return True
+            f = n.func  # sys.stdout.write(...)
+            if (isinstance(f, ast.Attribute) and f.attr == "write" and isinstance(f.value, ast.Attribute)
+                    and f.value.attr == "stdout"):
+                return True
+    return False
+
+
+def _utf8_names(tree: ast.Module) -> set[str]:
+    names = {"utf8_output"}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom):
+            names |= {a.asname for a in n.names if a.name == "utf8_output" and a.asname}
+    return names
+
+
+def _first_call(func: ast.AST) -> str | None:
+    """The first call main makes, in source order; calls inside nested functions or lambdas do not run yet."""
+
+    calls, todo = [], list(ast.iter_child_nodes(func))
+    while todo:
+        n = todo.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(n, ast.Call):
+            calls.append((n.lineno, n.col_offset, _called(n)))
+        todo.extend(ast.iter_child_nodes(n))
+    return min(calls)[2] if calls else None
+
+
+def needs_utf8_first(source: str) -> bool | None:
+    """None: not a command (no __main__ block or no main); False: covered or writes nothing; True: missing."""
+
+    tree = ast.parse(source)
+    mains = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "main"]
+    if not _has_main_guard(tree) or not mains:
+        return None
+    if not _writes_output(tree):
+        return False
+    return _first_call(mains[0]) not in _utf8_names(tree)
+
+
+def _commands() -> list[Path]:
+    return sorted((ROOT / "core").rglob("*.py")) + [ROOT / rel for rel in EXTRA]
 
 
 def printing_mains_without_utf8() -> list[str]:
-    missing = []
-    for path in sorted((ROOT / "core").rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        if not _has_main_guard(tree):
-            continue
-        mains = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"]
-        if not mains:
-            continue
-        prints = _calls(mains[0], "print")
-        if not prints:
-            continue
-        utf8 = _calls(mains[0], "utf8_output")
-        if not utf8 or min(utf8) > min(prints):
-            missing.append(path.relative_to(ROOT).as_posix())
-    return missing
+    return [path.relative_to(ROOT).as_posix() for path in _commands()
+            if needs_utf8_first(path.read_text(encoding="utf-8"))]
+
+
+def examined_commands() -> list[str]:
+    return [path.relative_to(ROOT).as_posix() for path in _commands()
+            if needs_utf8_first(path.read_text(encoding="utf-8")) is not None]
+
+
+def _module(body: str) -> str:
+    return body + NL + "if __name__ == '__main__':" + NL + "    main()" + NL
 
 
 class Utf8GuardTest(unittest.TestCase):
@@ -76,7 +122,42 @@ class Utf8GuardTest(unittest.TestCase):
         # research.main is the S189 case: the guard must look at it and find it covered
         tree = ast.parse((ROOT / "core" / "backtest" / "research.py").read_text(encoding="utf-8"))
         self.assertTrue(_has_main_guard(tree))
+        self.assertIn("core/backtest/research.py", examined_commands())
         self.assertNotIn("core/backtest/research.py", printing_mains_without_utf8())
+
+    def test_the_guard_examines_every_command(self):
+        # positive control (audit 23.12): the guard really looks at the commands, bildir.py included
+        examined = examined_commands()
+        self.assertGreaterEqual(len(examined), 15)
+        self.assertIn("scripts/bildir.py", examined)
+        self.assertIn("core/reports/verify.py", examined)
+
+    def test_the_guard_catches_output_before_utf8_output(self):
+        imp = "    from core.infrastructure.console import utf8_output" + NL
+        cases = {
+            "print first": "def main():" + NL + "    print('x')" + NL + imp + "    utf8_output()",
+            "argparse first": ("import argparse" + NL + "def main(argv=None):" + NL
+                               + "    args = argparse.ArgumentParser().parse_args(argv)" + NL + imp + "    utf8_output()"),
+            "helper first": ("def _banner():" + NL + "    print('x')" + NL + "def main():" + NL + "    _banner()" + NL
+                             + imp + "    utf8_output()"),
+            "stdout.write first": ("import sys" + NL + "def main():" + NL + "    sys.stdout.write('x')" + NL + imp
+                                   + "    utf8_output()"),
+            "never": "def main():" + NL + "    print('x')",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertTrue(needs_utf8_first(_module(body)))
+
+    def test_the_guard_accepts_utf8_output_first(self):
+        aliased = ("from core.infrastructure.console import utf8_output as u8" + NL + "def main():" + NL + "    u8()"
+                   + NL + "    print('x')")
+        plain = ("def main():" + NL + "    from core.infrastructure.console import utf8_output" + NL
+                 + "    utf8_output()  # first" + NL + "    print('x' + str(len('y')))")
+        silent = "def main():" + NL + "    return 0"
+        self.assertFalse(needs_utf8_first(_module(aliased)))
+        self.assertFalse(needs_utf8_first(_module(plain)))
+        self.assertFalse(needs_utf8_first(_module(silent)))
+        self.assertIsNone(needs_utf8_first("def main():" + NL + "    print('x')" + NL))
 
 
 if __name__ == "__main__":
