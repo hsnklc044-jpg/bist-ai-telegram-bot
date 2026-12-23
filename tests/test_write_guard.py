@@ -80,18 +80,32 @@ class RealFoldersTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for folder in ("docs", "reports", "tools/cikti"):
+        for folder in ("docs", "reports", "tools/cikti", "data", "logs"):
             (self.root / folder).mkdir(parents=True)
         (self.root / "docs" / "KARARLAR.md").write_text("K-1\n", encoding="utf-8")
-        # the guard reads the repository root and the tools folder when it is asked, not when this module was imported
-        for patcher in (mock.patch.object(paths, "ROOT_DIR", self.root), mock.patch.object(otonom, "TOOLS_DIR", self.root / "tools")):
+        # the guard reads the repository root and the tools folder when it is asked, not when this module was imported;
+        # data/, logs/ and the gate's cikti/ go to the temporary folder too (queue item 83: the real ones are written
+        # by the running bot, the robot and the coordinator while the tests run)
+        for patcher in (mock.patch.object(paths, "ROOT_DIR", self.root), mock.patch.object(otonom, "TOOLS_DIR", self.root / "tools"),
+                        mock.patch.object(paths, "DATA_DIR", self.root / "data"), mock.patch.object(paths, "LOG_DIR", self.root / "logs")):
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.gate_output = mock.patch("tests.write_guard._gate_output", return_value=self.root / "tools" / "cikti")
+        self.gate_output.start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_the_write_tests_here_snapshot_only_the_temporary_folder(self):
+        """Queue item 83 (19.12, 23.12): these tests snapshot real_folders() twice and compare. Pointing at the real data/,
+        logs/ and the gate's cikti/, a write by the bot, the robot or the coordinator between the two snapshots failed
+        them (reproduced 23.12: a file rewritten every 20 ms in logs/ failed 6 of 6 runs)."""
+        for folder in real_folders(strict=True):
+            self.assertTrue(Path(folder).is_relative_to(self.root), f"a real folder in the guard's own tests: {folder}")
 
     def test_outside_ci_data_logs_docs_and_reports_are_watched_and_cikti_is_not(self):
         self.assertEqual(real_folders(strict=False), [paths.DATA_DIR, paths.LOG_DIR, self.root / "docs", self.root / "reports"])
 
     def test_on_ci_the_tools_cikti_is_watched_too(self):
+        self.gate_output.stop()  # this test reads the real wiring to the gate's OUT; it writes nothing
         folders = real_folders(strict=True)
 
         self.assertEqual(folders[:4], real_folders(strict=False))
