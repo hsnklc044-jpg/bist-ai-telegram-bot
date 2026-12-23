@@ -3,7 +3,7 @@
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
 ## v0.99.190 – 23.12.2026 (S190, yalnız belge: MATURITY güç izleme satırına tarihli düzeltme)
-- docs/MATURITY.md 'Açılış / uyku / ağ kesintisi senaryoları testli' satırı 'güç kesintisi izleme kodu yolda' diyordu; güç izleme paketi v0.99.167 02.12.2026 21:45:56'dan beri canlıda (15 dakikada bir bakar, pilde ve şarj düşükken tek Telegram satırı). Eski metin silinmedi, arkasına tarihli DÜZELTME eklendi; hüküm ve renk (🟡 kısmi) değişmez. 23.12'ye kadar gerçek düşük pil olayı olmadığı için uyarı hiç gitmedi.
+- docs/MATURITY.md 'Açılış / uyku / ağ kesintisi senaryoları testli' satırı 'güç kesintisi izleme kodu yolda' diyordu; güç izleme paketi v0.99.167 02.12.2026 21:45:56'dan beri canlıda (15 dakikada bir bakar; pildeyken şarj %30'un altına inince tek Telegram satırı, %15'in altında bir kez daha, 23:00–07:00 arası susar). Eski metin silinmedi, arkasına tarihli DÜZELTME eklendi; hüküm ve renk (🟡 kısmi) değişmez. 23.12'ye kadar uyarı hiç gitmedi (logda "Power watch:" satırı ve giden mesaj kaydında pil uyarısı yok).
 - Kod değişikliği yok. Doğrulama: tam test paketi ve CI.
 
 ## v0.99.189 – 23.12.2026 (S189 (4): yazdıran her core komutu önce utf8_output çağırır; yönlendirilen çıktıda ölmez)
