@@ -14,6 +14,7 @@ per message with zaman, kaynak (bot / günlük rapor / robot özeti / güncelley
 from __future__ import annotations
 
 import contextvars
+import functools
 import json
 import os
 import re
@@ -61,13 +62,31 @@ def scrub_secrets(text: str) -> str:
     return out
 
 
-def scrub(text: str) -> str:
-    out = scrub_secrets(text)
-    for key in ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL"):
+@functools.lru_cache(maxsize=16)
+def _value_pattern(value: str) -> re.Pattern[str]:
+    """S169 A6, independent audit 23.12: a configured value as written and URL-encoded, %XX in either case."""
+    from urllib.parse import quote
+
+    def any_case(match: re.Match[str]) -> str:
+        return "%" + "".join(f"[{c}{c.lower()}]" if c.isalpha() else c for c in match.group()[1:])
+
+    encoded = re.sub(r"%[0-9A-F]{2}", any_case, re.escape(quote(value, safe="")))
+    return re.compile(f"{encoded}|{re.escape(value)}")
+
+
+def scrub_configured(text: str, keys: tuple[str, ...]) -> str:
+    """The configured values of `keys` (5 characters or more), before the shape patterns run, so no piece of a
+    value the patterns cut short is left behind (independent audit 23.12)."""
+    out = str(text)
+    for key in keys:
         value = (os.environ.get(key) or "").strip()
         if len(value) >= 5:
-            out = out.replace(value, "[gizli]")
+            out = _value_pattern(value).sub("[gizli]", out)
     return out
+
+
+def scrub(text: str) -> str:
+    return scrub_secrets(scrub_configured(text, ("BOT_TOKEN", "CHAT_ID", "USER_ID", "HC_REPORT_URL", "HC_BOT_URL")))
 
 
 def _now() -> datetime:

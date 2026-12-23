@@ -10,7 +10,7 @@ import os
 from logging.handlers import RotatingFileHandler
 
 from core.config.paths import LOG_DIR
-from core.infrastructure.outbox import scrub_secrets
+from core.infrastructure.outbox import scrub_configured, scrub_secrets
 
 LOG_FILE = LOG_DIR / "quantbist.log"
 # Empty turns the log file off (the tests set it, so their deliberate
@@ -26,15 +26,9 @@ class _SecretFreeFormatter(logging.Formatter):
     does), so the finished text of every record is scrubbed, whoever logged it."""
 
     def format(self, record: logging.LogRecord) -> str:
-        text = scrub_secrets(super().format(record))
-        # S169 A6: the configured token whatever its shape, as written and URL-encoded
-        token = (os.environ.get("BOT_TOKEN") or "").strip()
-        if len(token) >= 5:
-            from urllib.parse import quote
-
-            for form in {token, quote(token, safe="")}:
-                text = text.replace(form, "[gizli]")
-        return text
+        # S169 A6: the configured token whatever its shape, as written and URL-encoded (%XX in either case), first,
+        # so the shape patterns leave no piece of it behind (independent audit 23.12)
+        return scrub_secrets(scrub_configured(super().format(record), ("BOT_TOKEN",)))
 
 
 def _configure() -> None:

@@ -37,3 +37,33 @@ def test_the_formatter_leaves_ordinary_lines_alone(monkeypatch):
     monkeypatch.delenv("BOT_TOKEN", raising=False)
     record = logging.LogRecord("x", logging.INFO, __file__, 1, "Telegram bot started", None, None)
     assert qlogger._SecretFreeFormatter(qlogger.LOG_FORMAT).format(record).endswith("Telegram bot started")
+
+
+# --- independent audit 23.12.2026 (claude/a4a6-2312 71a3a10): the configured token leaves no piece behind ---------
+
+
+def _format(text: str) -> str:
+    record = logging.LogRecord("x", logging.ERROR, __file__, 1, text, None, None)
+    return qlogger._SecretFreeFormatter(qlogger.LOG_FORMAT).format(record)
+
+
+def test_a_configured_token_ending_in_a_dash_leaves_nothing_behind(monkeypatch):
+    """The secret alphabet has '-'; the shape pattern stopped before a trailing '-' and the configured-token pass ran
+    after it, so the log kept '[gizli]-'."""
+    token = "123456789:" + "A" * 34 + "-"
+    monkeypatch.setenv("BOT_TOKEN", token)
+    assert _format(f"refused {token}").endswith("refused [gizli]")
+
+
+def test_a_lowercase_encoded_odd_token_is_scrubbed(monkeypatch):
+    odd = "tok:" + "Z" * 20
+    monkeypatch.setenv("BOT_TOKEN", odd)
+    assert "Z" * 20 not in _format(f"url /bot{odd.replace(':', '%3a')}/getMe")
+
+
+def test_the_outbox_copy_scrubs_the_encoded_odd_token(monkeypatch):
+    from core.infrastructure import outbox
+
+    odd = "tok:" + "Z" * 20
+    monkeypatch.setenv("BOT_TOKEN", odd)
+    assert "Z" * 20 not in outbox.scrub(f"{odd.replace(':', '%3A')} and {odd.replace(':', '%3a')}")

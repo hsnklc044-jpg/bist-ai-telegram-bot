@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.189 – 23.12.2026 (S169 A6 ve A1: log temizleyici kodlanmış ve ayarlı token'ı iz bırakmadan yakalar)
+- A6: log temizleyici, URL'de kodlanmış token'ı (rakamlar%3Agizli, %3a da) ve ayarlı BOT_TOKEN'ı biçimi ne olursa olsun, yazıldığı ve kodlandığı hâliyle (%XX büyük ya da küçük harf) [gizli] yapar (core/infrastructure/logger.py, outbox.py).
+- 23.12 bağımsız denetimi iki küçük boşluk buldu, düzeltildi: ayarlı token desenlerden sonra temizlendiği için '-' ile biten bir token'ın son karakteri logda kalıyordu (artık ayarlı değer önce temizlenir); tuhaf biçimli token'ın küçük harfli %3a hâli logger'da, kodlanmış hâli giden mesaj kopyasında (outbox) yakalanmıyordu. İki yer aynı yardımcıyı (scrub_configured) kullanır.
+- A1 (yalnız belge): yanıtı kaybolan bir zaman aşımı yeniden denenince aynı mesaj iki kez gidebilir; tasarım kaybı değil tekrarı seçer (docs/OPERATIONS.md).
+- 17.12 dalının iki commit'i (2237820, f98b6db) v0.99.188'in (A4) üstüne cherry-pick -x ile taşındı; merkez 17.12 08:16 koşulu gereği A4'ten ayrı bir akşam kurulur.
+- Doğrulama: tests/test_s169_a6_gizli_kayit.py; denetim için eklenen 3 test düzeltmeden önce kırmızı, sonra yeşil; tam test paketi ve CI.
+
 ## v0.99.188 – 23.12.2026 (S169 A4 ve Z59: işin BadRequest'i ERROR satırı; 'Message is not modified' WARNING kalır)
 - A4: zamanlanmış bir işin mesajını Telegram kalıcı olarak reddederse (BadRequest) bot/handlers.py artık bunu işin adıyla bir ERROR satırı yazar; eskiden ağ kesintisi gibi WARNING yazıyordu ve kapı ile gün sonu kontrolü görmüyordu (Forbidden ve RetryAfter gibi, S68). Z59: 'Message is not modified' (düzenleme bir şey değiştirmedi, kayıp yok) WARNING kalır.
 - Ağ hataları (TimedOut, NetworkError, 502) WARNING kalır. 23.12 bağımsız denetimi: 03.11-23.12 canlı loglarında işin BadRequest'i hiç görülmedi; A4 hiçbir normal akşamı kapı satır 2'de kapatmazdı.
