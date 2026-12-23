@@ -544,3 +544,22 @@ def test_a_migration_that_cannot_be_recorded_makes_no_new_decision_that_evening(
     evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
     assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD] and "07.01.2027" in sent[1]
     assert errors(caplog) == []
+
+
+def test_an_old_list_that_appears_after_the_first_evening_never_marks_a_record_sent(world, monkeypatch):
+    """Rolled back to a B-002 version and installed again: that version writes logs/s4_bekleyen_bildirim.json
+    (here []) after this design already ran. A record the new design wrote and could not send is not in that list
+    and must still go; the migration is recorded on the first evening even when there was no list to migrate."""
+    world.log = log_of(40)
+    sent = []
+    evening(monkeypatch, telegram(sent), WEDNESDAY - timedelta(days=1))  # first evening of this design, no list
+    assert sent == ["ROBOT"]
+
+    world.log = log_of()
+    with pytest.raises(TimedOut):
+        evening(monkeypatch, telegram(sent, lambda text: TimedOut() if text.startswith("📏") else None))
+    world.pending.write_text("[]", encoding="utf-8")  # the rolled-back version sent nothing of it
+
+    sent.clear()
+    evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]
