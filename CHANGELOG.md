@@ -5,8 +5,9 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 ## v0.99.187 – 23.12.2026 (S178: 21:00 robot özeti dönen günlükteki kurulumu da görür)
 - Hata: günlük 5 MB'ta dönünce önceki sürümün başlangıç satırı quantbist.log.1'de kalıyordu; 21:00 özeti yalnız quantbist.log'u okuduğu için o günkü kurulumu "Bugün kurulum yok" diye yazıyordu (15.12'de v0.99.181 kurulumu böyle kaçtı).
 - Düzeltme: özet, dönen günlükleri eskiden yeniye (quantbist.log.5 … .1) ve en son quantbist.log'u okur. Dönen dosya sayısı logger.py backupCount ile aynıdır; bir test ikisini eşit tutar.
-- 17.12 dalındaki iki commit (3f1c78e, 054a2b5; bağımsız denetim KABUL) belge paketi v0.99.186'nın (fdca1f1, henüz kurulmadı) üstüne cherry-pick -x ile taşındı; kurulum belge paketinden sonra. Botun başka davranışı değişmez.
-- Doğrulama: tests/test_otonom.py düzeltmeden önce 2 kırmızı, sonra yeşil. 23.12 bağımsız denetimi iki test boşluğu buldu (dönen dosyaların okunma sırası ve hepsinin okunması; döngüyü bozan 5 değişiklikten 4'ü yeşil kalıyordu); iki yeni test eklendi, üç döngü bozması da artık kırmızı. Tam test paketi ve CI.
+- 17.12 dalındaki iki commit (3f1c78e, 054a2b5; bağımsız denetim KABUL) v0.99.186 paketinin ucunun (fdca1f1, henüz kurulmadı) üstüne cherry-pick -x ile taşındı; kurulum belge paketinden sonra. Botun başka davranışı değişmez.
+- Doğrulama: tests/test_otonom.py düzeltmeden önce 2 kırmızı, sonra yeşil. 23.12 bağımsız denetimi iki test boşluğu buldu (dönen dosyaların okunma sırası ve hepsinin okunması; okuma aralığını bozan üç değişiklik yeşil kalıyordu); iki yeni test eklendi, üçü de artık kırmızı. Tam test paketi ve CI.
+- Not (v0.99.186): o paketin ucu fdca1f1, belge commit'lerinin (1bf1997) üstünde yalnız test değiştiren 7 commit de taşır: -rfE (726b713), temettü düzeltmesi testleri (bcc4284) ve %0,5 sınırı (fdca1f1), resmî araştırma yolunun tarihsel üyelik testi (aff39d3, 6875b80, affb915), test_write_guard kararlılığı (7123c2b). v0.99.186 girdisi yalnız -rfE'yi yazıyordu; botun davranışı değişmez.
 
 ## v0.99.186 – 23.12.2026 (belge birimi: K-143–K-155 kayıtları, ANAYASA v1.3, MATURITY ve ders defteri)
 - Yalnız belge; kod ve botun davranışı değişmez. 18–22.12 belge dalının (claude/belge-kararlar-1812) 12 commit'i canlı uca cherry-pick -x ile taşındı.
