@@ -1,7 +1,7 @@
 """25.11.2026 repair queue 1 (recurring fault 19.11, 21.11, 24.11): the PC ran out of battery and slept 6 hours.
 
 The bot checks the power state every 15 minutes and tells the owner once when the PC is on battery below 30%
-(again below 15%), never between 23:00 and 07:00 (logged only; sent at 07:00 if still on battery)."""
+(again below 15%), never between 23:00 and 07:00 (silent, nothing logged; the first look after 07:00 sends it if still on battery)."""
 
 import asyncio
 from datetime import datetime
