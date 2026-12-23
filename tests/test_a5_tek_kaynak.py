@@ -801,3 +801,110 @@ def test_a_notice_text_that_cannot_be_built_leaves_no_notice_file(tmp_path, monk
     assert heads(s4_decision.check(DAY + timedelta(days=1), log_of(47), {}, **files)) == [NOTICE_HEAD]
     assert [key for key, _ in s4_decision.outstanding(files["decision"], files["notice"])] == [files["decision"],
                                                                                               files["notice"]]
+
+
+# --- recheck 23.12.2026 on db39bd3 (nits N2, N3) -------------------------------------------------------------------
+
+
+def summary_down():
+    return NetworkError("httpx.ConnectError: getaddrinfo failed")
+
+
+def assert_kept_in_one_warning(world, caplog, kept: Path, other: Path):
+    """The evening's S4 lines when the summary failed with a network error and only `kept` stayed outstanding."""
+
+    named = warnings_naming(caplog, kept.name)
+    assert len(named) == 1, named
+    assert "BadRequest" in named[0] and other.name not in named[0]
+    assert warnings_naming(caplog, other.name) == []
+    assert errors(caplog) == []  # on_error writes the summary's network failure as a WARNING
+    assert not sent_marker(kept).exists() and not refused_marker(kept).exists()
+    assert not list(world.dir.glob("s4_reddedilen_*"))
+
+
+def test_f3_one_kept_decision_while_the_summary_failed_is_named_in_one_warning(world, monkeypatch, caplog):
+    """N3 (a): the summary fails with a network error, the first decision gets a BadRequest and the S5 notice goes.
+    The one record kept is named in one WARNING and the notice that went is not; no ERROR, no marker; the next
+    evening delivers it, once. Pins `if waiting:` against `len(waiting) > 1` and `len(waiting) == len(extra)`."""
+    sent = []
+    evening_handled(monkeypatch, telegram(sent, lambda text: summary_down() if text == "ROBOT"
+                                          else BadRequest("Message is too long") if text.startswith(DECISION_HEAD)
+                                          else None))
+    assert heads(sent) == [NOTICE_HEAD]
+    assert_kept_in_one_warning(world, caplog, kept=world.decision, other=world.notice)
+    assert sent_marker(world.notice).exists()
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and "06.01.2027" in sent[1]
+    assert problems(caplog) == []
+
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"]  # delivered once
+
+
+def test_f3_one_kept_notice_alone_outstanding_while_the_summary_failed_is_named_in_one_warning(world, monkeypatch,
+                                                                                               caplog):
+    """N3 (b): evening 1 the summary goes and the S5 notice times out; evening 2 only the notice is outstanding, the
+    summary fails with a network error and the notice gets a BadRequest. One WARNING names the notice and not the
+    decision; no ERROR, no marker; the next evening delivers it, once."""
+    sent = []
+    evening_handled(monkeypatch, telegram(sent, lambda text: TimedOut() if text.startswith(NOTICE_HEAD) else None))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD]
+    assert sent_marker(world.decision).exists() and not sent_marker(world.notice).exists()
+    assert errors(caplog) == []
+    assert [key for key, _ in s4_decision.outstanding()] == [world.notice]
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent, lambda text: summary_down() if text == "ROBOT"
+                                          else BadRequest("Message is too long")), WEDNESDAY + timedelta(days=1))
+    assert sent == []
+    assert_kept_in_one_warning(world, caplog, kept=world.notice, other=world.decision)
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD] and "06.01.2027" in sent[1]
+    assert problems(caplog) == []
+
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=4))  # Sunday: Saturday writes logs/
+    assert sent == ["ROBOT"]  # delivered once
+
+
+NOT_MODIFIED = {  # as the test text, and as Telegram words it (python-telegram-bot drops "Bad Request: ")
+    "short": "Message is not modified",
+    "telegram": "Bad Request: message is not modified: specified new message content and reply markup are exactly "
+                "the same as a current content and reply markup of the message",
+}
+
+
+@pytest.mark.parametrize("wording", sorted(NOT_MODIFIED))
+def test_message_is_not_modified_after_the_summary_went_is_a_warning_in_on_error_and_goes_later(world, monkeypatch,
+                                                                                               caplog, wording):
+    """N2: the summary goes and the first decision gets BadRequest('Message is not modified'). Nothing was refused
+    for good, so nothing is set aside (no .reddedildi, no side file); the job raises it to bot/handlers.on_error,
+    which writes one WARNING and no ERROR; the next evening delivers the message, once."""
+    refusal = BadRequest(NOT_MODIFIED[wording])
+    sent = []
+    evening_handled(monkeypatch, telegram(sent, lambda text: refusal if text.startswith(DECISION_HEAD) else None))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    assert not refused_marker(world.decision).exists() and not list(world.dir.glob("s4_reddedilen_*"))
+    assert not sent_marker(world.decision).exists() and sent_marker(world.notice).exists()
+    assert errors(caplog) == []
+    lines = [r.getMessage() for r in problems(caplog)]
+    assert len(lines) == 1, lines  # on_error's line: only a raised exception reaches it
+    assert lines[0] == f"Telegram'a mesaj gönderilemedi: {scheduler.OTONOM_JOB} (BadRequest: {refusal})"
+
+    caplog.clear()
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=1))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD] and "06.01.2027" in sent[1]
+    assert problems(caplog) == []
+
+    sent.clear()
+    evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
+    assert sent == ["ROBOT"]  # delivered once
