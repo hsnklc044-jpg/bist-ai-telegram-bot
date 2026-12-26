@@ -1,0 +1,31 @@
+KAP kurumsal işlem bildirimleri, son 14 gün (26.12.2026); hiçbir şey kendiliğinden uygulanmaz.
+
+Sermaye artırımı / azaltımı (bedelsiz, bedelli, bölünme):
+  HEKTS 15.12 – Tahsisli Sermaye Artırımı Sonucunda Esas Sözleşme Değişikliğinin Tescili – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1712022
+  MAVI 23.12 – Sermaye Azaltımına İlişkin SPK Onayı – ⚠️ corporate_actions.csv'de yok: KAP'ta doğrula, hak kullanım günü eklenecek
+    https://www.kap.org.tr/tr/Bildirim/1715828
+  OTKAR 23.12 – Tahsisli Sermaye Artırımına İlişkin Borsa İstanbul A.Ş. Başvurusu Hakkında – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1715714
+  OTKAR 23.12 – Tahsisli Sermaye Artırımına İlişkin SPK Onayı hakkında – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1715496
+  OTKAR 24.12 – Tahsisli Sermaye Artırımında Satış Fiyatının Belirlenmesi ile İhraç Belgesinin Onaylanması için SPK'ya Başvurulması – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1716280
+  BUCIM 25.12 – Kullanılmayan Rüçhan Hakkı Tutarına İlişkin Açıklama – ⚠️ corporate_actions.csv'de yok: KAP'ta doğrula, hak kullanım günü eklenecek
+    https://www.kap.org.tr/tr/Bildirim/1717323
+  OTKAR 25.12 – Tahsisli Sermaye Artırımı İhraç Belgesinin Onaylanması – tahsisli: fiyat düzeltme gerekmez
+    https://www.kap.org.tr/tr/Bildirim/1717199
+
+Kâr payı (temettü; fiyat düzeltmesini Yahoo yapar, elinde varsa deftere temettü işlenir):
+  CANTE 15.12 – Kar Payı Dağıtım İşlemlerine İlişkin Genel Kurul Kararı
+    https://www.kap.org.tr/tr/Bildirim/1711755
+  GWIND 16.12 – Nakit Kar Payı Ödeme Tarihi
+    https://www.kap.org.tr/tr/Bildirim/1712682
+  ODAS 16.12 – Kar Payı Dağıtım İşlemlerine İlişkin Genel Kurul Kararı
+    https://www.kap.org.tr/tr/Bildirim/1712453
+  GWIND 17.12 – Nakit Kar Payı Ödeme Tarihi
+    https://www.kap.org.tr/tr/Bildirim/1713382
+  AYGAZ 21.12 – Kar Dağıtım Önerisi'nin Olağanüstü Genel Kurul Toplantısında Onaylanması
+    https://www.kap.org.tr/tr/Bildirim/1714406
+  GENIL 25.12 – Yönetim Kurulu'nun Kâr Payının ikinci ve üçüncü Taksit Dağıtım Tarihine İlişkin Kararı
+    https://www.kap.org.tr/tr/Bildirim/1717169
