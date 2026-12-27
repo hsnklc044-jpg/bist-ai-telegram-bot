@@ -2,6 +2,10 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.192 – 28.12.2026 (K-156, yalnız belge: 1.0 tanımına tarihli ek)
+- docs/DECISIONS.md K-156: 1.0 ölçütü (a) 3 (tarihsel endeks üyeliği) artık iki testle kanıtlanır (tests/test_tarihsel_uyelik_resmi_yol.py ve tests/test_membership.py). Üç sınırlama açıkça yazıldı: 5 görünümün 117 hisselik sabit evreni, K-64'ün 30 hisselik eğitim listesi (BIST 30 değildir) ve verimi %0,5 ve altındaki temettülerde eski fiyatların düzeltilmemesi.
+- Kilitli tanım metni, eşikler, ölçüm ve kod değişmez. Dayanak: sahibin 28.12.2026 onayı. Doğrulama: bağımsız denetçi okuması, tam test paketi, ruff ve CI.
+
 ## v0.99.191 – 24.12.2026 (A5: S4 ve S5 bildirimleri her akşam kendi kayıt dosyalarından yeniden kurulur; gönderildi bilgisi kaydın yanındaki işaret dosyasıdır)
 - Eskiden S4/S5 mesajları ayrı bir bekleme listesinde (logs/s4_bekleyen_bildirim.json) tutuluyordu; liste ile kayıt ayrışabiliyordu. Artık tek kaynak kayıtların kendisi: core/reports/s4_decision.py her akşam logs/s4_ilk_karar.json ve logs/s5_bildirim.json'dan metni yeniden kurar; Telegram mesajı alınca kaydın yanına '.gonderildi', Telegram reddederse '.reddedildi' işareti yazılır (tam metin s4_reddedilen_<ad>_<tarih>.txt'de kalır). Kayıtlar hiç yeniden yazılmaz; okunamayan kayıt tek ERROR satırıdır ve gönderilmemiş sayılır.
 - Taşıma: ilk akşam eski liste bir kez okunur (listede olan gönderilmemiş, okunabilir listede olmayan gönderilmiş, okunamayan liste gönderilmemiş sayılır) ve '<liste>.tasindi' yazılır; liste yoksa da yazılır. Bu yüzden eski bir sürüme dönüp yeniden kurunca geri gelen eski liste hiçbir kaydı gönderilmiş saymaz.
