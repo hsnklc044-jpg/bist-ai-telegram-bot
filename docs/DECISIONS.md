@@ -2,6 +2,26 @@
 
 Sürekli yol haritası (ROADMAP) gereği Claude'un verdiği teknik kararlar, tarihli ve gerekçeli. En yenisi en üstte.
 
+## 27.12.2026
+
+**K-156. K-147'ye tarihli ek: 1.0 tanımında tarihsel üyelik kanıtı ve üç açık sınırlama (sahibin 27.12.2026 kendi yazısı, koordinatör oturumu; Md. 7, Md. 8, Md. 11; K-153 (3), (5)).**
+
+(0) **Sahibin sözü (aynen):** "AÇIK 1: 1.0 tanımında (a) 3'ü resmî araştırma yolunun tarihsel üyelik testiyle değiştirmeyi, 5 görünüm evrenini, K-64 eğitim evrenini ve %0,5 temettü sınırını açık sınırlama olarak eklemeyi onaylıyorum; eşik değişmeyecek." 21:54:14 ile 22:02:37 saat okumaları arasında ulaştı. Kilitli metin (`docs/onkayit/K-147/QUANTBIST_1_0_TANIMI.md`, sha256 e31b8806…) değişmez; bu ek onun altında okunur. Dosya:satır kaynakları d70f4fa itibarıyladır.
+
+(1) **Ölçüt (a) 3, tarihsel endeks üyeliği.** "test_membership, B-009 düzeltmesi canlıda" yerine ölçüt iki testle sağlanır: `tests/test_tarihsel_uyelik_resmi_yol.py` (resmî araştırma yolu o günkü BIST 100 üyeliğini kullanır, `core/backtest/research.py:217, 220, 286-287`: eski üyeler evrendedir, üye olunmayan günde giriş yoktur) ve `tests/test_membership.py` (üyelik kaydının kendisi). Neden: B-009 düzeltmesi holdout kesimidir, üyelik kanıtı değildir (bağımsız denetim 23.12.2026). B-009'un canlıda olma şartı (a)'nın D1–D4 satırında aynen kalır. Sınır: ana `core/backtest/run.py:55` yolu evren verilmezse bugünkü listeyi kullanır; bu testler o yolu kapsamaz.
+
+(2) **Açık sınırlama, 5 görünümün evreni.** İleri ölçüm `data/universe.csv` dosyasındaki 117 hisselik sabit listeyle yapılır (`core/reports/daily.py:952`); liste o günkü endeks üyeliğine göre değişmez. Üyelik kaydına göre 03.11.2026'da bu hisselerin 86'sı BIST 100 üyesiydi, 31'i değildi; 14 üye listede yoktur (B-029). Sonuç yalnız bu 117 hisse için geçerlidir, BIST 100'ün tamamı için söylenmez.
+
+(3) **Açık sınırlama, K-64'ün evreni.** K-64 saatlik kuralı, sahibin 03.11.2026'da verdiği 30 hisselik sabit listeyle eğitildi (iki kod Yahoo karşılığıyla düzeltildi; `core/config/bist30.py`; `core/ml/signal_filter.py:358`, üyelik süzgeci yok); ileri test de üyelik süzgeci kullanmaz (`core/ml/k64_forward.py`). Listenin resmî kaynağı yoktur ve o günkü BIST 30 ile aynı değildir: resmî gün sonu dosyalarının BIST 30 işaretine göre 03.11.2026'da 30 hissenin 24'ü üyeydi. Liste geçmişe sonradan uygulandığı için seçim (hayatta kalma) yanlılığı olabilir; yönü ve büyüklüğü ölçülmedi. Sonuç yalnız bu 30 hisse için geçerlidir, BIST 30 için söylenmez.
+
+(4) **Açık sınırlama, küçük temettü.** Verimi %0,5 ve altındaki temettüde günlük depodaki eski fiyat geçmişi yeniden düzeltilmez; yalnız son yaklaşık 10 takvim günü düzeltilmiş fiyatla yazılır (`core/market/store.py:34-35, 229-239, 278, 316`). Bu yüzden düzeltilmiş ve düzeltilmemiş fiyatların birleştiği günde temettü kadar sahte düşüş oluşabilir ve getiriye kayıp olarak girebilir. Günlük depoyu kullanan ölçümleri etkiler; K-64 saatlik verisini kendi indirdiği için bundan etkilenmez (`core/market/hourly.py:100`). Eşik değişmez.
+
+(5) **Uygulama notu (koordinatörün; ölçüt değildir, geçme şartı eklemez):** 1.0 raporunda her ölçümün yanına onu ilgilendiren sınırlama yazılır. Botun ürettiği sonuç metni aynen kalır.
+
+(6) **Değişmeyenler:** (1)'deki kanıt satırı dışında hiçbir ölçüt, eşik, ölçüm, evren, ön kayıt, tarih ya da kod değişmez. (a)'nın öteki maddeleri, (b)–(e), 1.1 ölçütleri ve yol haritası aynı kalır. Bu ek, K-147 (4)'teki tarihli yeni sürümdür.
+
+(7) **Bağımsız okuma (27.12.2026, taze alt ajan, iki tur):** DÜZELTMEYLE KABUL; bulgular işlendi. Sahibe onaydan önce gösterilen taslakta (3) "BIST 30'un 03.11.2026 listesi" ve "bugünkü üyelerle seçilmiştir", (4) "temettü günündeki düşüş" diye yazıyordu; bunlar yanlıştı ve yukarıda düzeltildi. Sahibin cümlesinin kapsamı değişmedi; düzeltme sahibe 27.12.2026 22:07:27 itibarıyla bildirildi (oturum dökümü).
+
 ## 22.12.2026
 
 **K-155. K-135 ve K-136 ön kayıtlarına tarihli ek (sahip, 22.12.2026, koordinatör oturumuna kendi yazdığı söz; ANAYASA Md. 7, Md. 8; K-153 (5)).**
