@@ -41,9 +41,7 @@ class ListTest(unittest.TestCase):
             rows = list(csv.DictReader(fh))
         self.assertEqual([f"{r['symbol']}.IS" for r in rows], BIST30_TICKERS)  # one list, two places
         self.assertTrue(all(r["source"] for r in rows))
-        from core.screen import universe
-
-        self.assertEqual(universe.symbols("bist30"), BIST30_TICKERS)  # /tara evren=bist30
+        # S214: /tara evren=bist30 reads the index members of the day (tests/test_s214_bist30.py)
 
 
 class CleanTest(unittest.TestCase):

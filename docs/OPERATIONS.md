@@ -249,7 +249,7 @@ Tek komut:
 
     powershell -ExecutionPolicy Bypass -File scripts\olcum.ps1
 
-1. Botun zaten kullandığı saatlik BIST 30 verisini indirir ve 02.11.2026 öncesini dondurur. Görüntü `<BACKUP_DIR>\olcum\saatlik_YYYYMMDD_HHMM\` klasörüne yazılır. `BACKUP_DIR` OneDrive'ı gösteriyorsa görüntü oraya gider ve 90 günlük artifact sınırına takılmaz.
+1. Botun zaten kullandığı saatlik K-64 listesi (30 hisse) verisini indirir ve 02.11.2026 öncesini dondurur. Görüntü `<BACKUP_DIR>\olcum\saatlik_YYYYMMDD_HHMM\` klasörüne yazılır. `BACKUP_DIR` OneDrive'ı gösteriyorsa görüntü oraya gider ve 90 günlük artifact sınırına takılmaz.
 2. K-63 ile K-64 saatliği bu görüntü üzerinde iki kez çalıştırır ve iki raporun birebir aynı olup olmadığına bakar.
 3. Yerel günlük fiyat deposunu da (holdout öncesi) dondurur.
 4. Kısa sonucu `logs\olcum_report.txt`'ye yazar. Bu dosyayı sohbete yapıştırmak yeterli; GitHub'da çalışma izlemek gerekmez.

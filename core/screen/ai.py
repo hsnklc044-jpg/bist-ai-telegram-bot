@@ -1,6 +1,6 @@
 """
 QuantBIST
-/tara ai (03.11.2026 request): the technical trigger on the BIST 30 ("dip dönüşü",
+/tara ai (03.11.2026 request): the technical trigger on the K-64 list, 30 shares ("dip dönüşü",
 core.market.extended), each candidate asked to the signal confirmation layer
 (core.ml.signal_filter). Probability >= 0.60: a rich message (stock, technical state, ML
 confidence, entry zone, 2% stop, 4% take-profit); below: "AI Reddi: Olasılık %X".
@@ -173,7 +173,7 @@ def run(day, frames: dict[str, pd.DataFrame], model, validated: bool, book=None,
 
     found = candidates(frames, model)
     if not found:
-        return [(f"🔎 /tara ai: bugün BIST 30'da teknik tetik (dip dönüşü) olan hisse yok. {DISCLAIMER}", None)]
+        return [(f"🔎 /tara ai: bugün K-64 listesinde (30 hisse) teknik tetik (dip dönüşü) olan hisse yok. {DISCLAIMER}", None)]
     out: list[tuple[str, int | None]] = [(f"🔎 /tara ai: {len(found)} hissede teknik tetik; AI katmanına soruldu.",
                                           None)]
     conn = None
@@ -212,7 +212,7 @@ MAX_MODEL_AGE = 10  # days; the model is retrained every Friday
 
 
 def live(day) -> list[tuple[str, int | None]]:
-    """The bot's /tara ai: BIST 30 daily candles, the live model (trained when missing or older than
+    """The bot's /tara ai: K-64 list daily candles, the live model (trained when missing or older than
     MAX_MODEL_AGE). Returns (message, card id) pairs like run()."""
 
     from core.config.bist30 import BIST30_TICKERS

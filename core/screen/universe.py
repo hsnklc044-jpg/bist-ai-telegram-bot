@@ -1,25 +1,25 @@
 """
 QuantBIST
 Which stocks a /tara query scans: evren=bist100 (data/universe.csv, the current list),
-evren=bist30 (data/bist30.csv, once added with its source; DECISIONS K-33) or evren=izleme
+evren=bist30 (data/bist30_uyelik.csv, the index members of the day; DECISIONS K-157) or evren=izleme
 (the user's watchlist). Also the stocks whose prices wait for a correction: the second source
 differs (research-results crosscheck/latest.json), read at most once an hour.
 """
 
 from __future__ import annotations
 
-import csv
 import time
 from pathlib import Path
 
 from core.config.paths import DATA_DIR
 from core.screen.language import ScreenError
 
-BIST30_FILE = DATA_DIR / "bist30.csv"
+BIST30_FILE = DATA_DIR / "bist30_uyelik.csv"
+BIST30_SIZE = 30
 SUSPECTS_TTL = 3600
 _suspects: dict = {}
 
-LABELS = {"bist100": "BIST 100 (güncel üyelik)", "bist30": "BIST 30", "izleme": "izleme listesi",
+LABELS = {"bist100": "BIST 100 (güncel üyelik)", "bist30": "BIST 30 (güncel üyelik)", "izleme": "izleme listesi",
           "quantbist": "QuantBIST evreni"}
 
 
@@ -41,9 +41,14 @@ def symbols(universe: str, chat_id=None, bist30_path: Path | None = None, today=
         if not path.exists():
             raise ScreenError("BIST 30 listesi henüz sistemde yok (kaynağıyla eklenecek). Şimdilik evren=bist100 "
                               "ya da evren=izleme kullanın.")
-        with open(path, encoding="utf-8-sig", newline="") as fh:
-            return [f"{r['symbol'].strip().upper().removesuffix('.IS')}.IS" for r in csv.DictReader(fh)
-                    if r.get("symbol", "").strip()]
+        from core.market.calendar import now_istanbul
+        from core.market.membership import dynamic_members, load_changes
+
+        members = dynamic_members(load_changes(path), today or now_istanbul().date())
+        if len(members) != BIST30_SIZE:
+            raise ScreenError(f"BIST 30 üyelik kaydı bu gün için {len(members)} hisse veriyor ({BIST30_SIZE} "
+                              "olmalı). Şimdilik evren=bist100 ya da evren=izleme kullanın.")
+        return sorted(f"{code}.IS" for code in members)
     from core.watchlist.service import get_watchlist
 
     found = get_watchlist(chat_id) if chat_id is not None else get_watchlist()

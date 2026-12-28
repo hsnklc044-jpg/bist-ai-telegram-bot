@@ -95,7 +95,7 @@ def card_line(result: Result, source: str) -> str:
     return (f"<b>Kartın kuralı geçmişte (K-68):</b> {result.events} tetikte hedef %{result.target_share * 100:.0f}, "
             f"stop %{result.stop_share * 100:.0f}; ortalama net {pct(result.mean_event)}, rastgele seanslar "
             f"{pct(result.mean_base)} (fark aralığı {pct(result.interval[0])} – {pct(result.interval[1])}; "
-            f"{verdict}; günlük BIST 30, {source})")
+            f"{verdict}; günlük K-64 listesi (30 hisse), {source})")
 
 
 def collect(frames: dict[str, pd.DataFrame], before: pd.Timestamp | None) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -160,13 +160,13 @@ def text(result: Result) -> str:
         return (f"%{x * 100:+.2f}" if sign else f"%{x * 100:.0f}").replace(".", ",")
 
     return "\n".join([
-        f"🔬 Kartın kuralı (günlük BIST 30, K-68): {'GEÇTİ' if result.passed else 'GEÇMEDİ'} – {result.reason}",
+        f"🔬 Kartın kuralı (günlük K-64 listesi, 30 hisse, K-68): {'GEÇTİ' if result.passed else 'GEÇMEDİ'} – {result.reason}",
         f"{result.events} olay, {result.stocks} hisse. Ortalama net {pct(result.mean_event)}, "
         f"rastgele seanslar {pct(result.mean_base)}; fark {pct(result.diff)} "
         f"(%95 aralık {pct(result.interval[0])} – {pct(result.interval[1])}).",
         f"Çıkış: hedef {pct(result.target_share, False)}, stop {pct(result.stop_share, False)}, "
         f"süre dolumu {pct(result.expiry_share, False)}.",
-        "Not: bugünkü BIST 30 listesi geçmişe uygulandı (hayatta kalma yanlılığı).",
+        "Not: K-64 listesi (30 hisse) geçmişe uygulandı (hayatta kalma yanlılığı).",
         DISCLAIMER,
     ])
 

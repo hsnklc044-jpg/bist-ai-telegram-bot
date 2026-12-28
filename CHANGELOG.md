@@ -2,6 +2,11 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.193 – 28.12.2026 (S214: sabit 30 hisselik listeye artık 'BIST 30' denmiyor; /tara evren=bist30 o günkü gerçek üyeliği tarar)
+- Sabit liste (K-64 ve K-68'in listesi, /tara ai) botta ve belgelerde 'K-64 listesi (30 hisse)' diye anılır. Liste, ön kayıtlar ve ölçümler değişmedi.
+- /tara evren=bist30 artık data/bist30_uyelik.csv'den o günkü endeks üyelerini okur: 30.11.2026 resmî BIST 30 işareti ve 01.01.2027 değişikliği (duyuru 15665: HALKB girer, ASTOR çıkar). 30 hisse vermeyen kayıt reddedilir. Sonraki dönem değişiklikleri bu dosyaya kaynağıyla eklenir.
+- Doğrulama: tests/test_s214_bist30.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.192 – 28.12.2026 (K-156, yalnız belge: 1.0 tanımına tarihli ek)
 - docs/DECISIONS.md K-156: 1.0 ölçütü (a) 3 (tarihsel endeks üyeliği) artık iki testle kanıtlanır (tests/test_tarihsel_uyelik_resmi_yol.py ve tests/test_membership.py). Üç sınırlama açıkça yazıldı: 5 görünümün 117 hisselik sabit evreni, K-64'ün 30 hisselik eğitim listesi (BIST 30 değildir) ve verimi %0,5 ve altındaki temettülerde eski fiyatların düzeltilmemesi.
 - Kilitli tanım metni, eşikler, ölçüm ve kod değişmez. Dayanak: sahibin 28.12.2026 onayı. Doğrulama: bağımsız denetçi okuması, tam test paketi, ruff ve CI.

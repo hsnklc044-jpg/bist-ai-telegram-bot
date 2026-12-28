@@ -6,7 +6,7 @@ named eliminations, the closed-candle rule, and the speed of a full BIST 100 sca
 
 import time
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -294,8 +294,10 @@ class UniverseTest(unittest.TestCase):
             with self.assertRaises(ScreenError) as caught:
                 universe.symbols("bist30", bist30_path=Path(tmp) / "bist30.csv")
             self.assertIn("BIST 30 listesi henüz sistemde yok", str(caught.exception))
-            (Path(tmp) / "bist30.csv").write_text("symbol,source\nthyao,x\nAKBNK.IS,x\n", encoding="utf-8")
-            self.assertEqual(universe.symbols("bist30", bist30_path=Path(tmp) / "bist30.csv"), ["THYAO.IS", "AKBNK.IS"])
+            rows = "".join(f"2026-11-30,H{i:02d},add,x\n" for i in range(30))
+            (Path(tmp) / "bist30.csv").write_text("effective_date,symbol,action,source\n" + rows, encoding="utf-8")
+            self.assertEqual(len(universe.symbols("bist30", bist30_path=Path(tmp) / "bist30.csv",
+                                                  today=date(2026, 12, 1))), 30)
         with mock.patch("core.watchlist.service.get_watchlist", return_value=["eregl", "THYAO.IS"]):
             self.assertEqual(universe.symbols("izleme", chat_id=1), ["EREGL.IS", "THYAO.IS"])
         with mock.patch("core.watchlist.service.get_watchlist", return_value=[]), self.assertRaises(ScreenError):

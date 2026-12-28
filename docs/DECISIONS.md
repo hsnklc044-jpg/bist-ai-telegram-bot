@@ -1537,3 +1537,7 @@ Kaynaklar: [isyatirimhisse](https://gittrend.io/repo/urazakgul/isyatirimhisse), 
 **K-1. Açılışta ağ hatası 20 kez denenir, sonsuz değil.** python-telegram-bot sonsuz denemeyi önermiyor. 20 deneme, artan aralıklarla yaklaşık 7 dakika eder. Sonrasında bot kapanır ve "QuantBIST Bot" görevi 5 dakika arayla 3 kez yeniden başlatır; toplam yaklaşık 20 dakikalık bir pencere. Yanlış token denenmez.
 
 **K-0 (daha önce, v0.48.1). Fiyat düzeltme kapısında veritabanı SHA kontrolü alınmadı.** Fiyat deposu her gün değiştiği için ilk güncellemede her şeyi reddederdi. Onay listesinin bütünlüğünü git geçmişi sağlar.
+
+## K-157 (28.12.2026): 30 hisselik sabit liste 'K-64 listesi' diye anılır; /tara evren=bist30 o günkü endeks üyeliğidir (S214)
+
+Dayanak: sahibin 28.12.2026 sözü (Duet, 'Bunu da kontrol edip düzeltelim') ve aynı akşam bu oturumdaki 'Hataları çözmek senin işin başla hadi' sözü. Sabit listeye 'BIST 30' denmesi yanlıştı: 30.11.2026 resmî işaretine göre 24'ü üyeydi. Listenin içeriği, K-64/K-68 ölçümleri ve ön kayıtları değişmez. Yalnız /tara evren=bist30'un taradığı hisseler değişir (data/bist30_uyelik.csv). core/ml içindeki dondurulmuş açıklama metinlerine dokunulmadı.
