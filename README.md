@@ -62,7 +62,8 @@ python -m core.market.update --full   # 5 yılı baştan indir
 python -m core.market.quality         # sadece kalite raporu
 ```
 
-- Taranan hisseler `data/universe.csv` dosyasında; satır ekleyerek listeyi genişletebilirsiniz.
+- Raporun taradığı hisseler `data/universe.csv` dosyasındadır. Liste sabittir: canlı ölçüm bu listeyle yapılır, endeks
+  değişince de değiştirilmez (K-156).
   Mevcut liste yaklaşık BIST100'dür: BtcTurk'ün Temmuz 2026 BIST100 listesi + Ekim 2026
   revizyonunda eklenen hisseler (endeksten çıkanlar da araştırma için bırakıldı). Resmî güncel
   bileşen listesi değildir.

@@ -1,7 +1,7 @@
 """
 QuantBIST
-Which stocks a /tara query scans: evren=bist100 (data/universe.csv, the current list),
-evren=bist30 (data/bist30_uyelik.csv, the index members of the day; DECISIONS K-157) or evren=izleme
+Which stocks a /tara query scans: evren=bist100 (the index members of the day),
+evren=quantbist (data/universe.csv, the report's fixed list), evren=bist30 (data/bist30_uyelik.csv, the index members of the day; DECISIONS K-157) or evren=izleme
 (the user's watchlist). Also the stocks whose prices wait for a correction: the second source
 differs (research-results crosscheck/latest.json), read at most once an hour.
 """

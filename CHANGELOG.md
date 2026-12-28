@@ -4,7 +4,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 
 ## v0.99.195 – 29.12.2026 (S215 (a): /tara başlığı endeks üyeliğinin hangi dönemden olduğunu yazar; yalnız metin ve hatırlatma)
 - `/tara` başlığı artık 'güncel üyelik' yerine 'BIST 100 (01.10.2026 dönemi üyeliği)' gibi son kayıtlı dönemi yazar. Yeni dönem başlamış ama değişiklikler girilmemişse bunu da yazar. Aynı kural evren=bist30 için de geçerlidir.
-- Bakım hatırlatması artık BIST 30 üyelik dosyasını da izler ve `universe.csv`'yi değiştirmeyi istemez (o liste sabittir, K-156). Değişiklik olmayan dönem, işlemi `none` olan tek satırla kaydedilir.
+- Bakım hatırlatması artık BIST 30 üyelik dosyasını da izler ve `universe.csv`'yi değiştirmeyi istemez (o liste sabittir, K-156); MAINTENANCE, README ve kod açıklamaları da böyle düzeltildi, test listeyi sabitler. Değişiklik olmayan dönem, işlemi `none` olan tek satırla kaydedilir.
 - K-64 listesinin açıklaması düzeltildi: liste dondurulmuştur, endeks değişince güncellenmez. Test 30 hissenin hepsini sabitler. Üyelik verisi, taranan hisseler, ölçümler ve eşikler değişmedi. v0.99.194 Ocak üyelik verisidir; S122'den sonra, güncel sürümün üstüne yeniden kurulacak.
 - Doğrulama: tests/test_s215a_donem.py (önce başarısız), tam test paketi, ruff, CI.
 

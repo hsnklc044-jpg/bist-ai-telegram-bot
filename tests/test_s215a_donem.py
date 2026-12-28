@@ -112,3 +112,38 @@ def test_the_frozen_list_no_longer_asks_for_updates():
     import core.config.bist30 as module
 
     assert "update both" not in module.__doc__ and "never" in module.__doc__
+
+
+def test_an_unreadable_file_does_not_hide_the_other_warnings():
+    check = _maintenance((2027, 8, 10), date(2027, 4, 1), False)
+    assert check.state == health.WARN
+    for text in ("bist30_uyelik.csv okunamadı", "BIST 100 01.07.2027", "Python 3.11"):
+        assert text in check.text
+
+
+def test_the_measured_universe_is_pinned():
+    """The five views' forward measurement runs on this fixed list (K-156 (2)): an index change must not touch it."""
+
+    import hashlib
+
+    with open(DATA_DIR / "universe.csv", encoding="utf-8-sig", newline="") as fh:
+        codes = [r["symbol"].strip() for r in csv.DictReader(fh)]
+    assert (len(codes), hashlib.sha256("\n".join(codes).encode()).hexdigest()[:16]) == (117, "bd0f38bfcaf190d4")
+
+
+def test_the_guides_do_not_ask_to_edit_the_measured_universe():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    row = next(x for x in (root / "docs/MAINTENANCE.md").read_text(encoding="utf-8").splitlines() if "dönem değişiklikleri" in x)
+    assert "data/bist100_changes.csv" in row and "data/bist30_uyelik.csv" in row
+    assert "`data/universe.csv` değiştirilmez (K-156)" in row and "universe.csv` güncelleme" not in row
+    assert "satır ekleyerek" not in (root / "README.md").read_text(encoding="utf-8")
+    assert "Add rows" not in (root / "core/market/universe.py").read_text(encoding="utf-8")
+
+
+def test_the_bist100_file_holds_only_real_changes():
+    """ever_members() feeds every code of this file to the research universe, so it may not hold a "none" row."""
+
+    with open(DATA_DIR / "bist100_changes.csv", encoding="utf-8-sig", newline="") as fh:
+        assert {r["action"] for r in csv.DictReader(fh)} == {"add", "remove"}

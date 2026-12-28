@@ -3,8 +3,10 @@ QuantBIST
 Which index period (quarter) a membership change file has reached. Borsa İstanbul reviews its indices every
 quarter; a review takes effect on the quarter's first session (e.g. 2027-01-04), so changes dated in the first
 week of Jan/Apr/Jul/Oct count as that quarter's review. A file that starts with a full list (data/bist30_uyelik.csv,
-30.11.2026) counts for the quarter of its first day. A quarter without any change is recorded with one row whose
-action is "none" and whose symbol is its own, e.g. 2027-04-01,DEGISIKLIK-YOK-2027-04,none,<source>.
+30.11.2026) counts for the quarter of its first day. A BIST 30 quarter without any change is recorded with one
+row whose action is "none" and whose symbol is its own, e.g. 2027-04-01,DEGISIKLIK-YOK-2027-04,none,<source>.
+Only data/bist30_uyelik.csv may hold such a row: every code of data/bist100_changes.csv enters the research
+universe (membership.ever_members).
 """
 
 from __future__ import annotations

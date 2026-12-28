@@ -24,7 +24,7 @@ CHARTER J2. `/durum`'daki "Bakım takvimi" ve "Tatil takvimi" satırları süres
 
 | İş | Ne zaman | Nasıl |
 |---|---|---|
-| BIST 100 dönem değişiklikleri | Ocak/Nisan/Temmuz/Ekim'in 1'i; duyuru ~10 gün önce | `data/bist100_changes.csv`'ye kaynaklı satırlar, `data/universe.csv` güncelleme; testler 100/100 üyeliği denetler. `/durum` 14 gün önce haber verir, dönem başlayıp girilmediyse uyarır |
+| BIST 100 ve BIST 30 dönem değişiklikleri | Ocak/Nisan/Temmuz/Ekim'in 1'i; duyuru ~10 gün önce | `data/bist100_changes.csv` ve `data/bist30_uyelik.csv`'ye kaynaklı satırlar (sabit listeden çıkan hisse `data/bist100_stable.csv`'den silinir); `data/universe.csv` değiştirilmez (K-156). BIST 30'da değişiklik yoksa o dosyaya `none` işlemli tek satır yazılır; testler 100/100 ve 30/30 üyeliği denetler. `/durum` 14 gün önce haber verir, dönem başlayıp girilmediyse uyarır |
 
 ## Yıllık
 

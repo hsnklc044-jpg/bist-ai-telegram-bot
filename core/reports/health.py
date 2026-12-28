@@ -295,7 +295,9 @@ def maintenance_check(now: datetime, last_review: date | None = None, last_revie
             ("BIST 30", "bist30_uyelik.csv",
              last_period(DATA_DIR / "bist30_uyelik.csv") if last_review30 is None else last_review30)):
         if not last:
-            return Check(name, UNKNOWN, f"{file} okunamadı")
+            state = UNKNOWN if state != WARN else state
+            notes.append(f"{file} okunamadı")
+            continue
         review = _next_quarter(last)
         if today >= review:
             state = WARN

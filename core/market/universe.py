@@ -3,8 +3,8 @@ QuantBIST
 Stock universe.
 
 The list of stocks the system scans and uses for market breadth lives
-in data/universe.csv (columns: symbol, name). Add rows to widen the
-scan; codes may be written with or without the .IS suffix.
+in data/universe.csv (columns: symbol, name); codes may be written with or without the .IS suffix.
+The list is fixed: the five views are measured on it, so an index change never edits it (K-156).
 """
 
 from __future__ import annotations
