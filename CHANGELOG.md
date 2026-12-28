@@ -2,6 +2,10 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.194 – 28.12.2026 (S215: 01.01.2027 BIST 100 değişikliği; KURULUM ilk S4 kararından ve S122'den SONRA)
+- Duyuru 15665: giren ARDYZ, ATATP, GSRAY, ORZAX, RYGYO, SARKY, SKBNK, SMRTG, YEOTK; çıkan AKCNS, ASTOR, BTCIM, ECZYT, EGEEN, ISDMR, KATMR, OTKAR, VESTL. OTKAR ve VESTL sabit listeden çıktı (50 -> 48).
+- Doğrulama: tests/test_s215_bist100_2027.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.192 – 28.12.2026 (K-156, yalnız belge: 1.0 tanımına tarihli ek)
 - docs/DECISIONS.md K-156: 1.0 ölçütü (a) 3 (tarihsel endeks üyeliği) artık iki testle kanıtlanır (tests/test_tarihsel_uyelik_resmi_yol.py ve tests/test_membership.py). Üç sınırlama açıkça yazıldı: 5 görünümün 117 hisselik sabit evreni, K-64'ün 30 hisselik eğitim listesi (BIST 30 değildir) ve verimi %0,5 ve altındaki temettülerde eski fiyatların düzeltilmemesi.
 - Kilitli tanım metni, eşikler, ölçüm ve kod değişmez. Dayanak: sahibin 28.12.2026 onayı. Doğrulama: bağımsız denetçi okuması, tam test paketi, ruff ve CI.

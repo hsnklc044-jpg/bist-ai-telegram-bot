@@ -20,14 +20,14 @@ class RealChangeLogTest(unittest.TestCase):
     def test_changing_part_has_constant_size(self):
         events = m.load_changes()
         sizes = m.check_sizes(events, stable=set())
-        self.assertEqual(set(sizes.values()), {50})
+        self.assertEqual(set(sizes.values()), {52})
 
 
 class CommittedStableListTest(unittest.TestCase):
     def test_membership_is_100_on_every_date(self):
         events = m.load_changes()
         stable = m.load_stable()
-        self.assertEqual(len(stable), 50)
+        self.assertEqual(len(stable), 48)
         self.assertEqual(set(m.check_sizes(events, stable).values()), {m.INDEX_SIZE})
 
     def test_off_cycle_change_june_2026(self):
@@ -80,10 +80,10 @@ class StableFromCurrentTest(unittest.TestCase):
     def test_wrong_list_is_refused(self):
         events = m.load_changes()
         dynamic = m.dynamic_members(events, D("2026-10-23"))
-        stable_guess = [f"S{i:03d}" for i in range(50)]
+        stable_guess = [f"S{i:03d}" for i in range(48)]
         good = sorted(dynamic) + stable_guess
         stable = m.stable_from_current(good, events, D("2026-10-23"))
-        self.assertEqual(len(stable), 50)
+        self.assertEqual(len(stable), 48)
         # a list missing a current dynamic member, or containing a removed stock, is refused
         broken = good[1:] + ["SKBNK"]  # SKBNK left the index on 2026-10-01
         with self.assertRaises(m.MembershipError):
