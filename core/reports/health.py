@@ -53,6 +53,7 @@ from core.market.calendar import (
     sessions_between,
 )
 from core.infrastructure.logger import get_logger
+from core.market.index_period import last_period
 from core.market.universe import BENCHMARK
 from core.reports import runs as run_log
 from core.reports.daily import adjusted_bars, tr
@@ -279,34 +280,32 @@ def _last_review(path: Path | None = None) -> date | None:
     """Start of the quarter of the latest quarterly BIST 100 review in data/bist100_changes.csv. A review takes
     effect on the quarter's first session (e.g. 2027-01-04), so the first week of Jan/Apr/Jul/Oct counts."""
 
-    try:
-        with open(path or DATA_DIR / "bist100_changes.csv", encoding="utf-8-sig", newline="") as fh:
-            days = [date.fromisoformat(r["effective_date"]) for r in csv.DictReader(fh)]
-    except (OSError, ValueError, KeyError):
-        return None
-    reviews = [date(d.year, d.month, 1) for d in days if d.month in (1, 4, 7, 10) and d.day <= 7]
-    return max(reviews) if reviews else None
+    return last_period(path or DATA_DIR / "bist100_changes.csv")
 
 
-def maintenance_check(now: datetime, last_review: date | None = None) -> Check:
-    """CHARTER J3: the quarterly BIST 100 review and the Python version, announced before they expire."""
+def maintenance_check(now: datetime, last_review: date | None = None, last_review30: date | None = None) -> Check:
+    """CHARTER J3: the quarterly index reviews and the Python version, announced before they expire. Both
+    membership files are watched; data/universe.csv is a fixed list and is never changed with an index (K-156)."""
 
     name = "Bakım takvimi"
-    last_review = last_review or _last_review()
-    if last_review is None:
-        return Check(name, UNKNOWN, "bist100_changes.csv okunamadı")
     today = now.date()
-    review = _next_quarter(last_review)
     notes, state = [], OK
-    if today >= review:
-        state = WARN
-        notes.append(f"BIST 100 {review:%d.%m.%Y} dönem değişiklikleri girilmedi: data/bist100_changes.csv ve "
-                     "universe.csv (Borsa İstanbul duyurusu)")
-    elif review - today <= REVIEW_NOTICE:
-        state = INFO
-        notes.append(f"BIST 100 dönem değişikliği {review:%d.%m.%Y}'de; duyuru çıkınca bist100_changes.csv'ye girilecek")
-    else:
-        notes.append(f"sonraki BIST 100 dönemi {review:%d.%m.%Y}")
+    for index, file, last in (
+            ("BIST 100", "bist100_changes.csv", last_review or _last_review()),
+            ("BIST 30", "bist30_uyelik.csv",
+             last_period(DATA_DIR / "bist30_uyelik.csv") if last_review30 is None else last_review30)):
+        if not last:
+            return Check(name, UNKNOWN, f"{file} okunamadı")
+        review = _next_quarter(last)
+        if today >= review:
+            state = WARN
+            notes.append(f"{index} {review:%d.%m.%Y} dönem değişiklikleri girilmedi: data/{file} "
+                         "(Borsa İstanbul duyurusu)")
+        elif review - today <= REVIEW_NOTICE:
+            state = INFO if state == OK else state
+            notes.append(f"{index} dönem değişikliği {review:%d.%m.%Y}'de; duyuru çıkınca {file}'ye girilecek")
+        elif index == "BIST 100":
+            notes.append(f"sonraki BIST 100 dönemi {review:%d.%m.%Y}")
     if PYTHON_END_OF_LIFE - today <= EOL_NOTICE:
         state = WARN
         notes.append(f"Python 3.11 desteği {PYTHON_END_OF_LIFE:%d.%m.%Y}'de bitiyor: yeni sürüme geçiş planlanmalı")

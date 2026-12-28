@@ -34,7 +34,7 @@ class UniverseTest(unittest.TestCase):
         result = engine.run(parse("rsi>0 evren=quantbist"), frames, bench)
         self.assertIn("QuantBIST evreni", command.format_result(result, None))
         result = engine.run(parse("rsi>0"), frames, bench)
-        self.assertIn("BIST 100 (güncel üyelik)", command.format_result(result, None))
+        self.assertRegex(command.format_result(result, None), r"BIST 100 \(\d\d\.\d\d\.\d{4} dönemi üyeliği")
 
     def test_daily_update_covers_todays_bist100(self):
         from core.reports import daily

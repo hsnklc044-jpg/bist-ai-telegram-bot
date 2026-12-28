@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.195 – 29.12.2026 (S215 (a): /tara başlığı endeks üyeliğinin hangi dönemden olduğunu yazar; yalnız metin ve hatırlatma)
+- `/tara` başlığı artık 'güncel üyelik' yerine 'BIST 100 (01.10.2026 dönemi üyeliği)' gibi son kayıtlı dönemi yazar. Yeni dönem başlamış ama değişiklikler girilmemişse bunu da yazar. Aynı kural evren=bist30 için de geçerlidir.
+- Bakım hatırlatması artık BIST 30 üyelik dosyasını da izler ve `universe.csv`'yi değiştirmeyi istemez (o liste sabittir, K-156). Değişiklik olmayan dönem, işlemi `none` olan tek satırla kaydedilir.
+- K-64 listesinin açıklaması düzeltildi: liste dondurulmuştur, endeks değişince güncellenmez. Test 30 hissenin hepsini sabitler. Üyelik verisi, taranan hisseler, ölçümler ve eşikler değişmedi. v0.99.194 Ocak üyelik verisidir; S122'den sonra, güncel sürümün üstüne yeniden kurulacak.
+- Doğrulama: tests/test_s215a_donem.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.193 – 28.12.2026 (S214: sabit 30 hisselik listeye artık 'BIST 30' denmiyor; /tara evren=bist30 o günkü gerçek üyeliği tarar)
 - Sabit liste (K-64 ve K-68'in listesi, /tara ai) botta ve belgelerde 'K-64 listesi (30 hisse)' diye anılır. Liste, ön kayıtlar ve ölçümler değişmedi.
 - /tara evren=bist30 artık data/bist30_uyelik.csv'den o günkü endeks üyelerini okur: 30.11.2026 resmî BIST 30 işareti ve 01.01.2027 değişikliği (duyuru 15665: HALKB girer, ASTOR çıkar). 30 hisse vermeyen kayıt reddedilir. Sonraki dönem değişiklikleri bu dosyaya kaynağıyla eklenir.

@@ -1,11 +1,12 @@
 """
 QuantBIST
-BIST 30 list as the user gave it (03.11.2026), Yahoo Finance format. data/bist30.csv carries the
-same list for /tara evren=bist30 (tests/test_data.py keeps the two equal).
+The K-64 list: the 30 shares the user gave on 03.11.2026, Yahoo Finance format. It is not the BIST 30 index
+(S214). data/bist30.csv is its copy (tests/test_data.py keeps the two equal).
 
-The list has no official source attached yet: when Borsa İstanbul changes the index (quarterly),
-update both. A ticker Yahoo does not know is reported by core.market.hourly, never silently
-dropped.
+The list is frozen by the K-64 and K-68 pre-registrations: never change either copy when Borsa İstanbul
+changes the index. The index members of the day are in data/bist30_uyelik.csv (K-157, /tara evren=bist30);
+only that file gets the quarterly changes. A ticker Yahoo does not know is reported by core.market.hourly,
+never silently dropped.
 """
 
 BIST30_TICKERS = [

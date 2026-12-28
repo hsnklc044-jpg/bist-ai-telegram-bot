@@ -19,8 +19,27 @@ BIST30_SIZE = 30
 SUSPECTS_TTL = 3600
 _suspects: dict = {}
 
-LABELS = {"bist100": "BIST 100 (güncel üyelik)", "bist30": "BIST 30 (güncel üyelik)", "izleme": "izleme listesi",
-          "quantbist": "QuantBIST evreni"}
+LABELS = {"bist100": "BIST 100", "bist30": "BIST 30", "izleme": "izleme listesi", "quantbist": "QuantBIST evreni"}
+
+
+def label(universe: str, today=None, path: Path | None = None) -> str:
+    """The list's name in a /tara heading. An index list names the period its members belong to, and says when a
+    new period has begun but its changes are not in the file yet (S215: it used to say "current" for ever).
+    `today` is the day symbols() uses, not the day of the last close."""
+
+    if universe not in ("bist100", "bist30"):
+        return LABELS[universe]
+    from core.market import membership
+    from core.market.calendar import now_istanbul
+    from core.market.index_period import last_period, quarter_start
+
+    today = today or now_istanbul().date()
+    period = last_period(path or (membership.CHANGES_FILE if universe == "bist100" else BIST30_FILE), today)
+    if period is None:
+        return f"{LABELS[universe]} (üyelik dönemi okunamadı)"
+    late = quarter_start(today)
+    missing = f"; {late:%d.%m.%Y} dönemi henüz girilmedi" if period < late else ""
+    return f"{LABELS[universe]} ({period:%d.%m.%Y} dönemi üyeliği{missing})"
 
 
 def symbols(universe: str, chat_id=None, bist30_path: Path | None = None, today=None) -> list[str]:
@@ -71,4 +90,4 @@ def suspects(fetch=None, now: float | None = None) -> set[str]:
     return codes
 
 
-__all__ = ["BIST30_FILE", "LABELS", "suspects", "symbols"]
+__all__ = ["BIST30_FILE", "LABELS", "label", "suspects", "symbols"]
