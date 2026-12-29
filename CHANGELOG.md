@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.197 – 29.12.2026 (S219: akşam özetindeki dal satırı bütün dalları tek seferde okur; okuyamazsa yeşil yazmaz)
+- 29.11–28.12 arasındaki 30 akşam özetinin 13'ünde dal satırı 'kontrol edilemedi' yazdı (7 akşam süre aşımı, 6 akşam TypeError). Eskiden her dal için iki ayrı git komutu çalışıyordu; artık bütün dallar tek komutla okunur, yalnız farklı olanlar karşılaştırılır.
+- Git hata verirse ya da hiç dal listelemezse satır artık '✅ 0 yerel dal aynı' demez, 'kontrol edilemedi' der. Karşılaştırma hatası da 'ayrışmış' sayılmaz.
+- Satırda en çok 10 dal adı yazılır, kalanı sayıyla. Okunamayan dal adıyla yazılmaya devam eder (S154).
+- Doğrulama: tests/test_safekeeping.py (önce başarısız; biri gerçek git deposuyla), tam test paketi, ruff, CI. Mesajın öteki satırları, veri, ölçüm ve eşikler değişmedi.
+
 ## v0.99.196 – 29.12.2026 (S154: akşam özetindeki dal satırı okunamayan dalı adıyla yazar)
 - 05.12 ve 06.12 akşamlarında özetin dal satırı 'kontrol edilemedi (TypeError)' yazmıştı: listelenen bir dal okunurken yoksa denetimin tamamı düşüyordu. Artık o dal 'yerelde okunamadı' diye adıyla yazılır, öteki dallar denetlenmeye devam eder.
 - Denetim başka bir hatayla durursa satır hangi git adımında durduğunu da yazar. Dalın neden okunamadığı kanıtlanamadı; düzeltme nedenden bağımsızdır.

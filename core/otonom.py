@@ -115,42 +115,53 @@ def summary_text(now: datetime, log_lines: list[str], changelog: str, slo_result
     return "\n".join(lines)
 
 
+BRANCHES_SHOWN = 10  # names in the line; the summary is one Telegram message (4096 characters)
+
+
 def branches_line(repo: Path | None = None, run=None) -> str:
     """L madde 3: every local branch against its GitHub copy as last seen (refs/remotes/origin).
-    Read only; never contacts GitHub."""
+    Read only; never contacts GitHub. S219: one listing for all branches (two git calls for each of 169 passed the time
+    limit on 7 of 30 evenings), then `merge-base` only for a branch that differs. A git error is never green."""
 
+    import os
+    import re
     import subprocess
 
     repo = Path(repo or Path(__file__).resolve().parents[1])
     run = run or (lambda args, **k: subprocess.run(args, cwd=repo, capture_output=True, text=True, encoding="utf-8",
-                                                     errors="replace", timeout=30))
-
+                                                     errors="replace", timeout=30, env={**os.environ, "LC_ALL": "C"}))
     step = "for-each-ref"  # the git step in progress: named in the line when the check fails (05.12.2026: only "TypeError" was left)
-
-    def sha(ref: str) -> str | None:
-        nonlocal step
-        step = "rev-parse"
-        out = run(["git", "rev-parse", "-q", "--verify", ref])
-        return out.stdout.strip() or None if out.returncode == 0 else None
 
     def contains(a: str, b: str) -> bool:
         nonlocal step
         step = "merge-base"
-        return run(["git", "merge-base", "--is-ancestor", a, b]).returncode == 0
+        code = run(["git", "merge-base", "--is-ancestor", a, b]).returncode
+        if code not in (0, 1):  # 1 is git's "no"; anything else is a failure, not "ayrışmış"
+            raise RuntimeError(f"git {code}")
+        return code == 0
 
     try:
-        names = [n for n in run(["git", "for-each-ref", "refs/heads", "--format=%(refname:short)"]).stdout.split()]
+        out = run(["git", "for-each-ref", "refs/heads", "refs/remotes/origin", "--format=%(refname) %(objectname)"])
+        if out.returncode != 0:
+            raise RuntimeError(f"git {out.returncode}")
+        refs = dict(line.split(" ", 1) for line in out.stdout.splitlines() if line.strip())
+        local = {r.removeprefix("refs/heads/"): sha for r, sha in refs.items() if r.startswith("refs/heads/")}
+        # a broken ref is not listed; git only warns about it (S154)
+        unreadable = set(re.findall(r"broken ref refs/heads/(\S+)", out.stderr or "")) - set(local)
+        names = sorted({*local, *unreadable})
+        if not names:
+            raise RuntimeError("no branch")
         problems = []
         for name in names:
-            local, remote = sha(f"refs/heads/{name}"), sha(f"refs/remotes/origin/{name}")
-            if remote is None:
-                problems.append(f"{name} (GitHub'da yok)")
-            elif local is None:  # listed, but gone or unreadable when verified: None must never reach `git merge-base`
+            mine, remote = local.get(name), refs.get(f"refs/remotes/origin/{name}")
+            if mine is None:
                 problems.append(f"{name} (yerelde okunamadı)")
-            elif local != remote:
-                if contains(local, remote):
+            elif remote is None:
+                problems.append(f"{name} (GitHub'da yok)")
+            elif mine != remote:
+                if contains(mine, remote):
                     problems.append(f"{name} (GitHub ileride)")
-                elif contains(remote, local):
+                elif contains(remote, mine):
                     problems.append(f"{name} (gönderilmemiş commit)")
                 else:
                     problems.append(f"{name} (ayrışmış)")
@@ -158,7 +169,9 @@ def branches_line(repo: Path | None = None, run=None) -> str:
         return f"⚠️ Dallar: kontrol edilemedi ({type(exc).__name__}, adım: {step})"
     if not problems:
         return f"✅ Dallar: {len(names)} yerel dal GitHub'daki kopyasıyla aynı"
-    return f"⚠️ Dallar: {len(names)} dalın {len(problems)}'ü farklı: " + ", ".join(problems)
+    more = len(problems) - BRANCHES_SHOWN
+    return (f"⚠️ Dallar: {len(names)} dalın {len(problems)}'ü farklı: " + ", ".join(problems[:BRANCHES_SHOWN])
+            + (f" … ve {more} dal daha" if more > 0 else ""))
 
 
 OUTSIDE_PATTERN = "quantbist_depo_disi_*.zip"
