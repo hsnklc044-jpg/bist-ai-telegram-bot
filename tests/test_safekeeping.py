@@ -127,7 +127,8 @@ class BranchesTest(unittest.TestCase):
                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
         with tempfile.TemporaryDirectory() as d:
             def git(*args):
-                return subprocess.run(["git", *args], cwd=d, env=env, capture_output=True, text=True, check=True).stdout.strip()
+                return subprocess.run(["git", *args], cwd=d, env=env, capture_output=True, text=True, encoding="utf-8",
+                                      check=True).stdout.strip()
 
             git("init", "-q")
             tree = git("write-tree")
