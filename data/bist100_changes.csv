@@ -343,3 +343,21 @@ effective_date,symbol,action,source
 2026-10-01,TTRAK,add,https://borsaistanbul.com/en/announcement/15598
 2026-06-18,KONTR,remove,https://paratic.com/kontr-endekslerden-cikarildi-yerine-3-hisse-girdi/ (dönem dışı; KAP bildirimi 17.06.2026)
 2026-06-18,BERA,add,https://paratic.com/kontr-endekslerden-cikarildi-yerine-3-hisse-girdi/ (KONTR yerine birinci yedek)
+2027-01-01,ARDYZ,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,ATATP,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,GSRAY,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,ORZAX,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,RYGYO,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,SARKY,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,SKBNK,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,SMRTG,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,YEOTK,add,https://borsaistanbul.com/duyuru/15665
+2027-01-01,AKCNS,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,ASTOR,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,BTCIM,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,ECZYT,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,EGEEN,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,ISDMR,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,KATMR,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,OTKAR,remove,https://borsaistanbul.com/duyuru/15665
+2027-01-01,VESTL,remove,https://borsaistanbul.com/duyuru/15665

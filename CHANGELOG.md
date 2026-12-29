@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.199 – 29.12.2026 (S215 (b): 01.01.2027 BIST 100 değişikliği)
+- Duyuru 15665: giren ARDYZ, ATATP, GSRAY, ORZAX, RYGYO, SARKY, SKBNK, SMRTG, YEOTK; çıkan AKCNS, ASTOR, BTCIM, ECZYT, EGEEN, ISDMR, KATMR, OTKAR, VESTL. OTKAR ve VESTL sabit listeden çıktı (50 -> 48).
+- `/tara` başlığı artık '01.01.2027 dönemi henüz girilmedi' demez. 5 görünümün ölçüldüğü 117 hisselik liste (`universe.csv`) değişmedi.
+- Yeni test, BIST 30 üyelik dosyasının her değişiklik gününde 30 hisse verdiğini denetler.
+- İçerik v0.99.194 dalındaki (5ca68f2) ile aynıdır, güncel sürümün üstüne taşındı. İlk S4 kararı kayda geçmeden ve S122 (v0.99.198) kurulup bir işlem günü temiz geçmeden kurulmaz.
+- Doğrulama: tests/test_s215_bist100_2027.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.198 – 29.12.2026 (S122: büyük bir fiyat güncellemesi artık kendi kilidine takılmaz)
 - Fiyat deposu akşam güncellemesinde kayıtlı mumları ikinci bir bağlantıyla okuyordu. Güncelleme büyüyünce bu okuma kendi açık yazma işlemini 30 saniye bekleyip 'database is locked' ile duruyor, o akşamın bütün güncellemesi geri alınıyordu. Artık okuma aynı bağlantıdan yapılır.
 - Olağan akşamlarda bu hiç görülmedi. Dört ya da daha çok seans kaçarsa ya da listeye uzun süredir güncellenmemiş bir hisse girerse görülebilirdi.

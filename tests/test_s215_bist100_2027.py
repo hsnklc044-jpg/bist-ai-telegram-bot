@@ -2,7 +2,13 @@
 
 from datetime import date
 
-from core.market.membership import check_sizes, dynamic_members, load_changes, load_stable, members_on
+from core.market.membership import (
+    check_sizes,
+    dynamic_members,
+    load_changes,
+    load_stable,
+    members_on,
+)
 from core.screen.universe import BIST30_FILE, BIST30_SIZE, label
 
 ADDED = {"ARDYZ", "ATATP", "GSRAY", "ORZAX", "RYGYO", "SARKY", "SKBNK", "SMRTG", "YEOTK"}
