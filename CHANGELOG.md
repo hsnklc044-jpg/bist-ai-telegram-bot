@@ -4,8 +4,8 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 
 ## v0.99.197 – 29.12.2026 (S219: akşam özetindeki dal satırı bütün dalları tek seferde okur; okuyamazsa yeşil yazmaz)
 - 29.11–28.12 arasındaki 30 akşam özetinin 13'ünde dal satırı 'kontrol edilemedi' yazdı (7 akşam süre aşımı, 6 akşam TypeError). Eskiden her dal için iki ayrı git komutu çalışıyordu; artık bütün dallar tek komutla okunur, yalnız farklı olanlar karşılaştırılır.
-- Git hata verirse ya da hiç dal listelemezse satır artık '✅ 0 yerel dal aynı' demez, 'kontrol edilemedi' der. Karşılaştırma hatası da 'ayrışmış' sayılmaz.
-- Satırda en çok 10 dal adı yazılır, kalanı sayıyla. Okunamayan dal adıyla yazılmaya devam eder (S154).
+- Git hata verirse ya da hiç dal listelemezse satır artık '✅ 0 yerel dal aynı' demez, 'kontrol edilemedi' der. Tanınmayan bir git uyarısında da yeşil yazmaz. Tek bir dal karşılaştırılamazsa o dal adıyla yazılır, ötekiler denetlenmeye devam eder.
+- Satırda en çok 10 dal adı yazılır, kalanı sayıyla; önce GitHub'ın ileride olduğu ve gönderilmemiş commit'i olan dallar gelir. Okunamayan dal adıyla yazılmaya devam eder (S154).
 - Doğrulama: tests/test_safekeeping.py (önce başarısız; biri gerçek git deposuyla), tam test paketi, ruff, CI. Mesajın öteki satırları, veri, ölçüm ve eşikler değişmedi.
 
 ## v0.99.196 – 29.12.2026 (S154: akşam özetindeki dal satırı okunamayan dalı adıyla yazar)
