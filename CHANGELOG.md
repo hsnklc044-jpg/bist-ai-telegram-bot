@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.198 – 29.12.2026 (S122: büyük bir fiyat güncellemesi artık kendi kilidine takılmaz)
+- Fiyat deposu akşam güncellemesinde kayıtlı mumları ikinci bir bağlantıyla okuyordu. Güncelleme büyüyünce bu okuma kendi açık yazma işlemini 30 saniye bekleyip 'database is locked' ile duruyor, o akşamın bütün güncellemesi geri alınıyordu. Artık okuma aynı bağlantıdan yapılır.
+- Olağan akşamlarda bu hiç görülmedi. Dört ya da daha çok seans kaçarsa ya da listeye uzun süredir güncellenmemiş bir hisse girerse görülebilirdi.
+- Kaydedilen fiyatlar ve güncelleme sonuçları değişmedi; veri biçimi, ölçüm ve eşikler aynı. 06.12 dalı (001d289) içeriği aynı kalarak güncel sürümün üstüne taşındı. İlk S4 kararı kayda geçmeden kurulmaz (KARARLAR 44).
+- Doğrulama: tests/test_s122_store_kilit.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.197 – 29.12.2026 (S219: akşam özetindeki dal satırı bütün dalları tek seferde okur; okuyamazsa yeşil yazmaz)
 - 29.11–28.12 arasındaki 30 akşam özetinin 13'ünde dal satırı 'kontrol edilemedi' yazdı (7 akşam süre aşımı, 6 akşam TypeError). Eskiden her dal için iki ayrı git komutu çalışıyordu; artık bütün dallar tek komutla okunur, yalnız farklı olanlar karşılaştırılır.
 - Git hata verirse ya da hiç dal listelemezse satır artık '✅ 0 yerel dal aynı' demez, 'kontrol edilemedi' der. Tanınmayan bir git uyarısında da yeşil yazmaz. Tek bir dal karşılaştırılamazsa o dal adıyla yazılır, ötekiler denetlenmeye devam eder.
