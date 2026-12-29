@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.196 – 29.12.2026 (S154: akşam özetindeki dal satırı okunamayan dalı adıyla yazar)
+- 05.12 ve 06.12 akşamlarında özetin dal satırı 'kontrol edilemedi (TypeError)' yazmıştı: listelenen bir dal okunurken yoksa denetimin tamamı düşüyordu. Artık o dal 'yerelde okunamadı' diye adıyla yazılır, öteki dallar denetlenmeye devam eder.
+- Denetim başka bir hatayla durursa satır hangi git adımında durduğunu da yazar. Dalın neden okunamadığı kanıtlanamadı; düzeltme nedenden bağımsızdır.
+- 08.12 dalı (212d823) içeriği aynı kalarak güncel sürümün üstüne taşındı. Başka mesaj, veri, ölçüm ya da eşik değişmedi.
+- Doğrulama: tests/test_safekeeping.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.195 – 29.12.2026 (S215 (a): /tara başlığı endeks üyeliğinin hangi dönemden olduğunu yazar; yalnız metin ve hatırlatma)
 - `/tara` başlığı artık 'güncel üyelik' yerine 'BIST 100 (01.10.2026 dönemi üyeliği)' gibi son kayıtlı dönemi yazar. Yeni dönem başlamış ama değişiklikler girilmemişse bunu da yazar. Aynı kural evren=bist30 için de geçerlidir.
 - Bakım hatırlatması artık BIST 30 üyelik dosyasını da izler ve `universe.csv`'yi değiştirmeyi istemez (o liste sabittir, K-156); MAINTENANCE, README ve kod açıklamaları da böyle düzeltildi, test listeyi sabitler. Değişiklik olmayan dönem, işlemi `none` olan tek satırla kaydedilir.
