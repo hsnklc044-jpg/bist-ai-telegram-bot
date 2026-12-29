@@ -16,22 +16,21 @@ from core.market.calendar import ISTANBUL
 NOW = datetime(2026, 11, 11, 21, 0, tzinfo=ISTANBUL)
 
 
-def fake_git(branches: dict[str, tuple[str, str | None]], ancestors: set[tuple[str, str]] = frozenset()):
-    """branches: name -> (local sha, origin sha or None)"""
+def fake_git(branches: dict[str, tuple[str | None, str | None]], ancestors: set[tuple[str, str]] = frozenset(),
+             stderr: str = "", returncode: int = 0):
+    """branches: name -> (local sha, origin sha or None); a local sha of None is a branch git did not list"""
 
     def run(args, **kwargs):
+        run.calls += 1
         if args[:2] == ["git", "for-each-ref"]:
-            return SimpleNamespace(returncode=0, stdout="\n".join(branches) + "\n")
-        if args[:3] == ["git", "rev-parse", "-q"]:
-            ref = args[-1]
-            name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
-            local, remote = branches.get(name, (None, None))
-            sha = local if ref.startswith("refs/heads/") else remote
-            return SimpleNamespace(returncode=0 if sha else 1, stdout=(sha or "") + "\n")
+            rows = [f"refs/heads/{n} {local}" for n, (local, _) in branches.items() if local]
+            rows += [f"refs/remotes/origin/{n} {remote}" for n, (_, remote) in branches.items() if remote]
+            return SimpleNamespace(returncode=returncode, stdout="\n".join(rows) + "\n", stderr=stderr)
         if args[:2] == ["git", "merge-base"]:
-            return SimpleNamespace(returncode=0 if (args[-2], args[-1]) in ancestors else 1, stdout="")
+            return SimpleNamespace(returncode=0 if (args[-2], args[-1]) in ancestors else 1, stdout="", stderr="")
         raise AssertionError(args)
 
+    run.calls = 0
     return run
 
 
@@ -56,21 +55,14 @@ class BranchesTest(unittest.TestCase):
 
         self.assertIn("kontrol edilemedi", otonom.branches_line(run=broken))
 
-    def test_a_branch_that_vanishes_while_checking_is_named_not_a_crash(self):
-        # The 05.12.2026 weekly summary said "⚠️ Dallar: kontrol edilemedi (TypeError)". Reproduced with real git: a branch listed
-        # by for-each-ref but gone when verified, its GitHub copy still there, sent None into `git merge-base`; the whole check failed.
-        inner = fake_git({"a": ("1", "1"), "gone": (None, "9")})
-
-        def run(args, **kwargs):
-            if not all(isinstance(arg, str) for arg in args):  # what subprocess.run does with a None in the command
-                raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
-            return inner(args, **kwargs)
-
+    def test_a_branch_git_cannot_read_is_named_not_a_crash(self):
+        # S154: the 05.12.2026 summary said "⚠️ Dallar: kontrol edilemedi (TypeError)" because of one unreadable branch.
+        run = fake_git({"a": ("1", "1"), "gone": (None, "9")}, stderr="warning: ignoring broken ref refs/heads/gone\n")
         self.assertEqual(otonom.branches_line(run=run), "⚠️ Dallar: 2 dalın 1'ü farklı: gone (yerelde okunamadı)")
 
     def test_a_failure_names_the_git_step_it_happened_in(self):
         inner = fake_git({"a": ("1", "2")})
-        for step in ("for-each-ref", "rev-parse", "merge-base"):
+        for step in ("for-each-ref", "merge-base"):
             with self.subTest(step=step):
                 def run(args, step=step, **kwargs):
                     if args[1] == step:
@@ -79,12 +71,72 @@ class BranchesTest(unittest.TestCase):
 
                 self.assertEqual(otonom.branches_line(run=run), f"⚠️ Dallar: kontrol edilemedi (OSError, adım: {step})")
 
+    def test_a_failed_listing_is_never_green(self):
+        # S219: git ending with an error listed nothing, and the line said "✅ Dallar: 0 yerel dal ... aynı"
+        for run in (fake_git({}, returncode=128), fake_git({"a": ("1", "1")}, returncode=128), fake_git({})):
+            line = otonom.branches_line(run=run)
+            self.assertTrue(line.startswith("⚠️ Dallar: kontrol edilemedi"), line)
+
+    def test_a_failed_comparison_is_not_called_diverged(self):
+        inner = fake_git({"a": ("1", "2")})
+
+        def run(args, **kwargs):
+            out = inner(args, **kwargs)
+            return SimpleNamespace(returncode=128, stdout="", stderr="fatal") if args[1] == "merge-base" else out
+
+        line = otonom.branches_line(run=run)
+        self.assertIn("kontrol edilemedi", line)
+        self.assertNotIn("ayrışmış", line)
+
+    def test_one_listing_whatever_the_number_of_branches(self):
+        # S219: two git calls for each of 169 branches passed the 30 s limit on 7 of 30 evenings
+        run = fake_git({f"b{i}": (str(i), str(i)) for i in range(300)} | {"x": ("a", "b")})
+        self.assertIn("301 dalın 1'ü farklı: x (ayrışmış)", otonom.branches_line(run=run))
+        self.assertLessEqual(run.calls, 3)
+
+    def test_the_names_are_limited_so_the_summary_still_fits_in_a_message(self):
+        run = fake_git({f"dal{i:03}": (str(i), None) for i in range(200)})
+        line = otonom.branches_line(run=run)
+        self.assertIn("200 dalın 200'ü farklı", line)
+        self.assertIn("dal009 (GitHub'da yok)", line)
+        self.assertNotIn("dal010", line)
+        self.assertTrue(line.endswith("… ve 190 dal daha"), line)
+
+    def test_with_real_git(self):
+        import os
+        import subprocess
+        import tempfile
+
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        with tempfile.TemporaryDirectory() as d:
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=d, env=env, capture_output=True, text=True, check=True).stdout.strip()
+
+            git("init", "-q")
+            tree = git("write-tree")
+            one = git("commit-tree", tree, "-m", "one")
+            two = git("commit-tree", tree, "-p", one, "-m", "two")
+            other = git("commit-tree", tree, "-p", one, "-m", "other")
+            for name, local, remote in (("ayni", one, one), ("ileri", two, one), ("geride", one, two), ("ayri", two, other),
+                                        ("yok", one, None)):
+                git("update-ref", f"refs/heads/{name}", local)
+                if remote:
+                    git("update-ref", f"refs/remotes/origin/{name}", remote)
+            Path(d, ".git", "refs", "heads", "bozuk").write_text("not a sha\n", encoding="ascii")
+            line = otonom.branches_line(repo=Path(d))
+        self.assertTrue(line.startswith("⚠️ Dallar: 6 dalın 5'ü farklı: "), line)
+        for part in ("ileri (gönderilmemiş commit)", "geride (GitHub ileride)", "ayri (ayrışmış)", "yok (GitHub'da yok)",
+                     "bozuk (yerelde okunamadı)"):
+            self.assertIn(part, line)
+        self.assertNotIn("ayni", line)
+
     def test_it_only_reads(self):
         import inspect
 
         source = inspect.getsource(otonom.branches_line)
         for command in ('"push"', '"fetch"', '"checkout"', '"reset"', '"branch"', '"commit"', '"pull"'):
-            self.assertNotIn(command, source)  # only for-each-ref, rev-parse and merge-base
+            self.assertNotIn(command, source)  # only for-each-ref and merge-base
 
 
 class OutsideCopyTest(unittest.TestCase):
