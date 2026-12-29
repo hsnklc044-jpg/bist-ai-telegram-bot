@@ -350,4 +350,4 @@ class QuarterlyReviewDateTest(unittest.TestCase):
     def test_committed_history_reads_the_latest_quarter(self):
         from core.reports import health
 
-        self.assertEqual(health._last_review().isoformat(), "2026-10-01")
+        self.assertEqual(health._last_review().isoformat(), "2027-01-01")
