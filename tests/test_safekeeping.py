@@ -77,19 +77,35 @@ class BranchesTest(unittest.TestCase):
             line = otonom.branches_line(run=run)
             self.assertTrue(line.startswith("⚠️ Dallar: kontrol edilemedi"), line)
 
-    def test_a_failed_comparison_is_not_called_diverged(self):
-        inner = fake_git({"a": ("1", "2")})
+    def test_a_failed_comparison_is_named_and_the_others_are_still_checked(self):
+        # audit D-1: one branch whose commit is missing (git 128) must not hide the problems of the others
+        inner = fake_git({"a": ("1", "2"), "b": ("3", "4"), "c": ("5", None)}, ancestors={("4", "3")})
 
         def run(args, **kwargs):
             out = inner(args, **kwargs)
-            return SimpleNamespace(returncode=128, stdout="", stderr="fatal") if args[1] == "merge-base" else out
+            return SimpleNamespace(returncode=128, stdout="", stderr="fatal") if "1" in args[-2:] else out
 
-        line = otonom.branches_line(run=run)
-        self.assertIn("kontrol edilemedi", line)
-        self.assertNotIn("ayrışmış", line)
+        self.assertEqual(otonom.branches_line(run=run),
+                         "⚠️ Dallar: 3 dalın 3'ü farklı: b (gönderilmemiş commit), a (karşılaştırılamadı, git 128), c (GitHub'da yok)")
+
+    def test_a_warning_git_gives_is_never_green(self):
+        # audit D-2: git leaves a ref with a broken name out of the list, warns and still ends with 0
+        run = fake_git({"a": ("1", "1")}, stderr="warning: ignoring ref with broken name refs/heads/dal - Kopya\n")
+        self.assertEqual(otonom.branches_line(run=run), "⚠️ Dallar: 2 dalın 1'ü farklı: dal - Kopya (yerelde okunamadı)")
+        for text in ("warning: ignoring broken ref refs/remotes/origin/a\n", "warning: something new\n"):
+            line = otonom.branches_line(run=fake_git({"a": ("1", "1")}, stderr=text))
+            self.assertTrue(line.startswith("⚠️ Dallar: 1 dal okundu, git uyarı verdi"), line)
+            line = otonom.branches_line(run=fake_git({"a": ("1", None)}, stderr=text))
+            self.assertIn("a (GitHub'da yok)", line)
+            self.assertIn("git uyarı verdi", line)
+
+    def test_the_important_differences_come_first(self):
+        branches = {f"dal{i:03}": (str(i), None) for i in range(20)} | {"y1": ("a", "b"), "y2": ("c", "d")}
+        line = otonom.branches_line(run=fake_git(branches, ancestors={("a", "b"), ("d", "c")}))
+        self.assertIn("22'ü farklı: y1 (GitHub ileride), y2 (gönderilmemiş commit), dal000", line)
 
     def test_one_listing_whatever_the_number_of_branches(self):
-        # S219: two git calls for each of 169 branches passed the 30 s limit on 7 of 30 evenings
+        # S219: the check made two git calls for each of 169 branches; on 7 of 30 evenings one call hit its 30 s limit
         run = fake_git({f"b{i}": (str(i), str(i)) for i in range(300)} | {"x": ("a", "b")})
         self.assertIn("301 dalın 1'ü farklı: x (ayrışmış)", otonom.branches_line(run=run))
         self.assertLessEqual(run.calls, 3)
@@ -124,10 +140,13 @@ class BranchesTest(unittest.TestCase):
                 if remote:
                     git("update-ref", f"refs/remotes/origin/{name}", remote)
             Path(d, ".git", "refs", "heads", "bozuk").write_text("not a sha\n", encoding="ascii")
+            Path(d, ".git", "refs", "heads", "dal - Kopya").write_text(one + "\n", encoding="ascii")
+            Path(d, ".git", "refs", "remotes", "origin", "eksik").write_text("1" * 40 + "\n", encoding="ascii")
+            git("update-ref", "refs/heads/eksik", one)
             line = otonom.branches_line(repo=Path(d))
-        self.assertTrue(line.startswith("⚠️ Dallar: 6 dalın 5'ü farklı: "), line)
+        self.assertTrue(line.startswith("⚠️ Dallar: 8 dalın 7'ü farklı: "), line)
         for part in ("ileri (gönderilmemiş commit)", "geride (GitHub ileride)", "ayri (ayrışmış)", "yok (GitHub'da yok)",
-                     "bozuk (yerelde okunamadı)"):
+                     "bozuk (yerelde okunamadı)", "dal - Kopya (yerelde okunamadı)", "eksik ("):
             self.assertIn(part, line)
         self.assertNotIn("ayni", line)
 
