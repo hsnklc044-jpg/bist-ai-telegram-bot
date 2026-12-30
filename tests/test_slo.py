@@ -268,6 +268,16 @@ class QualitySloTest(Temp):
 
         self.assertEqual(slo.quality(NOW, get=offline).state, UNKNOWN)
 
+    def test_an_answer_without_a_usable_start_time_is_unknown(self):
+        """S225: it raised, and the whole 21:00 summary fell with it."""
+        from types import SimpleNamespace
+
+        for bad in ({}, {"run_started_at": None}, {"run_started_at": "dün"}):
+            body = {"workflow_runs": [{"status": "completed", "conclusion": "success", "head_sha": "abc1234", **bad}]}
+            r = slo.quality(NOW, get=lambda *a, **k: SimpleNamespace(raise_for_status=lambda: None, json=lambda: body),
+                            sleep=lambda s: None, cache=self.dir / "ci.json")
+            self.assertEqual(r.state, UNKNOWN, bad)
+
     def failing(self, status, remaining=None, reset=None, calls=None):
         """A GitHub answer with an error status; `calls` counts the requests."""
         import httpx

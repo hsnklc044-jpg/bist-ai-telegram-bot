@@ -110,6 +110,13 @@ class ResearchTest(unittest.TestCase):
         self.assertEqual(health.research_check(NOW, self._get(fail=True)).state, health.UNKNOWN)
         self.assertEqual(health.research_check(NOW, self._get([])).state, health.UNKNOWN)
 
+    def test_an_answer_without_a_usable_start_time_is_unknown(self):
+        """S225: it raised, and the whole 20:00 check and /durum fell with it."""
+        for bad in ({}, {"run_started_at": None}, {"run_started_at": "dün"}):
+            check = health.research_check(NOW, self._get([{"status": "completed", "conclusion": "success", **bad}]))
+            self.assertEqual(check.state, health.UNKNOWN, bad)
+            self.assertIn("sorgulanamadı", check.text)
+
     def test_tests_never_reach_the_network(self):
         self.assertEqual(health.research_check(NOW).state, health.UNKNOWN)
 
