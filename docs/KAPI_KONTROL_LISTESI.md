@@ -55,3 +55,4 @@ Biçim: `- [ ] <madde> (kaynak: DERS_DEFTERI <tarih>, <bulgu kısa adı>)`
 - [ ] yalnız-ekleme aracı seçenek argümanını reddediyor mu? (kaynak: DERS_DEFTERI 29.11, taslak satır 77: S70: rapor_ekle seçenek gibi duran argümanı rapora satır olarak ekledi)
 
 Aktarım notu (30.11.2026 07:13, robot sabah turu; KUSURLAR S22): aşağıdaki 47 madde taslak satır 1–77'nin "kontrol maddesi" sütunundan olduğu gibi alındı; boş ("—") hücreler ve yukarıda zaten bulunan satır 14 maddesi yazılmadı, aynı metin bir kez yazıldı.
+- [ ] "Kapının 4. satırı ✅ mi (CI 13, 25 ve 50 dakika için bakar) ve akşam birleştirmesi 21:45'ten önce mi?" (21.11 tarihli '≥15 dk var mı' maddesinin yerine geçer; kaynak: KUSURLAR S207, DERS_DEFTERI taslak satır 215)

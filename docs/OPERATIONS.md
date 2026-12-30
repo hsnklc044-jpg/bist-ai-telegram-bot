@@ -11,7 +11,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Seans (kurulum yok) | hafta içi 09:40–18:15 | `scripts/surum_kapisi.py` satır 4 |
 | Rapor penceresi (kurulum yok) | hafta içi 18:00–20:00 | `scripts/surum_kapisi.py` satır 4 |
 | Güncelleyici | her gün saat başı :40, 07:40–23:40 | `scripts/guncelle.py`, Windows görevi |
-| Kurulum penceresi | hafta içi 07:40, 08:40, 20:40, 21:40, 22:40; hafta sonu ve tatil 07:40–22:40; 23:40 kullanılmaz (S207) | yukarıdaki iki satırın farkı |
+| Kurulum penceresi | hafta içi 07:40, 08:40, 20:40, 21:40, 22:40; hafta sonu ve tatil 07:40–22:40; 23:40 kullanılmaz (S207) | yukarıdaki üç satırın farkı; 23:40: `scripts/surum_kapisi.py` satır 4 |
 | Sabah taramaları | hafta içi 09:30 | `bot/scheduler.py` `MORNING_AT` |
 | Günlük rapor | hafta içi `DAILY_REPORT_AT` (18:30) | `.env`; `bot/scheduler.py` `report_time` |
 | Rapor gözcüsü | hafta içi 20:00 | `bot/scheduler.py` `WATCH_AT` |
@@ -155,7 +155,7 @@ koşulların hepsini ✅ bulursa bot dalı ileri sarılır, güncelleyici sonrak
 | 1 | Birleştirilecek SHA'da tam test ve ruff yerelde geçti; aynı SHA'nın CI'ı yeşil |
 | 2 | Canlı sürüm sağlıklı: SHA ve sürüm, "Telegram bot started", sonrasında ≥3 yaşam sinyali ve botun kendi ERROR'u yok (B-040: yfinance günlükleyicisinin ERROR satırları "dış kaynak ERROR n" olarak sayılır, satırı kapatmaz; veri sorunu satır 3'teki veri tazeliğiyle tutulur) |
 | 3 | Önceki kurulumdan beri hiçbir SLO kötüleşmedi |
-| 4 | Kurulum seans günü 09:40–18:15 ve 18:00–20:00 dışında; hafta sonu ve tatil açık (güncelleyici 07:40–23:40 arası saatte bir); 23:40 hiçbir gün kullanılmaz ve pencere CI 20, 25 ve 40 dakika sürerse diye üç kez denetlenir (S207) |
+| 4 | Kurulum seans günü 09:40–18:15 ve 18:00–20:00 dışında; hafta sonu ve tatil açık (güncelleyici 07:40–23:40 arası saatte bir); 23:40 hiçbir gün kullanılmaz ve pencere CI 13, 25 ve 50 dakika sürerse diye üç kez denetlenir (S207) |
 | 5 | Aynı anda tek paket (bot dalı = canlı SHA ya da bot dalı canlıyla aynı sürümde, yani güncelleyicinin kuracağı bekleyen paket yok; K-95), günde en fazla 4 kurulum |
 | 6–7 | Zincir ileri sarılabilir; pakette güncelleyici, yedek, geri yükleme ya da kişisel kayıt biçimi değişikliği yok |
 | 8 | Bilgisayar şebekede (prizde). Pildeyse birleştirme ertelenir; her çalışma güç durumunu `cikti/kapi_guc.csv`'ye yazar (18.11, D.1b: 17.11 20:40 ve 21:40 kurulumları pilde hız testinden düştü). Satır yalnız birleştirme anını görür: kurulum :40'ta olduğu için bilgisayar o saate kadar prizde kalmalı |

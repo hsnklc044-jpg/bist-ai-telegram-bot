@@ -45,7 +45,7 @@ STOP_FLAGS = (LIVE / "data" / "otonom_dur.flag", OUT / "otonom_dur.flag")
 LOCK = OUT / "birlestirme.lock"
 MAX_INSTALLS = 4
 CI_MINUTES = 25
-CI_RANGE = (20, CI_MINUTES, 40)  # S207: the bot branch's CI took 22-38 minutes (24.12-29.12.2026)
+CI_RANGE = (13, CI_MINUTES, 50)  # S207: the bot branch's CI took 22-36 minutes (24.12-29.12.2026), 14 on 15.12
 UPDATER_FIRST, UPDATER_LAST = 7, 23  # "QuantBIST Guncelle": 07:40 then hourly for 16 hours
 ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup.py", "core/infrastructure/csvfiles.py",
          "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
