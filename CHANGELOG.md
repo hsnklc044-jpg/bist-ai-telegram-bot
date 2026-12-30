@@ -6,7 +6,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 - /start ve /help yardım metni 4096 sınırını aştığı için gönderilemiyordu; artık parçalar halinde gider.
 - Telegram'ın reddettiği komut cevabı 'ağ kesintisi' sayılmaz: ERROR yazılır, kullanıcıya bildirilir.
 - Gönderilmiş bir komutu düzenlemek komutu yeniden çalıştırmaz (ikinci /trade kaydı oluşmaz).
-- '1.250' her yerde 1250 okunur (alarm, /uzun, /uzun_ust, /risk ekle, /trade, /paper); sonsuz ve nan reddedilir.
+- '1.250' her yerde 1250 okunur (alarm, /uzun, /uzun_ust, /risk ekle, /paper ve /trade adedi); sonsuz ve nan reddedilir. /trade fiyatında, komisyonunda ve temettüsünde '12.345' belirsiz sayılır, kaydedilmez ve sorulur.
 - Bozuk watchlist.json artık 'liste boş' diye gösterilmez; kayıt tek adımda yazılır.
 - Haftalık seride ölçümü eksik olan hafta 'ardışık' sayılmaz (K-93 (3)'ün metni; eşik aynı).
 - Temel veri yayın zamanı tek biçimde saklanır; karışık biçimli dosya okunur.

@@ -201,8 +201,10 @@ async def on_error(
     job = getattr(context, "job", None)
     # A command's reply Telegram refused (BadRequest is a NetworkError subclass) is not an outage: it goes
     # to the error path below. A stale button press or an unchanged edit is no lost message.
-    refused_reply = job is None and isinstance(context.error, BadRequest) and not any(
-        harmless in str(context.error).lower() for harmless in ("message is not modified", "query is too old"))
+    # Without an update it is the polling itself, not a reply: throttled below like any outage.
+    refused_reply = job is None and isinstance(update, Update) and isinstance(context.error, BadRequest) and not any(
+        harmless in str(context.error).lower()
+        for harmless in ("message is not modified", "query is too old", "query_id_invalid"))
     if isinstance(context.error, NetworkError) and not isinstance(context.error, Conflict) and not refused_reply:
         if job is not None:
             # B-060 (audit 28.11.2026): a job's message that did not go is lost, nothing runs the job again, and the

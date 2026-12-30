@@ -157,7 +157,10 @@ def _streak(rows: list[dict], names) -> int:
     for r in reversed(rows):
         if r.get("not") or any(r.get(name) != OK for name in names):
             break
-        week = _week_of(r)
+        try:
+            week = _week_of(r)
+        except ValueError:  # a date changed by hand (Excel): which week it was is unknown
+            break
         if later is not None and later - week > timedelta(days=7):
             break  # a week without a measurement: the weeks are not consecutive
         if week != later:

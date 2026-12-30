@@ -225,7 +225,8 @@ def _usable(data: pd.DataFrame, symbol: str, item: str) -> pd.DataFrame:
     part = data[(data["symbol"] == symbol.removesuffix(".IS")) & (data["item"] == item)].copy()
     if part.empty:
         return part
-    part["published"] = pd.to_datetime(part["published_at"].map(_wall_time)).dt.tz_localize("Europe/Istanbul")
+    part["published"] = pd.to_datetime(part["published_at"].map(_wall_time)).dt.tz_localize(
+        "Europe/Istanbul", ambiguous=[False] * len(part), nonexistent="shift_forward")  # clock change nights to 2016
     part["usable"] = part["published"].dt.normalize().dt.tz_localize(None) + pd.Timedelta(days=1)
     part["value"] = part["value"].astype(float)
     # consolidated tables first when a company sends both

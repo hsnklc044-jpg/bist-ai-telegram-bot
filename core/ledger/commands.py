@@ -100,6 +100,10 @@ def parse_trade(args: list[str]) -> TradeCommand:
         day = parse_date(rest[-1])
         rest = rest[:-1]
 
+    for amount in rest:  # an average price, a fee or a dividend often has three decimals: 12.345 is not 12 345 TL
+        if re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", amount):
+            raise LedgerError(f"'{amount}' belirsiz: ondalık için virgül, bin için noktasız yazın")
+
     if side == "bonus":
         if rest:
             raise LedgerError("bedelsiz için yalnız adet yazılır: /trade bedelsiz THYAO 900")
@@ -110,8 +114,6 @@ def parse_trade(args: list[str]) -> TradeCommand:
     if side == "dividend":
         if len(rest) != 1:
             raise LedgerError("temettü: /trade temettü THYAO 100 3,25 (pay adedi, pay başına net tutar)")
-        if re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", rest[0]):  # a per-share amount often has three decimals
-            raise LedgerError(f"'{rest[0]}' belirsiz: ondalık için virgül, bin için noktasız yazın")
         return TradeCommand(side, symbol, quantity, parse_number(rest[0]), 0.0, day)
     if not rest:
         raise LedgerError("fiyat eksik.\n" + TRADE_USAGE)
