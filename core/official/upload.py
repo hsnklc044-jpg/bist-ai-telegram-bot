@@ -15,16 +15,18 @@ are unchanged.
 - A month is a real month before the current one (a saved file is never replaced, so a half month must not get
   in first). The new index file's name has no month: its dates give it, and a zip folder
   or an older name must agree with them. A price file's dates must be in its name's month.
-- Zip: files at the top or in one YYYYMM folder. An absolute path, "..", another folder, an encrypted member, more
-  than MAX_MEMBERS entries, more than MAX_TOTAL bytes unpacked or a member that grows more than MAX_RATIO times
-  (a zip bomb) refuse the whole zip before anything is unpacked; the unpacking is counted too.
+- Zip: files at the top or in one YYYYMM folder. An absolute path, "..", another folder, an encrypted member, a
+  compression other than deflate, more than MAX_MEMBERS entries, more than MAX_TOTAL bytes unpacked or a member that
+  grows more than MAX_RATIO times (a zip bomb) refuse the whole zip before anything is unpacked; the unpacking is
+  counted too. The __MACOSX folder Apple's zip tool adds is never unpacked.
 - Every file is checked in the temporary folder by the importer's own reader (prices.read_file with the K-84 header
   rules, indices.read_file): a refused header, no data row or a date the reader cannot read refuses the file (such a
   date would stop the night's import). A refused file never reaches the inbox.
 - Saving: a copy next to the target under a .tmp name the importers never read, then a hard link to the final name,
   which never replaces a file (a rename where hard links are missing), so the importer never sees half a file. A file
   already there with the same bytes is "zaten var" and left untouched (not read again); with other bytes it is kept
-  and the new one is not saved. A .tmp of this module older than STALE_TEMP (a power cut) is removed first.
+  and the new one is not saved. A .tmp or a temporary folder of this feature older than STALE_TEMP (a power cut) is
+  removed first. With less than MIN_FREE bytes free nothing is unpacked or saved.
 - One file a month (Z47): the readers take a month's file under any of its names, a copy made by hand too, so a file
   whose month is already there under another name would be read twice. The same bytes are "zaten var"; other bytes
   are refused (OTHER_NAME). The price and the index file do not count against each other, nor do the two halves of
@@ -37,6 +39,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import zipfile
 from dataclasses import dataclass, field
@@ -55,6 +58,9 @@ MAX_MEMBERS = 50  # zip entries; a month's files are a handful
 FIRST_YEAR = 1986  # Borsa İstanbul's first trading year; the DataStore files start in 1988
 REASON_LIMIT = 300  # characters of a refusal reason in the chat (the importer lists every unknown column)
 STALE_TEMP = 3600  # seconds: an older .gelen-*.tmp in an inbox folder was left by a power cut (a save takes seconds)
+DOWNLOAD_PREFIX, _SCRATCH_PREFIX = "quantbist-belge-", "quantbist-veri-"  # folders in the system's temporary folder
+MIN_FREE = 1_000_000_000  # free bytes: one document needs at most MAX_TOTAL twice (unpacked, then the copy)
+_saving = threading.Lock()  # looking at a month's files and saving one more is one step: two uploads never interleave
 _TEMP_PREFIX, _TEMP_SUFFIX = ".gelen-", ".tmp"  # never read by the importers (*.csv; PP_GUNSONUENDEKS*)
 
 SAVED, SAME, DIFFERENT, SKIPPED, REFUSED = "kaydedildi", "zaten var", "farklı dosya var", "atlandı", "reddedildi"
@@ -65,7 +71,8 @@ _OLD_HALF_MONTH = "201511"  # the only month in two files
 _PRICE = re.compile(r"(BISTECH_ONCESI_)?PP_GUNSONUFIYATHACIM\.M\.(\d{6})\.CSV")
 _INDEX = re.compile(r"(BISTECH_ONCESI_)?PP_GUNSONUENDEKS(?:_M|HACIM\.M\.(\d{6}))\.(CSV|TXT)")
 _SIDE = re.compile(r"PP_(?:KALDIRACLIENDEKSLER|RISKKONTROLENDEKSLERI)[A-Z0-9_.]*\.(?:CSV|TXT)")
-_MONTH_FOLDER = re.compile(r"\d{6}")
+_MONTH_FOLDER = re.compile(r"[0-9]{6}")  # \d would take other scripts' digits
+_APPLE_FOLDER = "__MACOSX"
 EXPECTED = ("beklenen: PP_GUNSONUFIYATHACIM.M.YYYYMM.csv, PP_GUNSONUENDEKS_M.csv ya da bunların zip'i "
             "(fiyat dosyası 20 MB'tan büyükse zip'li)")
 
@@ -98,6 +105,8 @@ class _Kind:
 
 
 def _kind(name: str) -> _Kind | None:
+    if not name.isascii():  # upper() turns some look-alike letters into ours, and \d takes other scripts' digits
+        return None
     upper = name.upper()
     if found := _PRICE.fullmatch(upper):
         old, month = found.groups()
@@ -171,9 +180,10 @@ def save_document(path: Path, name: str, today: date | None = None) -> Result:
 
     path, today = Path(path), today or now_istanbul().date()
     result = Result(name or "")
-    result.refused = precheck(name) or _size_problem(path)
+    _sweep_all()
+    result.refused = precheck(name) or _size_problem(path) or _space_problem()
     if not result.refused:
-        with tempfile.TemporaryDirectory(prefix="quantbist-veri-", ignore_cleanup_errors=True) as scratch:
+        with tempfile.TemporaryDirectory(prefix=_SCRATCH_PREFIX, ignore_cleanup_errors=True) as scratch:
             if name.upper().endswith(".ZIP"):
                 _from_zip(path, Path(scratch), today, result)
             else:  # the document itself is already in a temporary folder
@@ -188,6 +198,22 @@ def _size_problem(path: Path) -> str:
         return "dosya boş"
     if size > MAX_DOCUMENT:
         return f"dosya {_mb(size)} MB; en çok {MAX_DOCUMENT // 1_000_000} MB"
+    return ""
+
+
+def _space_problem() -> str:
+    """The bot's own databases are on this disk: a document must not fill it."""
+
+    for folder in (Path(tempfile.gettempdir()), prices.INBOX, indices.INBOX):
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        try:
+            free = shutil.disk_usage(folder).free
+        except OSError as exc:
+            logger.warning("Free space could not be read | %s | %s", folder, exc)
+            continue
+        if free < MIN_FREE:
+            return f"diskte yer az ({_mb(free)} MB boş, en az {_mb(MIN_FREE)} MB gerekir); yer açılınca yeniden gönderin"
     return ""
 
 
@@ -242,12 +268,17 @@ def _plan(infos: list[zipfile.ZipInfo], today: date) -> list[tuple[zipfile.ZipIn
             raise _Refused(f"zip'te '..' içeren yol var: {shown(name)}")
         if any(part in ("", ".") for part in parts):
             raise _Refused(f"zip'te geçersiz yol var: {shown(name)}")
+        if parts[0] == _APPLE_FOLDER:  # Apple's zip tool: attributes beside the files
+            continue
         is_dir = info.is_dir() or path.endswith("/")
         folder = parts[0] if is_dir or len(parts) == 2 else None
         if len(parts) > (1 if is_dir else 2) or (folder is not None and not _MONTH_FOLDER.fullmatch(folder)):
             raise _Refused(f"zip'te ay klasörü (YYYYMM) dışında klasör var: {shown(name)}")
         if info.flag_bits & 0x1:
             raise _Refused("şifreli zip kabul edilmiyor")
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            # LZMA takes the memory its header asks for before the first byte is counted
+            raise _Refused("zip'in sıkıştırma yöntemi desteklenmiyor; dosyayı telefonda ya da Windows'ta yeniden zip'leyin")
         if folder is not None:
             folders.add(folder)
         if is_dir:
@@ -311,7 +342,7 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
         if months != [kind.month]:
             raise _Refused(f"tarihleri ({', '.join(months)}) adındaki ay ({kind.month}) değil")
         _half_problem(kind, kind.month)
-        return prices.INBOX / kind.canonical, kind.month, f"{_count(len(got.rows))} hisse-gün"
+        return prices.INBOX / kind.canonical, kind.month, _rows(got, "hisse-gün")
     if len(months) > 1:
         raise _Refused(f"birden çok ayın tarihi var ({', '.join(months)})")
     month = months[0]
@@ -321,7 +352,12 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
         if given and given != month:
             raise _Refused(f"{where} {given} diyor, ama tarihleri {month} ayının")
     _half_problem(kind, month)
-    return indices.INBOX / month / kind.canonical, month, f"{_count(len(got.rows))} endeks-gün"
+    return indices.INBOX / month / kind.canonical, month, _rows(got, "endeks-gün")
+
+
+def _rows(got, unit: str) -> str:
+    dropped = f"; {_count(len(got.invalid))} satır geçersiz, okunmayacak" if got.invalid else ""  # S106
+    return f"{_count(len(got.rows))} {unit}{dropped}"
 
 
 def _half_problem(kind: _Kind, month: str) -> None:
@@ -364,27 +400,42 @@ def _check_and_place(path: Path, name: str, kind: _Kind, folder: str | None, tod
     except _Refused as why:
         return Outcome(name, REFUSED, reason=str(why))
     label = _label(target)
-    _sweep(target.parent)
     try:
-        there = _month_files(kind, month)
-        for other in there:
-            if _compare(path, other) == SAME:
-                return Outcome(name, SAME, _label(other), rows)
-        others = [p for p in there if (p.parent, p.name.casefold()) != (target.parent, target.name.casefold())]
-        if others:
-            return Outcome(name, OTHER_NAME, label, rows, reason=f"{month} ayının dosyası başka adla zaten var "
-                           f"({_label(others[0])}) ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")
-        return Outcome(name, _place(path, target), label, rows)
+        with _saving:
+            there = _month_files(kind, month)
+            for other in there:
+                if _compare(path, other) == SAME:
+                    return Outcome(name, SAME, _label(other), rows)
+            others = [p for p in there if (p.parent, p.name.casefold()) != (target.parent, target.name.casefold())]
+            if others:
+                return Outcome(name, OTHER_NAME, label, rows, reason=f"{month} ayının dosyası başka adla zaten var "
+                               f"({_label(others[0])}) ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")
+            return Outcome(name, _place(path, target), label, rows)
     except OSError as exc:
         logger.warning("Official file could not be saved | %s | %s", label, exc)
         return Outcome(name, REFUSED, label, reason=f"yazılamadı ({type(exc).__name__})")
 
 
-def _sweep(folder: Path) -> None:
-    """This feature's temporary files that a power cut left between the copy and the link. A fresh one may be
-    another upload in progress (the handler does not block), so only one older than STALE_TEMP goes."""
+def _sweep_all() -> None:
+    """What a power cut left, whatever the next document is: the .tmp copies in every inbox folder and this feature's
+    folders in the system's temporary folder (a download, an unpacked zip). Only names this feature gives, and only
+    older than STALE_TEMP: a fresh one may be another upload in progress."""
 
     limit = time.time() - STALE_TEMP
+    _sweep(prices.INBOX, limit)
+    for folder in indices.INBOX.glob("*/"):
+        _sweep(folder, limit)
+    for prefix in (DOWNLOAD_PREFIX, _SCRATCH_PREFIX):
+        for folder in Path(tempfile.gettempdir()).glob(f"{prefix}*"):
+            try:
+                if folder.is_dir() and folder.stat().st_mtime < limit:
+                    shutil.rmtree(folder)
+                    logger.info("Stale temporary folder removed | %s", folder)
+            except OSError as exc:
+                logger.warning("Stale temporary folder could not be removed | %s | %s", folder, exc)
+
+
+def _sweep(folder: Path, limit: float) -> None:
     for path in folder.glob(f"{_TEMP_PREFIX}*{_TEMP_SUFFIX}"):
         try:
             if path.is_file() and path.stat().st_mtime < limit:
@@ -480,5 +531,5 @@ def message(result: Result) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["DIFFERENT", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "OTHER_NAME", "REASON_LIMIT",
-           "REFUSED", "SAME", "SAVED", "SKIPPED", "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]
+__all__ = ["DIFFERENT", "DOWNLOAD_PREFIX", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "MIN_FREE",
+           "OTHER_NAME", "REASON_LIMIT", "REFUSED", "SAME", "SAVED", "SKIPPED", "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]

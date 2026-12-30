@@ -693,6 +693,16 @@ class TestUploadSafety:
             asyncio.run(together())
         assert most == [1, 1, 1]
 
+    def test_saving_opens_no_database(self, inbox, tmp_path):
+        # nothing is imported here: official.db waits for 02:30, and market.db is never this feature's business
+        import sqlite3
+
+        from core.official import upload
+
+        with mock.patch.object(sqlite3, "connect", side_effect=AssertionError("a database was opened")):
+            result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv(), INDEX: index_csv()}))
+        assert statuses(result) == [upload.SAVED, upload.SAVED]
+
     def test_rows_the_importer_will_drop_are_said(self, inbox, tmp_path):
         # S106 (03.12.2026): the readers do not keep a row with a bad price; the owner hears it before the night
         from core.official import upload
