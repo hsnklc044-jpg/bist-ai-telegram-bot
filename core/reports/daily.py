@@ -152,13 +152,15 @@ def read_equity(path: Path, account: str) -> pd.Series:
     series.index.name = "date"
     series.name = "value"
     series = series.sort_index()
-    series.attrs["last_ids"] = {pd.Timestamp(r["date"]): int(r["last_id"])
-                                for _, r in _mark_rows(Path(path)) if r["account"] == account}
+    if account == "real":  # the only account whose return needs them (performance_index)
+        series.attrs["last_ids"] = {pd.Timestamp(r["date"]): int(r["last_id"])
+                                    for _, r in read_marks(marks_path(path)) if r["account"] == account}
     return series
 
 
-# The last ledger id each equity row already contains, in a file of its own: the equity file's columns stay
-# as they are, so an older version still reads and rewrites it after a rollback.
+# The last ledger id each equity row of the real account already contains, in a file of its own: the equity
+# file's columns stay as they are, so an older version still reads and rewrites it after a rollback. The paper
+# account neither reads nor writes it: a damaged marks file must not cost the paper account its daily row.
 MARK_FIELDS = ("date", "account", "last_id")
 
 
@@ -166,8 +168,7 @@ def marks_path(path: Path) -> Path:
     return Path(path).with_name(f"{Path(path).stem}_marks.csv")
 
 
-def _mark_rows(path: Path) -> list[tuple[int, dict]]:
-    marks = marks_path(path)
+def read_marks(marks: Path) -> list[tuple[int, dict]]:
     rows = read_rows(marks, MARK_FIELDS)
     for line, r in rows:
         try:
@@ -203,7 +204,8 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
 
     A trade typed after a day's record but dated that day is not in that record's value: a record that
     carries the last ledger id it contains (read_equity) passes such a trade on to the next one. Records
-    without the id count trades by date alone.
+    without the id count trades by date alone. Dividends and rights always count by date: the price fell on
+    their day whether or not they had been typed.
     """
 
     if len(equity) < 2:
@@ -215,12 +217,13 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
             # bonus shares move no money; history before the first record is already in its value
             if e.account != account or e.side == "bonus" or pd.Timestamp(e.date) < equity.index[0]:
                 continue
-            # the first record on or after the trade date which already had the trade when it was written
             row = equity.index.searchsorted(pd.Timestamp(e.date))
-            for i in range(row, len(equity)):
-                last_id = marks.get(equity.index[i])
-                if e.id is not None and last_id is not None and e.id > last_id:
-                    row = i + 1  # it did not exist yet when record i was written
+            if e.side in ("buy", "sell") and e.id is not None:
+                # the first record on or after the trade date which already had the trade when it was written
+                for i in range(row, len(equity)):
+                    last_id = marks.get(equity.index[i])
+                    if last_id is not None and e.id > last_id:
+                        row = i + 1  # it did not exist yet when record i was written
             if 0 < row < len(equity):
                 flows.iloc[row] += -e.amount
     values = equity.to_numpy(dtype=float)
@@ -244,7 +247,11 @@ def record_equity(path: Path, day: date, account: str, value: float, cash: float
          "invested": f"{invested:.2f}", "positions": n}
     )
     rows.sort(key=lambda r: (r["date"], r["account"]))
-    marks = [r for _, r in _mark_rows(path) if not (r["date"] == day.isoformat() and r["account"] == account)]
+    if account != "real":
+        _replace_file(path, EQUITY_FIELDS, rows)
+        return
+    marks = [r for _, r in read_marks(marks_path(path))
+             if not (r["date"] == day.isoformat() and r["account"] == account)]
     if last_id is not None:
         marks.append({"date": day.isoformat(), "account": account, "last_id": last_id})
     marks.sort(key=lambda r: (r["date"], r["account"]))

@@ -9,6 +9,8 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 - '1.250' her yerde 1250 okunur (alarm, /uzun, /uzun_ust, /risk ekle, /trade, /paper); sonsuz ve nan reddedilir.
 - Bozuk watchlist.json artık 'liste boş' diye gösterilmez; kayıt tek adımda yazılır.
 - Gerçek hesap getirisi: rapordan sonra aynı güne yazılan işlem artık sahte kayıp üretmez (data/equity_log_marks.csv, yedekte). Kapanmadan elle /report ile önceki günün satırı yeniden yazılırsa oluşan sapma bunun dışında (önceden de vardı).
+- Aynı düzeltmenin denetçi bulguları (31.12.2026, K-2 ve K-3): (1) equity_log_marks.csv yalnız gerçek hesap için okunur ve yazılır; dosya bozulursa sanal hesabın günlük satırı yine yazılır, bozuk dosyayı 'Kişisel dosyalar' ve sütun denetimi adıyla söyler. (2) Geç yazılan temettü ve bedelli kendi gününde sayılır (fiyat o gün zaten düşmüştür); temettüde sahte kayıp ve ertesi gün sahte kazanç, bedellide kalıcı sapma oluşmaz. Geç yazılan bedellide aradaki günlerin sapması önceki sürümdeki gibi kalır.
+- Bilinen sınır (önceden de vardı): ilk kayıttan önceki tarihle sonradan yazılan ve hâlâ açık olan alım, getiride kazanç gibi görünür.
 - Haftalık seride ölçümü eksik hafta 'ardışık' saymayı keser.
 - Temel veri yayın zamanı tek biçimde saklanır; karışık biçimli dosya okunur.
 - Doğrulama: tests/test_denetim_3012.py ve tests/test_denetim_veri_3012.py (önce kırmızı). Kurulmadı; ilk S4 kararından önce kurulup kurulmayacağı koordinatörün.

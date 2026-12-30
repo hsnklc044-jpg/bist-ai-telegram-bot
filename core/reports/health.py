@@ -537,13 +537,14 @@ def _personal_readers() -> dict:
     from core.screen import subscriptions, virtual
     from core.ledger import load_ledger
     from core.ledger.paper import load_orders
-    from core.reports.daily import read_equity
+    from core.reports.daily import marks_path, read_equity, read_marks
     from core.watchlist import repository
 
     return {
         LEDGER_FILE: load_ledger,
         PAPER_ORDERS_FILE: load_orders,
         EQUITY_LOG_FILE: lambda p: read_equity(p, "paper"),
+        marks_path(EQUITY_LOG_FILE): read_marks,
         ALERTS_LOG_FILE: open_alerts,
         PRICE_ALARMS_FILE: levels.active,
         SCREENS_FILE: screen.load_saved,
@@ -585,6 +586,7 @@ SCHEMAS = {
                          "note"},),
     SIGNAL_LOG_FILE: ({"logged_at", "source", "symbol", "score", "view", "data_date", "price", "details"},),
     EQUITY_LOG_FILE: ({"date", "account", "value", "cash", "invested", "positions"},),
+    EQUITY_LOG_FILE.with_name("equity_log_marks.csv"): ({"date", "account", "last_id"},),
     PRICE_ALARMS_FILE: ({"id", "at", "symbol", "direction", "level", "event", "close"},),
     SCREENS_FILE: ({"at", "name", "criteria"},),
     SCREEN_SUBSCRIPTIONS_FILE: ({"at", "chat", "name", "action"},),
