@@ -523,3 +523,48 @@ def test_a_lock_older_than_an_hour_is_taken_over_without_asking_tasklist(world):
     code, summary = world.run()
 
     assert code == 0 and summary.startswith("KURULDU")
+
+
+# --- the review of 30.12.2026, small gaps -----------------------------------------------------------------
+
+def test_a_lock_with_broken_bytes_is_taken_over_instead_of_stopping_updates_for_an_hour(world):
+    world.auto.mkdir(parents=True, exist_ok=True)
+    (world.auto / "guncelle.lock").write_bytes(b"\xff\xfe\x00")
+    code, summary = world.run()
+    assert code == 0 and summary.startswith("KURULDU") and not (world.auto / "guncelle.lock").exists()
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_the_message(world, monkeypatch):
+    real = Path.write_text
+
+    def full_disk(self, *args, **kwargs):
+        if self.name.startswith("guncelle_"):
+            raise OSError("disk dolu")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    code, summary = world.run()
+    assert code == 0 and world.notices == [summary]
+
+
+def test_a_refusal_that_is_not_told_again_still_ends_the_log_with_the_summary(world):
+    """The status tool reads the last line of the newest log."""
+
+    def refuse(get=None):
+        raise gun.GitHubRefused(403, "0", None, 60)
+
+    world.fake_latest_green = refuse
+    world.auto.mkdir(parents=True, exist_ok=True)
+    (world.auto / gun.REFUSED_NAME).write_text('{"tur": "KOTA DOLU"}', encoding="utf-8")
+    _, summary = world.run()
+
+    assert summary.startswith("KOTA DOLU") and world.notices == [] and "(S75)" in world.log_text()
+    assert world.log_text().strip().endswith(summary)
+
+
+def test_a_watchdog_that_fails_never_stops_the_update(world):
+    world.install()
+    world.m.setattr(gun, "bot_processes", lambda: 1 / 0)
+    world.install = lambda: None
+    code, summary = world.run()
+    assert code == 0 and summary.startswith("KURULDU") and "bekçi çalışamadı" in world.log_text()
