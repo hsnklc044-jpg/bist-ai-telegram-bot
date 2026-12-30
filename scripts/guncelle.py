@@ -501,7 +501,7 @@ def main(argv: list[str]) -> int:
     AUTO.mkdir(parents=True, exist_ok=True)
     lock = AUTO / "guncelle.lock"
     if lock.exists() and time.time() - lock.stat().st_mtime < 3600:
-        owner = lock.read_text(encoding="utf-8").split()[0] if lock.read_text(encoding="utf-8").strip() else ""
+        owner = (lock.read_text(encoding="utf-8", errors="replace").split() or [""])[0]
         alive = owner.isdigit() and subprocess.run(
             ["tasklist", "/FI", f"PID eq {owner}", "/NH"], capture_output=True, text=True, errors="replace"
         ).stdout.strip().split(" ")[0].lower().startswith("python")
@@ -679,12 +679,15 @@ def _main(argv: list[str]) -> int:
             summary += ". " + ("Bot yeniden başlatıldı." if runs else CLOSED)
         return 1
     finally:
-        log(summary)
         kind = refusal_kind(summary)
         repeat = kind is not None and told_refusal() == kind  # S75: the same refusal is told once while it lasts
         if repeat:
             log(f"{kind} sürüyor ve sahibe daha önce bildirildi; Telegram'a yeniden gönderilmedi (S75)")
-        (AUTO / "logs" / f"guncelle_{stamp}.log").write_text("\n".join(LOG) + "\n", encoding="utf-8")
+        log(summary)  # the last line: the status tools read it there
+        try:
+            (AUTO / "logs" / f"guncelle_{stamp}.log").write_text("\n".join(LOG) + "\n", encoding="utf-8")
+        except OSError as exc:  # a full disk: the owner must still hear the result
+            print(f"günlük yazılamadı: {exc}")
         print("ÖZET: " + summary)
         sent = should_notify(summary) and not repeat and notify(summary)
         if sent and (kind or failed):
