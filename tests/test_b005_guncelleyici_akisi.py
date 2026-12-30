@@ -416,7 +416,9 @@ def test_a_bot_that_does_not_start_is_rolled_back_and_started_again(world):
     assert world.ran("git reset") == [f"git reset --hard {OLD_HEAD}"]
     assert world.live_version() == OLD
     assert world.kinds().count("start") == 2 and world.kinds().count("stop") == 4
-    assert world.index_of("run", "git reset") < len(world.events) - 1 and world.kinds()[-1] == "start"
+    # only reading git may follow the last start
+    assert world.index_of("run", "git reset") < len(world.events) - 1 - world.kinds()[::-1].index("start")
+    assert [k for k in world.kinds() if k in ("stop", "start")][-1] == "start"
     assert world.notices == [summary]
 
 

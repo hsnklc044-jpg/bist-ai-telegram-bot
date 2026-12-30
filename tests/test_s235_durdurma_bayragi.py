@@ -161,7 +161,7 @@ def test_a_flag_set_after_the_live_packages_says_that_they_changed(world):
 @pytest.mark.parametrize("starts, end", [([True], "KURULDU"), ([False, True], "GERİ ALINDI")])
 def test_after_the_stop_the_run_always_finishes_and_the_own_rollback_works(world, starts, end):
     world.flag_at, world.start_results = "git merge --ff-only", starts
-    assert world.run()[1].startswith(end) and world.kinds()[-1] == "start"
+    assert world.run()[1].startswith(end) and [k for k in world.kinds() if k in ("stop", "start")][-1] == "start"
 
 
 def test_a_manual_run_is_stopped_by_the_flag_too(world):

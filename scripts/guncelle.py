@@ -475,9 +475,9 @@ def fast_forward(project: Path, sha: str, run=None) -> str | None:
     return None
 
 
-def rollback_git(project: Path, old: str, run=None) -> None:
+def rollback_git(project: Path, old: str, run=None) -> bool:
     run = run or globals()["run"]
-    run(["git", "reset", "--hard", old], cwd=project)  # the tree was clean before the update
+    return run(["git", "reset", "--hard", old], cwd=project).returncode == 0  # the tree was clean before the update
 
 
 def local_changes(project: Path, run) -> list[str] | None:
@@ -527,6 +527,27 @@ def move_to(project: Path, old: str, sha: str, run=None) -> str | None:
         return f"{error}; sürüme ait olmayan yerel değişiklik var ({', '.join(foreign[:3])}), sıfırlanmadı, elle bakılmalı"
     rollback_git(project, old, run)
     return error
+
+
+def folder_head() -> str:
+    """The commit the folder is on; "" when git cannot tell. Never raises."""
+
+    try:
+        head = run(["git", "rev-parse", "HEAD"], cwd=PROJECT)
+        return head.stdout.strip() if head.returncode == 0 else ""
+    except Exception as exc:  # noqa: BLE001
+        log(f"HEAD okunamadı: {type(exc).__name__}")
+        return ""
+
+
+def folder_version(head: str) -> str:
+    """What is really in the folder, for a message after a rollback that did not work. Never raises."""
+
+    try:
+        version = "v" + version_of((PROJECT / "core" / "__init__.py").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError):
+        version = "okunamadı"
+    return f"{version} (HEAD {head[:7] or 'okunamadı'})"
 
 
 def folder_note() -> str:
@@ -842,14 +863,27 @@ def _main(argv: list[str]) -> int:
         if restart and not start_bot():
             log("geri alınıyor")
             stop_bot()
-            if git:
-                rollback_git(PROJECT, old_head)
-            else:
-                robocopy(snapshot, PROJECT, [], [])
+            try:
+                if git:
+                    undone = rollback_git(PROJECT, old_head)
+                else:
+                    robocopy(snapshot, PROJECT, [], [])
+                    undone = True
+            except Exception as exc:  # noqa: BLE001 - the bot is started whatever is in the folder
+                undone = False
+                log(f"geri alma başarısız: {type(exc).__name__}: {exc}")
             stop_bot()
             ok = start_bot()
-            summary = (f"GERİ ALINDI: v{latest} kuruldu ama bot açılmadı; v{installed} geri yüklendi"
-                       f"{' ve bot çalışıyor' if ok else ', BOT KAPALI — müdahale gerekiyor'}.")
+            head = folder_head() if git else ""  # after the start: git may hang
+            if undone and (not git or head == old_head):
+                summary = (f"GERİ ALINDI: v{latest} kuruldu ama bot açılmadı; v{installed} geri yüklendi"
+                           f"{' ve bot çalışıyor' if ok else ', BOT KAPALI — müdahale gerekiyor'}.")
+            else:
+                summary = (f"GERİ ALINAMADI: v{latest} kuruldu ama bot açılmadı; v{installed} sürümüne dönüş başarısız ya "
+                           f"da doğrulanamadı. Klasördeki sürüm: {folder_version(head)}; elle bakılmalı. "
+                           + ("Bot yeniden başlatıldı." if ok else CLOSED) + folder_note())
+            if packages_changed:  # nothing puts the old packages back
+                summary += f" Canlı ortamda v{latest} paketleri kaldı."
             return code
 
         summary = f"KURULDU: v{installed} → v{now}. {result}; ruff temiz" + ("; bot yeniden başlatıldı." if restart else ".")
