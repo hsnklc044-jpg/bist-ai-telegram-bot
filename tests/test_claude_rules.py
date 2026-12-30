@@ -87,6 +87,25 @@ class GateRulesTest(unittest.TestCase):
         self.assertTrue(ok(datetime(2026, 11, 11, 7, 40), True)[0])
         self.assertTrue(ok(datetime(2026, 11, 14, 12, 40), False)[0])  # Saturday
 
+    def test_no_package_is_installed_at_23_40(self):
+        """S207: KARARLAR 27a (1) and Y8 line 117 keep the 23:40 install closed on every day."""
+        for session_day in (True, False):
+            self.assertFalse(self.g.window_ok(datetime(2026, 12, 30, 23, 40), session_day)[0])
+            self.assertTrue(self.g.window_ok(datetime(2026, 12, 30, 22, 40), session_day)[0])
+
+    def test_a_merge_is_refused_when_a_fast_or_slow_ci_lands_in_a_closed_slot(self):
+        ok = self.g.merge_window
+        self.assertTrue(ok(datetime(2026, 12, 30, 19, 31), lambda d: True)[0])
+        self.assertTrue(ok(datetime(2026, 12, 30, 21, 45), lambda d: True)[0])  # the evening's written limit
+        self.assertFalse(ok(datetime(2026, 12, 30, 22, 5), lambda d: True)[0])  # 40 min of CI: 23:40
+        self.assertFalse(ok(datetime(2026, 12, 30, 22, 30), lambda d: True)[0])  # 25 min of CI: 23:40
+        self.assertFalse(ok(datetime(2026, 12, 30, 23, 18), lambda d: True)[0])  # 20 min of CI: 23:40
+        self.assertTrue(ok(datetime(2026, 12, 30, 23, 30), lambda d: True)[0])  # the next morning 07:40
+        self.assertFalse(ok(datetime(2026, 12, 30, 8, 10), lambda d: True)[0])  # 40 min of CI: 09:40, session
+        self.assertTrue(ok(datetime(2026, 12, 30, 7, 50), lambda d: True)[0])
+        self.assertTrue(ok(datetime(2027, 1, 2, 11, 0), lambda d: False)[0])  # Saturday
+        self.assertFalse(ok(datetime(2027, 1, 2, 22, 30), lambda d: False)[0])  # Saturday, 23:40
+
     def test_installs_are_version_changes_on_the_day(self):
         log = ["2026-11-09 20:00:00 | INFO | bot.application | QuantBIST v0.99.107 Telegram bot started (x).",
                "2026-11-10 08:00:00 | INFO | bot.application | QuantBIST v0.99.108 Telegram bot started (x).",
