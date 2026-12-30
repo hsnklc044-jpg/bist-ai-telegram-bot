@@ -12,6 +12,8 @@ gate (a failure stops before the live folder changes):
    (scripts/kurulum_kurali.py, shared with the release gate); asked again after step 5.
 1. The newest commit of the branch whose CI run succeeded (GitHub API); its version must be
    newer than the installed one, else nothing to do. A red or running CI is never installed.
+   S235: no install while a stop flag exists (the owner's data/otonom_dur.flag or the automatic brake's
+   cikti/otonom_dur.flag); asked again after step 5 and right before the bot's stop. Told once per flag.
    S140: the release gate must have recorded exactly this commit (cikti/kapi_onay.jsonl of the
    tools folder); without the record nothing is installed and the owner is told once.
    A git clone is checked and fetched here, while the bot runs: right branch, clean tree,
@@ -364,6 +366,57 @@ def closed_hour(now: datetime, start: bool = True) -> str | None:
 INSTALL_TIME = timedelta(minutes=5)  # packages, snapshot, stop, merge and the 45 s wait of start_bot
 
 
+def flag_paths() -> tuple[Path, Path]:
+    """The release gate's STOP_FLAGS (S235; read at call time: PROJECT and HOME may differ in tests)."""
+
+    return PROJECT / "data" / "otonom_dur.flag", HOME / "QuantBIST-araclar" / "cikti" / "otonom_dur.flag"
+
+
+def stop_flags() -> dict[str, str]:
+    """{path: its name in the message} of the flags that exist; a path that cannot be read counts as a flag."""
+
+    found = {}
+    for path in flag_paths():
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            found[str(path)] = f"{path.parent.name}/{path.name} okunamadı ({type(exc).__name__}), var sayıldı"
+        else:
+            found[str(path)] = f"{path.parent.name}/{path.name}"
+    return found
+
+
+FLAGS_NAME = "bayrak_bildirimi.json"  # S235: the flags the owner was told about, while they exist
+
+
+def told_flags() -> set[str]:
+    try:
+        return set(json.loads((AUTO / FLAGS_NAME).read_text(encoding="utf-8"))["yollar"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return set()
+
+
+def remember_flags(paths: set[str]) -> None:
+    (AUTO / FLAGS_NAME).write_text(json.dumps({"yollar": sorted(paths)}, ensure_ascii=False), encoding="utf-8")
+
+
+def flagged() -> tuple[str | None, set[str] | None]:
+    """S235: (why no install may run, the flags to remember once the owner is told); the second is None when every flag
+    was told before. A flag that is gone is forgotten, so the next one is news."""
+
+    present, told = stop_flags(), told_flags()
+    if told - set(present):
+        try:
+            remember_flags(told & set(present))
+        except OSError as exc:
+            log(f"bayrak bildirimi kaydı yenilenemedi: {exc}")
+    if not present:
+        return None, None
+    return f"durdurma bayrağı var ({'; '.join(present.values())})", set(present) if set(present) - told else None
+
+
 def approval_record() -> Path:
     """Where the release gate leaves its record (read at call time: HOME may differ in tests)."""
 
@@ -606,6 +659,7 @@ def _main(argv: list[str]) -> int:
     (AUTO / "logs").mkdir(parents=True, exist_ok=True)
     summary = "bilinmiyor"
     unapproved, failed, stopped = None, None, False
+    news = None  # S235: stop flags the owner has not heard of
     code = 1
     try:
         if restart:  # B-041: the watchdog; a manual --no-restart run (and the tests) never starts the bot
@@ -619,6 +673,11 @@ def _main(argv: list[str]) -> int:
         why = closed_hour(datetime.now())
         if why:
             summary = f"BEKLİYOR: {why}; bir sonraki çalışmada denenecek."
+            code = 0
+            return code
+        why, news = flagged()  # S235: after the watchdog, so a dead bot is started under a flag too
+        if why:
+            summary = f"BEKLİYOR: {why}; bayrak kalkınca sonraki çalışmada denenecek."
             code = 0
             return code
         installed = version_of((PROJECT / "core" / "__init__.py").read_text(encoding="utf-8"))
@@ -724,6 +783,11 @@ def _main(argv: list[str]) -> int:
             summary = f"BEKLİYOR: v{latest} deneme kopyasından geçti ama {why}; sonraki uygun çalışmada kurulacak."
             code = 0
             return code
+        why, news = flagged()  # S235: a flag set during the trial copy; the live packages are not touched either
+        if why:
+            summary = f"BEKLİYOR: v{latest} deneme kopyasından geçti ama {why}; bayrak kalkınca kurulacak."
+            code = 0
+            return code
 
         if packages_changed:
             pip = run([str(PYTHON), "-m", "pip", "install", "-q", "-r", str(src / "requirements.lock")], cwd=PROJECT, timeout=1800)
@@ -735,6 +799,12 @@ def _main(argv: list[str]) -> int:
         snapshot = HOME / f"QuantBIST_onceki_v{installed}_{stamp}"
         robocopy(PROJECT, snapshot, [".env"], SNAPSHOT_EXCLUDE_DIRS)
 
+        why, news = flagged()  # S235: the last look; from the stop on the run always finishes, so the bot never stays closed
+        if why:
+            summary = (f"BEKLİYOR: v{latest} kurulmak üzereydi ama {why}; bayrak kalkınca kurulacak."
+                       + (" Canlı ortamda paketler güncellendi." if packages_changed else ""))
+            code = 0
+            return code
         if restart:
             stopped = True  # from here on every way out starts the bot again, an unexpected error too
             stop_bot()  # S159: only now; the install is certain and the commit is already fetched
@@ -795,16 +865,18 @@ def _main(argv: list[str]) -> int:
         except OSError as exc:  # a full disk: the owner must still hear the result
             print(f"günlük yazılamadı: {exc}")
         print("ÖZET: " + summary)
-        sent = should_notify(summary) and not repeat and notify(summary)
+        sent = (should_notify(summary) or news) and not repeat and notify(summary)
         if len(LOG) > end:  # S228: the lost notice goes into the same file, above the summary
             LOG[:] = [*LOG[:end - 1], *LOG[end:], LOG[end - 1]]
             try:
                 log_file.write_text("\n".join(LOG) + "\n", encoding="utf-8")
             except OSError as exc:
                 print(f"günlüğe yazılamadı: {exc}")
-        if sent and (kind or unapproved or failed):
+        if sent and (kind or unapproved or failed or news):
             try:
-                if kind:
+                if news:
+                    remember_flags(news)
+                elif kind:
                     remember_refusal(kind)
                 elif unapproved:
                     remember_unapproved(unapproved)
