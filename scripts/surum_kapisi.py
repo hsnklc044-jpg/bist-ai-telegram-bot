@@ -281,22 +281,27 @@ def approval_record() -> Path:
     return kural.approval_record(OUT)
 
 
-def owner_decision(number: str) -> bool:
-    """KARARLAR has a row with this number (cikti/koordinator/KARARLAR.md, "| 33 | ...")."""
+def owner_decision(number: str, sha: str) -> bool:
+    """KARARLAR (cikti/koordinator/KARARLAR.md) has a row of this number, "| 33 | ..." or its later addition
+    "| 33 ek | ...", with both the word "istisna" and the first 7 characters of the commit: a decision about
+    something else, or an exception for another commit, opens nothing."""
 
     try:
         text = (OUT / "koordinator" / "KARARLAR.md").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return False
-    return number.isdigit() and any(line.startswith(f"| {number} |") for line in text.splitlines())
+    return number.isdigit() and any(re.match(rf"\| {number}( ek( \d+)?)? \|", line) and "istisna" in line
+                                    and sha[:7] in line for line in text.splitlines())
 
 
-def alone_ok(alone: list[str], sha: str, at: datetime) -> tuple[bool, str]:
+def alone_ok(alone: list[str], sha: str, at: datetime, changed: list[str] = ()) -> tuple[bool, str]:
     """--onay-yaz: an ALONE package's own conditions (skill surum-kapisi, "Paket dışı")."""
 
     drilled, text = _drill(sha)
     late = [f for f in alone if f in WEEKEND and at.weekday() < 5]
+    other = [f for f in changed if f not in alone and not f.startswith(("tests/", "docs/"))]  # for the reader only
     return drilled and not late, (f"{alone} tek başına; dr-drill {text}"
+                                  + (f"; pakette başka kod da var: {other}" if other else "")
                                   + (f"; {late} yalnız hafta sonu kurulur" if late else ""))
 
 
@@ -336,8 +341,8 @@ def write_record(sha: str, closed: list[str], decision: str | None) -> int:
     if closed:
         if decision is None:
             return 1
-        if not owner_decision(decision):
-            print(f"❌ KARARLAR {decision} bulunamadı; onay kaydı yazılmadı")
+        if not owner_decision(decision, sha):
+            print(f"❌ KARARLAR {decision} satırında 'istisna' sözü ve {sha[:7]} birlikte bulunamadı; onay kaydı yazılmadı")
             return 1
         if not set(closed) <= set(EXCEPTED):
             print(f"❌ sahip kararı bu satırları kapsamaz: {[c for c in closed if c not in EXCEPTED]}; kayıt yazılmadı")
@@ -441,7 +446,7 @@ def main(argv: list[str]) -> int:
     check("6 zincir ileri sarılabilir", ff, f"{base[:7]} → {sha[:7]}")
     changed = _git("diff", "--name-only", base, sha, cwd=here).splitlines()
     alone = alone_files(changed)
-    ok, detail = alone_ok(alone, sha, at) if alone and record else (not alone, alone or "yok")
+    ok, detail = alone_ok(alone, sha, at, changed) if alone and record else (not alone, alone or "yok")
     check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", ok, detail)
 
     power = power_state(_ac_line_status())
