@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.202 – 30.12.2026 (S6, S11, S124: 20:00 denetimi yeni sorunu gizlemez; GitHub'a ulaşılamazsa tek satır gelir)
+- 20:00 uyarısı bir denetimin adını ve rengini hatırlıyordu: aynı denetimde süren bir sorun varken çıkan yeni sorun 3 güne kadar haber verilmeyebiliyordu. Artık her sorun ayrı hatırlanır; yeni sorun aynı akşam gelir, süren sorun eskisi gibi 3 günde bir yinelenir.
+- GitHub araştırma denetimi 'bilinmiyor'a düşerse 20:00'de tek satır gelir (sahibin 28.11.2026 onayı). Aynı durum 3 gün içinde yeniden yazılmaz.
+- Kurulum akşamı eski uyarılar yeniden gelmez: eski kayıt dosyası okunur, tarihleri korunur.
+- Denetimlerin kendisi, renkleri, eşikleri, veri ve ölçüm değişmedi.
+- Doğrulama: tests/test_scheduler.py ve ilgili denetim testleri (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.201 – 30.12.2026 (S221: bot açılırken sohbet kimliğini log'a yazmaz; belge ve test onarımları)
 - Botun açılış satırında sohbet kimliği duruyordu; satırı ekrana basan herkes kimliği de basıyordu. Artık satırda yalnız ad ve sürüm var. Sürüm kapısı, 21:00 özeti ve sağlık betikleri satırın yalnız bu bölümünü okur.
 - 21:00 özeti, sürüm başlığının içinde parantez varsa (ör. 'S215 (a)') başlığı yarıda kesiyordu; artık bütün yazar (S190).
