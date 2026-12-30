@@ -124,6 +124,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(forward, "score_log", lambda **kwargs: files.log)
     monkeypatch.setattr(expectations, "load", lambda *args, **kwargs: {})
     monkeypatch.setattr(otonom, "build_summary", lambda now: "ROBOT")
+    # S204: the Saturday files. The series functions bind their real paths as defaults, so its lines are canned
+    monkeypatch.setattr(otonom, "WEEKLY_DIR", tmp_path / "haftalik_slo")
+    monkeypatch.setattr(scheduler, "_weekly_series_lines", lambda now: ["SLO serisi: 1/4"])
     return files
 
 
