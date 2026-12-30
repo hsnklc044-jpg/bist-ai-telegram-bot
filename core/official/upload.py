@@ -21,7 +21,8 @@ are unchanged.
   counted too. The __MACOSX folder Apple's zip tool adds is never unpacked.
 - Every file is checked in the temporary folder by the importer's own reader (prices.read_file with the K-84 header
   rules, indices.read_file): a refused header, no data row or a date the reader cannot read refuses the file (such a
-  date would stop the night's import). A refused file never reaches the inbox.
+  date would stop the night's import), and so does a row the import could not store (_importable). A refused file
+  never reaches the inbox.
 - Saving: a copy next to the target under a .tmp name the importers never read, then a hard link to the final name,
   which never replaces a file (a rename where hard links are missing), so the importer never sees half a file. A file
   already there with the same bytes is "zaten var" and left untouched (not read again); with other bytes it is kept
@@ -35,6 +36,7 @@ are unchanged.
 from __future__ import annotations
 
 import filecmp
+import math
 import os
 import re
 import shutil
@@ -42,6 +44,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -55,6 +58,7 @@ MAX_DOCUMENT = 20_000_000  # what Telegram lets a bot download (telegram.constan
 MAX_TOTAL = 200_000_000  # a zip's files unpacked; a month's price file is 30-50 MB
 MAX_RATIO = 100  # unpacked / packed size of one zip member; a CSV file packs about 5-15 times
 MAX_MEMBERS = 50  # zip entries; a month's files are a handful
+MAX_CODES = 10_000  # shares in one day; the exchange has about 600
 FIRST_YEAR = 1986  # Borsa İstanbul's first trading year; the DataStore files start in 1988
 REASON_LIMIT = 300  # characters of a refusal reason in the chat (the importer lists every unknown column)
 STALE_TEMP = 3600  # seconds: an older .gelen-*.tmp in an inbox folder was left by a power cut (a save takes seconds)
@@ -337,6 +341,7 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
         raise _Refused(got.rejected)  # the importer's own words, e.g. "bilinmeyen başlık (yeni sistem): ..."
     if not got.rows:
         raise _Refused("içe aktarıcının okuyacağı veri satırı yok")
+    _importable(got.rows)
     months = sorted({f"{row.day:%Y%m}" for row in got.rows})
     if kind.what == "fiyat":
         if months != [kind.month]:
@@ -353,6 +358,20 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
             raise _Refused(f"{where} {given} diyor, ama tarihleri {month} ayının")
     _half_problem(kind, month)
     return indices.INBOX / month / kind.canonical, month, _rows(got, "endeks-gün")
+
+
+def _importable(rows) -> None:
+    """What the readers let through but import_folder could not store: that file would stop the import every night,
+    and the files after it would never be read. The prices are the readers' own check (S106); the volume and the
+    quantity are NOT NULL columns, and SQLite writes NaN as NULL (an infinite one it would keep: no number either)."""
+
+    for row in rows:
+        if not (math.isfinite(row.value) and math.isfinite(getattr(row, "quantity", 0.0))):  # an index has no quantity
+            raise _Refused(f"{row.code} {row.day:%d.%m.%Y} satırında hacim ya da miktar geçerli bir sayı değil")
+    # prices.import_folder asks for a day's codes in one query; SQLite takes 32,766 values there
+    most = max(Counter(day for _, day in {(row.code, row.day) for row in rows}).values())
+    if most > MAX_CODES:
+        raise _Refused(f"bir günde {_count(most)} hisse var (en çok {_count(MAX_CODES)})")
 
 
 def _rows(got, unit: str) -> str:
@@ -382,7 +401,9 @@ def _label(path: Path) -> str:
 
 def _month_files(kind: _Kind, month: str) -> list[Path]:
     """The files the importer reads as this month's, under any name (its own patterns: prices.import_folder takes
-    every *.csv, indices.import_folder every folder's _wanted file), in the same half for November 2015."""
+    every *.csv, indices.import_folder every folder's _wanted file), in the same half for November 2015. A price file
+    copied by hand without the month in its name (kasim.csv) is not seen: both are then read, the later name's rows
+    stand (one row a share and day) and the import logs the overlap."""
 
     if kind.what == "fiyat":
         found = [p for p in prices.INBOX.glob("*.csv") if month in p.name]
