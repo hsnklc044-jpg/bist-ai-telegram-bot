@@ -19,6 +19,7 @@ the lock is always removed); the log file is written with the summary as its las
 
 import importlib.util
 import io
+import json
 import os
 import time
 import zipfile
@@ -78,6 +79,7 @@ class World:
         self.branch, self.dirty = gun.BRANCH, ""
         self.start_results = [True]
         self.crash_in_backup = False
+        self.approved = True  # S140: the gate recorded this commit
 
     # -- fakes --------------------------------------------------------------------------------
     def proc(self, rc=0, out=""):
@@ -164,12 +166,12 @@ class World:
         m.setattr(g, "bot_processes", lambda: [4242])
         m.setattr(g, "notify", lambda summary: self.notices.append(summary))
         m.setattr(g.time, "sleep", lambda s: None)  # with_network waits 30/60/120 s on a network error
-        clock = self.clock
+        world = self
 
         class Clock(datetime):
             @classmethod
             def now(cls, tz=None):
-                return clock
+                return world.clock  # read at call time: a test may move the clock during a run
 
         m.setattr(g, "datetime", Clock)
 
@@ -179,6 +181,10 @@ class World:
 
     def run(self, *argv):
         self.install()
+        if self.approved:
+            record = self.home / "QuantBIST-araclar" / "cikti" / "kapi_onay.jsonl"
+            record.parent.mkdir(parents=True, exist_ok=True)
+            record.write_text(json.dumps({"sha": self.sha, "durum": "onay"}) + "\n", encoding="utf-8")
         code = gun.main(list(argv))
         out = self.capsys.readouterr().out
         summary = next((ln[len("ÖZET: "):] for ln in reversed(out.splitlines()) if ln.startswith("ÖZET: ")), "")
