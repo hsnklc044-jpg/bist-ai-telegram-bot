@@ -206,6 +206,14 @@ def test_a_second_run_of_the_same_evening_keeps_the_window(healthy):
     assert saved()["pencere_basi"] == "2026-12-29T21:00:00+03:00"
 
 
+def test_a_second_run_keeps_the_start_of_a_previous_summary_that_ran_late():
+    """Only the first run's file knows 22:10; the outbox alone would say 21:00."""
+
+    message("2026-12-29 22:10:03")
+    state(zaman="2026-12-30T21:00:00+03:00", pencere_basi="2026-12-29T22:10:00+03:00")
+    assert saglik_satiri.window(NOW + timedelta(minutes=5)) == at("2026-12-29 22:10:00")
+
+
 # --- field 1: lost messages -------------------------------------------------------------------------------------
 
 
@@ -281,6 +289,12 @@ def test_a_broken_line_older_than_the_window_is_ignored():
     assert lost().state == GREEN
 
 
+def test_a_unicode_line_separator_in_a_message_is_no_broken_line():
+    message("2026-12-29 21:00:04")
+    outbox.record("bot", f"a{chr(0x2028)}b{chr(0x85)}c", True, now=at("2026-12-30 10:00:00"), archive=False)
+    assert lost().state == GREEN
+
+
 def test_a_window_longer_than_the_outbox_keeps_is_unverified():
     message("2026-11-20 21:00:04")
     message("2026-12-30 18:32:00", "günlük rapor")
@@ -306,6 +320,12 @@ def test_no_finished_report_of_the_due_day_is_red(stamp, status):
     report(stamp, status)
     field = saglik_satiri.last_report(NOW)
     assert field.state == RED and field.text.endswith(" (30.12 raporu gitmedi)")
+
+
+def test_a_run_dated_after_the_summary_proves_nothing():
+    report("2026-12-29 18:30:05", day=BEFORE)
+    report("2026-12-30 23:00:00")
+    assert saglik_satiri.last_report(NOW).state == RED
 
 
 def test_only_failed_runs_are_red_without_a_last_report():
@@ -421,6 +441,7 @@ def test_an_install_before_the_previous_summary_is_not_shown():
 
 @pytest.mark.parametrize("log", [
     [],
+    ["2026-12-30 03:55:00,001 | INFO | x | y"],  # rotated away: an install before 03:55 would not be seen
     [start_line("2026-12-30 07:00:00", "0.99.200")],  # the log begins after the previous summary
     ["2026-12-20 08:00:00,001 | INFO | x | y", start_line("2026-12-30 07:00:00", "0.99.200")],  # from which version?
 ])
