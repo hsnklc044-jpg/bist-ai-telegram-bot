@@ -39,4 +39,4 @@ KRİTİK SLO, canlı klasörde beklenmeyen değişiklik, güncelleyicinin üst �
 iki kez düzeltememek otomatik frendir: `cikti\otonom_dur.flag` yaz, dur, kullanıcıya tek paragraf yaz. Fren
 bayrağını yalnız kullanıcı kaldırır.
 
-Geri alma paketi daha YÜKSEK bir sürüm numarası taşır (`pyproject.toml`, `core/__init__.py`, `CHANGELOG.md`); eşit ya da düşük sürümü güncelleyici "GÜNCEL" sayar ve kurmaz. Tam test, CI ve kapı aynen geçerlidir.
+Geri alma paketi daha YÜKSEK bir sürüm numarası taşır (`pyproject.toml`, `core/__init__.py`, `CHANGELOG.md`); eşit ya da düşük sürümü güncelleyici "GÜNCEL" sayar ve kurmaz. Tam test, CI ve kapı aynen geçerlidir. Geri dönüşün nedeni kapının 2. ya da 3. satırını kapatıyorsa istisnayı yalnız sahip verir (örnek: KARARLAR 33).

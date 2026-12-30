@@ -68,10 +68,10 @@ def requery_quality(now: datetime, get=None) -> tuple[SloResult | None, str]:
                                        "created": f"<={now.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"}, timeout=10)
         response.raise_for_status()
         runs = response.json().get("workflow_runs", [])
+        before = [r for r in runs if r.get("status") == "completed"
+                  and datetime.fromisoformat(r["run_started_at"].replace("Z", "+00:00")) < now]
     except Exception as exc:  # noqa: BLE001 - not asked: stays unknown
         return None, f"K-92 yeniden sorgu yapılamadı ({type(exc).__name__})"
-    before = [r for r in runs if r.get("status") == "completed"
-              and datetime.fromisoformat(r["run_started_at"].replace("Z", "+00:00")) < now]
     if not before:
         return None, "K-92 yeniden sorgu: ölçümden önce çalışma yok"
     last = max(before, key=lambda r: r["run_started_at"])

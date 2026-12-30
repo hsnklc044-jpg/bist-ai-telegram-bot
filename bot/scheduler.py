@@ -542,7 +542,8 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             from core.infrastructure import outbox
 
             try:  # B-002: a summary that is not sent never holds back the S4 messages
-                with outbox.source("robot özeti"):
+                # its own label: the health line's next window begins at a real summary (S226)
+                with outbox.source("robot özeti" if built else "robot özeti (hazırlanamadı)"):
                     await context.bot.send_message(chat, text)
             except Exception as exc:  # noqa: BLE001 - raised below
                 failed = exc

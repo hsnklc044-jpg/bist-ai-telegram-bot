@@ -404,7 +404,7 @@ def quality(now: datetime, get=None, sleep=None, cache: Path | None = None) -> S
     if not runs:
         return SloResult(name, UNKNOWN, None, "tamamlanmış CI çalışması yok")
     last = runs[0]
-    text = f"son CI {started:%d.%m %H:%M} ({last.get('head_sha', '')[:7]}): {last.get('conclusion')}"
+    text = f"son CI {started:%d.%m %H:%M} ({str(last.get('head_sha') or '')[:7]}): {last.get('conclusion')}"
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"asked": f"{now.astimezone(ISTANBUL):%d.%m %H:%M}", "text": text},
