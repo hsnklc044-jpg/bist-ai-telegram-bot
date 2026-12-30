@@ -23,6 +23,10 @@ Conditions (all required):
    failed the 17.11 20:40 and 21:40 installs). Every run appends its power state to cikti/kapi_guc.csv.
 Also: no stop flag, no local change in the live folder, the chain is a fast-forward, and a change to the
 updater, backup, restore or personal record format never goes in a package (asked, installed alone).
+S143: a fetch that fails or passes FETCH_TIMEOUT closes the gate (rows 5-7 would judge the remote's old state), and
+so does a git command whose failure would read as "clean". A push that passes PUSH_TIMEOUT has an unknown result.
+Exit codes: 0 open (merged with --birlestir), 1 closed, 2 refused before the checks, 3 push result unknown;
+a push that git reports as failed returns git's own code.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -46,6 +51,7 @@ LOCK = OUT / "birlestirme.lock"
 MAX_INSTALLS = 4
 CI_MINUTES = 25
 CI_RANGE = (13, CI_MINUTES, 50)  # S207: the bot branch's CI took 22-36 minutes (24.12-29.12.2026), 14 on 15.12
+FETCH_TIMEOUT, PUSH_TIMEOUT = 60, 120  # seconds (S143); both take a few seconds on a working line
 UPDATER_FIRST, UPDATER_LAST = 7, 23  # "QuantBIST Guncelle": 07:40 then hourly for 16 hours
 ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup.py", "core/infrastructure/csvfiles.py",
          "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
@@ -228,6 +234,28 @@ def _git(*args, cwd=LIVE) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
 
+def _git_or_none(*args, cwd=LIVE) -> str | None:
+    """Like _git, but None when git fails: for a command whose empty output is good news (S143)."""
+
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _run_limited(command: list[str], cwd, timeout: float) -> tuple[int | None, str]:
+    """(exit code, output) of a network command; the code is None when it did not end in `timeout` seconds.
+
+    The output goes to a file, not a pipe: killing git leaves its git-remote-https alive with the pipe open, and
+    subprocess.run would then read that pipe on Windows until the helper ends, past any time limit."""
+
+    with tempfile.TemporaryFile() as out:
+        try:
+            code = subprocess.run(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        out.seek(0)
+        return code, out.read().decode("utf-8", errors="replace").strip()
+
+
 def resolve_full_sha(sha: str, cwd=None) -> str | None:
     """Short SHA -> full SHA (GitHub's head_sha filter matches only the full one; finding 8, 19.11.2026)."""
     out = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"],
@@ -319,14 +347,19 @@ def main(argv: list[str]) -> int:
 
     flags = [str(f) for f in STOP_FLAGS if f.exists()]
     check("0 durdurma bayrağı yok", not flags, flags or "yok")
-    dirty = _git("status", "--porcelain", "--untracked-files=no")
-    check("0 canlı klasörde yerel değişiklik yok", not dirty, dirty[:200] or "temiz")
+    dirty = _git_or_none("status", "--porcelain", "--untracked-files=no")
+    check("0 canlı klasörde yerel değişiklik yok", dirty == "",
+          "git status çalışmadı, durum bilinmiyor" if dirty is None else dirty[:200] or "temiz")
 
     ci_ok, ci_text = _ci(sha)
     check("1 tam test + ruff yerelde, CI yeşil", tests_ok and ci_ok,
           f"yerel {'geçti (beyan)' if tests_ok else 'BEYAN YOK'}; CI {ci_text}")
 
-    subprocess.run(["git", "fetch", "-q", "origin", BRANCH], cwd=here)
+    code, text = _run_limited(["git", "fetch", "-q", "origin", BRANCH], here, FETCH_TIMEOUT)
+    if code != 0:  # a row only when it fails
+        why = f"{FETCH_TIMEOUT} sn içinde bitmedi" if code is None else f"başarısız (çıkış {code})"
+        check("0 uzak bot dalı güncel", False,
+              f"git fetch {why}; 5, 6 ve 7. satırlar eski bilgiye dayanıyor" + (f": {' '.join(text.split())[:200]}" if text else ""))
     head = _git("rev-parse", "HEAD")
     version = re.search(r'^version = "([^"]+)"', _git("show", "HEAD:pyproject.toml"), re.M).group(1)
     log = read_bot_log(LIVE / "logs")
@@ -365,9 +398,10 @@ def main(argv: list[str]) -> int:
 
     ff = subprocess.run(["git", "merge-base", "--is-ancestor", tip, sha], cwd=here).returncode == 0
     check("6 zincir ileri sarılabilir", ff, f"{tip[:7]} → {sha[:7]}")
-    changed = _git("diff", "--name-only", tip, sha, cwd=here).splitlines()
-    alone = alone_files(changed)
-    check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", not alone, alone or "yok")
+    changed = _git_or_none("diff", "--name-only", tip, sha, cwd=here)
+    alone = alone_files((changed or "").splitlines())
+    check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", changed is not None and not alone,
+          "git diff çalışmadı, değişen dosyalar bilinmiyor" if changed is None else alone or "yok")
 
     power = power_state(_ac_line_status())
     record_power(OUT / "kapi_guc.csv", f"{datetime.now():%Y-%m-%d %H:%M}", sha[:7], power)
@@ -387,13 +421,16 @@ def main(argv: list[str]) -> int:
         return 1
     try:
         os.write(fd, f"{datetime.now():%Y-%m-%d %H:%M} {sha}\n".encode())
-        push = subprocess.run(["git", "push", "origin", f"{sha}:refs/heads/{BRANCH}"], cwd=here,
-                              capture_output=True, text=True)
-        print(push.stdout + push.stderr)
-        if push.returncode == 0:
+        code, text = _run_limited(["git", "push", "origin", f"{sha}:refs/heads/{BRANCH}"], here, PUSH_TIMEOUT)
+        print(text)
+        if code is None:
+            print(f"❌ SONUÇ BİLİNMİYOR: git push {PUSH_TIMEOUT} sn içinde bitmedi; {sha[:7]} uzak dala ulaşmış da "
+                  f"olabilir. Yeniden denemeden önce uzak dala bak: git ls-remote origin refs/heads/{BRANCH}")
+            return 3
+        if code == 0:
             prev_file.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
             print(f"BİRLEŞTİ {sha[:7]}; beklenen kurulum {at:%d.%m %H:%M}")
-        return push.returncode
+        return code
     finally:
         os.close(fd)
         LOCK.unlink(missing_ok=True)
