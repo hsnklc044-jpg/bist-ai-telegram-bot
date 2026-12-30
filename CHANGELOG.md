@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.200 – 30.12.2026 (S207: sürüm kapısı 23:40 kurulumuna izin vermez)
+- Kapının 4. satırı 23:40 kurulumunu açık sayıyordu, oysa yazılı kural bu saati kapatıyor. Artık kapı 23:40'ı her gün reddeder; akşamın son kurulumu 22:40'tır.
+- Kapı, kurulum saatini CI 25 dakika sürecek varsayımıyla hesaplıyordu; gerçek süre 22–38 dakika. Artık 20, 25 ve 40 dakika için ayrı ayrı bakar; biri kapalı saate düşerse birleştirme reddedilir.
+- Yalnız sıkılaştırır: önceden reddedilen hiçbir birleştirme kabul edilmez. Bot, mesajlar, veri, ölçüm ve eşikler değişmedi.
+- Doğrulama: tests/test_claude_rules.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.199 – 29.12.2026 (S215 (b): 01.01.2027 BIST 100 değişikliği)
 - Duyuru 15665: giren ARDYZ, ATATP, GSRAY, ORZAX, RYGYO, SARKY, SKBNK, SMRTG, YEOTK; çıkan AKCNS, ASTOR, BTCIM, ECZYT, EGEEN, ISDMR, KATMR, OTKAR, VESTL. OTKAR ve VESTL sabit listeden çıktı (50 -> 48).
 - `/tara` başlığı artık '01.01.2027 dönemi henüz girilmedi' demez. 5 görünümün ölçüldüğü 117 hisselik liste (`universe.csv`) değişmedi.

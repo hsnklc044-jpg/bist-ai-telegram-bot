@@ -15,7 +15,8 @@ Conditions (all required):
    the row; a data problem is caught by row 3's data freshness SLO);
 3. no SLO is worse than at the previous install (cikti/slo_son.json);
 4. the install (the updater's next :40 run after CI) is outside 09:40-18:15 and 18:00-20:00 on a session day
-   (weekends and holidays are open all day; the updater runs 07:40-23:40);
+   (weekends and holidays are open all day; the updater runs 07:40-23:40) and never at 23:40 (S207); it is
+   checked for a fast, a usual and a slow CI run (CI_RANGE);
 5. one package at a time (the bot branch equals the live SHA, or has the live version: K-95) and at most 4
    installs a day;
 8. the PC is on mains power; on battery the merge waits (18.11.2026, D.1b: on battery the updater's speed test
@@ -44,6 +45,7 @@ STOP_FLAGS = (LIVE / "data" / "otonom_dur.flag", OUT / "otonom_dur.flag")
 LOCK = OUT / "birlestirme.lock"
 MAX_INSTALLS = 4
 CI_MINUTES = 25
+CI_RANGE = (20, CI_MINUTES, 40)  # S207: the bot branch's CI took 22-38 minutes (24.12-29.12.2026)
 UPDATER_FIRST, UPDATER_LAST = 7, 23  # "QuantBIST Guncelle": 07:40 then hourly for 16 hours
 ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup.py", "core/infrastructure/csvfiles.py",
          "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
@@ -82,6 +84,8 @@ def next_install(merged: datetime, ci_minutes: int = CI_MINUTES) -> datetime:
 
 
 def window_ok(at: datetime, session_day: bool) -> tuple[bool, str]:
+    if at.hour == UPDATER_LAST:  # S207: every day (KARARLAR 27a (1)); the day end must see a healthy install
+        return False, f"{at:%a %d.%m %H:%M} kullanılmaz; akşamın son kurulumu 22:40"
     if not session_day:
         return True, f"{at:%a %d.%m %H:%M} seans günü değil, pencere açık"
     m = at.hour * 60 + at.minute
@@ -90,6 +94,19 @@ def window_ok(at: datetime, session_day: bool) -> tuple[bool, str]:
     if 18 * 60 <= m <= 20 * 60:
         return False, f"{at:%a %d.%m %H:%M} rapor penceresinde (18:00–20:00)"
     return True, f"{at:%a %d.%m %H:%M} seans ve rapor penceresi dışında"
+
+
+def merge_window(merged: datetime, session_day) -> tuple[bool, str]:
+    """window_ok for each CI time of CI_RANGE: a merge is refused if any of them would install in a closed slot.
+    session_day: a function of the date."""
+
+    for minutes in (CI_MINUTES, *CI_RANGE):  # the usual CI first: its text is the row's text when all pass
+        at = next_install(merged, minutes)
+        ok, detail = window_ok(at, session_day(at.date()))
+        if not ok:
+            return False, f"CI {minutes} dk sürerse {detail}"
+    at = next_install(merged)
+    return True, window_ok(at, session_day(at.date()))[1]
 
 
 def read_bot_log(log_dir: Path) -> list[str]:
@@ -331,8 +348,9 @@ def main(argv: list[str]) -> int:
     sys.path.insert(0, str(LIVE))
     from core.market.calendar import is_session_day
 
-    at = next_install(datetime.now())
-    ok, detail = window_ok(at, is_session_day(at.date()))
+    now = datetime.now()
+    at = next_install(now)
+    ok, detail = merge_window(now, is_session_day)
     check("4 kurulum zamanı", ok, detail)
 
     tip = _git("rev-parse", f"origin/{BRANCH}", cwd=here)
