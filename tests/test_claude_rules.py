@@ -66,7 +66,13 @@ class SkillFilesTest(unittest.TestCase):
         self.assertIn("## 5a. Sürüm kapısı ve paketleme", text)
         self.assertIn("günde en fazla 4 kurulum", text)
         self.assertIn("Kuyruk sınırı", text)
-        self.assertIn("kuyruk sınırı", read(ROOT / ".claude" / "skills" / "robot" / "SKILL.md"))
+        # S127: the owner removed the queue and quota limits on 06.12.2026 (KARARLAR 19, 20); the guide says so and
+        # no longer stops on them
+        robot = read(ROOT / ".claude" / "skills" / "robot" / "SKILL.md")
+        self.assertIn("Kuyruk sınırı kalktı", robot)
+        self.assertIn("Kota eşiği kalktı", robot)
+        for gone in ("%70", "%60", "aşıldıysa yeni dal açma"):
+            self.assertNotIn(gone, robot)
 
 
 class GateRulesTest(unittest.TestCase):
