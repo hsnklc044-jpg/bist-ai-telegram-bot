@@ -138,6 +138,8 @@ Deneme kopyasında (ruff, testler) düşen commit, bildirimi Telegram'a gittikte
 
 Bot durdurulduktan sonra beklenmeyen bir hata olursa güncelleyici botu yeniden başlatır; mesajın sonunda "Bot yeniden başlatıldı." ya da "BOT KAPALI, elle bakılmalı." yazar. "BOT KAPALI" görülürse bekçi sonraki :40 çalışmasında bir kez daha dener.
 
+Yeni sürümle bot açılmazsa eski sürüme dönülür. "GERİ ALINDI" yalnız `git reset` başarılıysa ve HEAD eski commit'se yazılır; değilse mesaj "GERİ ALINAMADI" ile başlar, klasördeki gerçek sürümü ve HEAD'i verir, elle bakılmalıdır. "paketleri kaldı" cümlesi, canlı ortamdaki paketlerin eski sürüme dönmediğini söyler.
+
 ### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-kesim-3012`)
 
 Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
