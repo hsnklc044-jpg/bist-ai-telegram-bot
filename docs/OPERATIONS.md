@@ -15,7 +15,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Sabah taramaları | hafta içi 09:30 | `bot/scheduler.py` `MORNING_AT` |
 | Günlük rapor | hafta içi `DAILY_REPORT_AT` (18:30) | `.env`; `bot/scheduler.py` `report_time` |
 | Rapor gözcüsü | hafta içi 20:00 | `bot/scheduler.py` `WATCH_AT` |
-| Yedek telafisi, otonom özet | 21:00 (yedek hafta içi, özet her gün) | `bot/scheduler.py` `BACKUP_AT`, `OTONOM_AT` |
+| Yedek telafisi, otonom özet (sağlık satırıyla, §4) | 21:00 (yedek hafta içi, özet her gün) | `bot/scheduler.py` `BACKUP_AT`, `OTONOM_AT` |
 | Resmî fiyat içe aktarma | 02:30 | `core/official/prices.py` `IMPORT_AT` |
 | Portföy sağlığı | cumartesi 10:00 | `bot/scheduler.py` `HEALTH_AT` |
 | Haftalık özet | pazar 18:00 | `bot/scheduler.py` `WEEKLY_AT` |
@@ -120,6 +120,15 @@ Aynı sorun 3 gün içinde tekrar gönderilmez; metindeki tarih ya da sayının 
 | DÜŞÜK | Tatil takvimi, GitHub araştırması |
 
 UYARI durumundaki bir sorun bir seviye düşük sayılır. Örneğin kilitli veritabanı geçici bir durumdur ve YÜKSEK olarak bildirilir; bozuk veritabanı KRİTİK olarak bildirilir.
+
+### 21:00 özetindeki sağlık satırı (S191, K-132 (6))
+
+Robot özetinin başlığının altında tek satırdır: kaybolan mesaj, son rapor, veri günü, kurulan düzeltme. Eşikler: `docs/DECISIONS.md` K-132 (6) EK 30.12.2026.
+
+- 🟢: dört alan da okundu ve hiçbiri kırmızı değil.
+- 🔴: en az bir alan kırmızı ya da "doğrulanmadı". O gün yeni iş yapılmaz, önce onarılır.
+- Bot aynı bilgiyi mesajdan önce `data/saglik_satiri.json`'a yazar. Dosya elle yazılmaz, git'e girmez ve yedeklenmez; silinirse bot ertesi akşam yeniden oluşturur. Tarihi bugün değilse satır doğrulanmamış sayılır.
+- Alan okunamazsa ya da 20 saniyede hazır olmazsa özet beklemez; neden `logs/quantbist.log`'da "Health line" WARNING satırındadır.
 
 ## 5. Güvenli güncelleme
 

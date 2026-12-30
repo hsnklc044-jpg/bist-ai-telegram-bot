@@ -367,6 +367,26 @@ Amaç yeni özellik eklemek değil; sistemi güvenilir kılmak ve 18.12 ölçüm
 
 (6) **Sağlık satırı.** Her akşam 21:00 özetine şu satır eklenir: kaybolan mesaj sayısı, son başarılı rapor saati, veri tazeliği, açık P1 sayısı, o gün kurulan düzeltme. Satır kırmızıysa o günün robot turunda yeni iş yapılmaz; önce onarılır.
 
+**EK 30.12.2026 (S191; (6)'nın eşikleri ve uygulaması; yukarıdaki metin değişmedi).** Onay: sahibin 25.12.2026 kendi yazısı, KARARLAR 38 ("S191 sağlık satırı için 23.12 eşik önerisini (sürüm 2.1) onaylıyorum") ve KARARLAR 39 ("S191 için P1 B olsun; dış kesintide geri alma yapılmasın."). Onaylanan belge: `cikti/koordinator/S191_ESIK_ONERISI_2312.md` (sha256 ed563285dac5c3ac…).
+- **Dört alan.** Açık P1 satırda yoktur ((B) seçeneği); açık P1 haftalık karnede kalır.
+
+| Alan | Kaynak | Kırmızı |
+|---|---|---|
+| Kaybolan mesaj | Bir önceki 21:00 özetinin başlangıcından bu yana `logs/telegram_giden.jsonl`'daki "başarısız" satırlar, kaynağa göre. Dünkü özet gitmediyse o da sayılır. | 1 ve üstü |
+| Son başarılı rapor saati | `logs/runs.csv`; satırda son "gönderildi" kaydının başlama saati | Beklenen seans gününün 18:15'inden sonra başlamış `sent`, `skipped` ya da `holiday` kaydı yoksa |
+| Veri tazeliği | Raporun kullandığı gün ile takvime göre son kesin seans. %98 kuralı (K-129) yalnız XU100 mumu eksikken uygulanır. XU100 verisi tamamen boşsa alan "doğrulanmadı" yazar. | 1 seans ve üstü geride |
+| Kurulan düzeltme | Bir önceki 21:00 özetinden bu yana botun başlangıç satırlarındaki sürüm değişiklikleri. Satır sürümü gösterir, kurulan SHA'yı tam karşılamaz. | Kırmızı yapmaz |
+
+- **Renk.** Satır yalnız yeşil ya da kırmızıdır. Bir alan kırmızıysa satır kırmızıdır. Okunamayan alan "doğrulanmadı" yazılır; yeşil sayılmaz, satır kırmızı olur ve robot için kırmızı gibi işlem görür.
+- **Kayıt.** Bot rengi ve alanları özeti göndermeden önce `data/saglik_satiri.json`'a tarih ve saatle yazar. Dosya yoksa ya da tarihi bugün değilse robot bunu "doğrulanmadı" sayar.
+- **Önceki özetin başlangıcı.** Önce bu dosyadaki saat kullanılır. Dosya yoksa, bozuksa ya da giden mesaj kaydında daha yeni bir özet varsa, son "robot özeti" satırının akşamının 21:00'i alınır. İkisi de yoksa başlangıç bilinmiyor demektir: dün 21:00'den bu yana kayıp varsa alan yine kırmızıdır, kayıp yoksa "doğrulanmadı" yazılır. Pencerede okunamayan bir satır varsa ya da önceki özet kayıtta hiç iz bırakmadıysa (ne "gönderildi" ne "başarısız") kayıpsız pencere de "doğrulanmadı" sayılır.
+- **Kırmızının sonuçları.**
+  - O gün: 22:15 turu yeni iş yapmaz, onarıma başlar. Bitmezse onarım IS_KUYRUGU'nun en üstüne "K-132 (6)" etiketiyle yazılır.
+  - Ertesi gün ((2)): bir önceki akşamdan beri kurulan düzeltme `git revert` ile geri alınır. Neden kurulumla ilgisiz bir dış kesintiyse geri alma yapılmaz; koordinatör nedeni kanıtla yazar (log satırı, kesinti saati). Neden kanıtlanamazsa geri alma yapılır.
+  - Çıkış: dış nedenli kayıp pencere geçince (sonraki 21:00) kendiliğinden yeşile döner. Rapor ya da veri eksikse o eksik giderilince döner.
+  - Sahibin açık sözü bu kuralın önünde gelir.
+- **Kod:** `core/reports/saglik_satiri.py`; testler `tests/test_s191_saglik_satiri.py`.
+
 (7) **Pazar özeti.** Sahibe en fazla 7 satır, şu sırayla:
 - kapanan bulgular;
 - kurulan düzeltmeler;
