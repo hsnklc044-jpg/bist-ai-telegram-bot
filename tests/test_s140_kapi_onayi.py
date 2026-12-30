@@ -14,7 +14,7 @@ The flow runs for real in test_b005_kapi_akisi.py's world. Written before the fi
 
 import json
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
 import pytest
@@ -236,8 +236,9 @@ def test_flags_that_do_not_go_together_are_refused_before_anything_is_checked(wo
 
 def test_the_gate_and_the_updater_share_the_hours_and_the_record(monkeypatch):
     assert kapi.kural is gun.kural and kapi.window_ok is gun.kural.window_ok
-    monkeypatch.setattr(gun, "HOME", Path(kapi.LIVE).parent)
-    assert gun.approval_record() == kapi.approval_record()
+    # C:\Projeler\... is one plain name for Path on Linux (CI), so both sides are read as Windows paths there too
+    monkeypatch.setattr(gun, "HOME", PureWindowsPath(str(kapi.LIVE)).parent)
+    assert gun.approval_record() == PureWindowsPath(str(kapi.approval_record()))
     assert "scripts/kurulum_kurali.py" in kapi.ALONE
 
 
