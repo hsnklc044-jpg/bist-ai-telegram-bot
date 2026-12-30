@@ -17,6 +17,8 @@ import types
 import zipfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("guncelle_b061", ROOT / "scripts" / "guncelle.py")
 g = importlib.util.module_from_spec(spec)
@@ -52,7 +54,12 @@ class Updater:
         monkeypatch.setattr(g, "run", self.run)
         monkeypatch.setattr(g, "robocopy", lambda src, dst, xf, xd: None)
         monkeypatch.setattr(g, "locks_differ", lambda a, b: False)
-        monkeypatch.setattr(g, "notify", self.notified.append)
+        self.delivered = True
+        monkeypatch.setattr(g, "notify", self.notify)
+
+    def notify(self, summary: str) -> bool:
+        self.notified.append(summary)
+        return self.delivered
 
     def fetch(self, url: str) -> bytes:
         if url == g.version_url(self.sha):
@@ -81,6 +88,7 @@ def test_a_failed_release_is_reported_once_and_not_tested_again(tmp_path, monkey
     assert g._main(["--no-restart"]) == 1
     first = summary(capsys)
     assert first.startswith("KURULMADI: v1.0.1 deneme kopyasında başarısız")
+    assert "bu commit yeniden denenmeyecek" in first  # the owner is told that a new commit is needed
     assert u.tests_run() == 1 and u.notified == [first]
 
     u.commands.clear()
@@ -101,6 +109,42 @@ def test_a_newer_green_commit_is_tested_again(tmp_path, monkeypatch, capsys):
     assert g._main(["--no-restart"]) == 1
     assert summary(capsys).startswith("KURULMADI")
     assert u.tests_run() == 2 and len(u.notified) == 2
+
+
+def test_a_failure_whose_message_was_not_sent_is_tested_and_told_again(tmp_path, monkeypatch, capsys):
+    """Review 30.12.2026, Z1: the commit was remembered before the message was tried, so without Telegram the next run
+    said "bildirildi" and the owner never heard that the release was dropped."""
+
+    u = Updater(tmp_path, monkeypatch)
+    u.delivered = False
+    assert g._main(["--no-restart"]) == 1 and g._main(["--no-restart"]) == 1
+    assert u.tests_run() == 2 and len(u.notified) == 2 and not g.failed_path().exists()
+
+    u.delivered = True
+    assert g._main(["--no-restart"]) == 1 and g._main(["--no-restart"]) == 0
+    assert u.tests_run() == 3 and len(u.notified) == 3
+
+
+def test_a_memory_that_cannot_be_written_does_not_hide_the_result(tmp_path, monkeypatch, capsys):
+    u = Updater(tmp_path, monkeypatch)
+    (tmp_path / "otomasyon" / g.FAILED_NAME).mkdir(parents=True)  # OSError on write
+
+    assert g._main(["--no-restart"]) == 1
+    assert u.notified[0].startswith("KURULMADI: v1.0.1 deneme kopyasında başarısız")
+
+
+@pytest.mark.parametrize("bildir, sent", [(0, True), (1, False), (OSError("yok"), False),
+                                          (subprocess.TimeoutExpired("bildir", 120), False)])
+def test_notify_says_whether_the_message_really_went_out(monkeypatch, bildir, sent):
+    """The memories of B-061 and S75 (and S140's) rest on this answer; the flow tests replace notify()."""
+
+    def run(cmd, cwd, timeout=900):
+        if isinstance(bildir, Exception):
+            raise bildir
+        return subprocess.CompletedProcess(cmd, bildir, "", "")
+
+    monkeypatch.setattr(g, "run", run)
+    assert g.notify("KURULMADI: x") is sent
 
 
 def test_the_memory_is_read_safely(tmp_path, monkeypatch):
