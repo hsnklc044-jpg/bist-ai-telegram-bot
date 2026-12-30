@@ -4,9 +4,11 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
+from core.infrastructure.exceptions import PersonalFileError
 from core.ledger.book import Entry
 from core.reports import weekly_series as ws
 from core.reports.daily import performance_index, read_equity, record_equity
@@ -59,11 +61,85 @@ class LateTradeTest(unittest.TestCase):
         self.growth([(date(2026, 12, 22), 10000, 1), (date(2026, 12, 22), 5000, 2)], [])
         self.assertEqual(read_equity(self.path, "real").attrs["last_ids"], {pd.Timestamp("2026-12-22"): 2})
 
+    def test_a_dividend_typed_a_day_late_stays_on_its_own_day(self):
+        # the price already fell on the ex-date, whether or not the dividend was typed (auditor's K-3)
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "dividend", 100, 5.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 9500, 1),
+                           (date(2026, 12, 23), 9500, 2)], entries)
+        self.assertEqual(got, [1.0, 1.0, 1.0])
+
+    def test_rights_typed_a_day_late_leave_no_lasting_loss(self):
+        # 100 shares at 10, 100 new ones at 1: 5.50 after the ex-date; the total must come back to 1.0
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 10.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "rights", 100, 1.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 1000, 1), (date(2026, 12, 22), 550, 1),
+                           (date(2026, 12, 23), 1100, 2)], entries)
+        self.assertEqual(got[-1], 1.0)
+
     def test_the_marks_are_backed_up(self):
         from core.backup import PERSONAL_FILES
         from core.config.paths import EQUITY_LOG_FILE
 
         self.assertIn(EQUITY_LOG_FILE.with_name("equity_log_marks.csv"), PERSONAL_FILES)
+
+
+class DamagedMarksTest(unittest.TestCase):
+    """The marks belong to the real account only (auditor's K-2)."""
+
+    DAMAGED = {"empty": "", "half a row": "date,account,last_id\n2026-12-21,re", "not a number":
+               "date,account,last_id\n2026-12-21,real,x\n"}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "equity_log.csv"
+        self.marks = self.path.with_name("equity_log_marks.csv")
+
+    def damage(self, text):
+        self.path.unlink(missing_ok=True)
+        self.marks.write_text(text, encoding="utf-8")
+
+    def test_the_paper_row_is_written_and_read(self):
+        for name, text in self.DAMAGED.items():
+            with self.subTest(name):
+                self.damage(text)
+                record_equity(self.path, date(2026, 12, 22), "paper", 100000.0, 100000.0, 0.0, 0, last_id=1)
+                self.assertEqual(list(read_equity(self.path, "paper")), [100000.0])
+                self.assertEqual(self.marks.read_text(encoding="utf-8"), text)  # left as it was
+
+    def test_the_paper_row_needs_no_marks_file(self):
+        record_equity(self.path, date(2026, 12, 22), "paper", 100000.0, 100000.0, 0.0, 0, last_id=1)
+        self.assertFalse(self.marks.exists())
+
+    def test_the_real_row_still_stops_before_anything_is_written(self):
+        for name, text in self.DAMAGED.items():
+            with self.subTest(name):
+                self.damage(text)
+                with self.assertRaises(PersonalFileError) as ctx:
+                    record_equity(self.path, date(2026, 12, 22), "real", 10000.0, 0.0, 10000.0, 1, last_id=1)
+                self.assertIn("equity_log_marks.csv", str(ctx.exception))
+                self.assertFalse(self.path.exists())
+
+    def test_the_health_check_names_the_damaged_marks(self):
+        from core.reports import health
+
+        for name, text in self.DAMAGED.items():
+            with self.subTest(name):
+                self.damage(text)
+                record_equity(self.path, date(2026, 12, 22), "paper", 100000.0, 100000.0, 0.0, 0)
+                with mock.patch.object(health, "EQUITY_LOG_FILE", self.path):
+                    readers = {p: r for p, r in health._personal_readers().items() if Path(p).parent == self.path.parent}
+                check = health.personal_files_check(readers)
+                self.assertEqual(check.state, health.CRIT)
+                self.assertIn("equity_log_marks.csv", check.text)
+
+    def test_the_health_check_knows_the_columns(self):
+        from core.config.paths import EQUITY_LOG_FILE
+        from core.reports import health
+
+        self.assertEqual(health.SCHEMAS[EQUITY_LOG_FILE.with_name("equity_log_marks.csv")],
+                         ({"date", "account", "last_id"},))
 
 
 class WeekGapTest(unittest.TestCase):
