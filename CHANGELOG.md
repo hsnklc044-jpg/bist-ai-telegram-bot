@@ -2,6 +2,14 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.204 – 30.12.2026 (S191, S224: 21:00 özetinin başında tek satır sağlık durumu)
+- 21:00 özetinin başlığının altına yeşil ya da kırmızı tek satır gelir: kaybolan mesaj, son rapor, veri günü, kurulan düzeltme (K-132 (6); sahibin 25.12.2026 onayladığı dört alan ve eşikler).
+- Okunamayan alan 'doğrulanmadı' yazar ve satır kırmızı olur; okunamayan bir şey yeşil görünmez. Satır en çok 20 saniye bekler, özeti ve ilk S4 kararını durdurmaz.
+- Aynı bilgi data/saglik_satiri.json dosyasına yazılır; robot buradan okur.
+- Giden mesaj arşivi, içinde özel satır ayırıcı (U+2028 gibi) olan bir mesajı ikiye bölüyordu; artık bütün kalır (S224).
+- Eşikler onaylanan metindeki gibidir; tarama, puanlama, veri ve ölçüm değişmedi.
+- Doğrulama: tests/test_s191_saglik_satiri.py ve tests/test_s224_arsiv_satiri.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.203 – 30.12.2026 (S146, S148, S150, S195: sessiz kalan hatalar log'a iz bırakır)
 - Giden mesaj kopyası yazılamazsa, kayıtlı taramalar okunamazsa, tarama sayacı, seviye bölümü ya da ikinci kur kaynağı başarısız olursa artık log'a bir UYARI satırı düşer. Verilen cevaplar aynı kalır (S146).
 - TCMB'nin TÜFE tablosu okunamazsa bir UYARI satırı yazılır; yeniden denemeyi eskisi gibi sonraki rapor yapar (S148).
