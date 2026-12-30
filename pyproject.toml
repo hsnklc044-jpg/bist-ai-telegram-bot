@@ -8,7 +8,8 @@ requires-python = ">=3.11,<3.12"  # tested on 3.11; see requirements.lock
 line-length = 100
 target-version = "py311"
 # backups, qb, research_workspace: the user's local work folders in the live folder (not in the repo)
-extend-exclude = ["reports", "logs", "data", "backups", "qb", "research_workspace"]
+# "./": only the folder in the root; a bare name also skipped core/reports/ (S123), and "/name" is a disk path
+extend-exclude = ["./reports", "./logs", "./data", "./backups", "./qb", "./research_workspace"]
 
 [tool.ruff.lint]
 select = ["E9", "F", "I", "E402", "B006", "B008"]
