@@ -10,12 +10,8 @@ import subprocess
 
 import pytest
 
-<<<<<<< HEAD
 from tests.test_b005_guncelleyici_akisi import OLD, World, gun
-=======
-from tests.test_b005_guncelleyici_akisi import NEW, OLD, World, gun
 from tests.test_s159_sifirlama_denetimi import Clone
->>>>>>> 3591497 (Test updater second read F1: after a merge that hangs or a reset that fails too, the message hides a mixed folder (red))
 
 CLOSED = "BOT KAPALI, elle bakılmalı"
 
@@ -100,14 +96,6 @@ def test_a_failed_merge_in_a_manual_run_says_nothing_of_the_bot(world):
     world.rc["merge"] = 1
     summary = world.run("--no-restart")[1]
     assert "çalışmaya devam ediyor" in summary and CLOSED not in summary and "start" not in world.kinds()
-<<<<<<< HEAD
-=======
-
-
-def test_a_foreign_edit_and_a_bot_that_does_not_start_name_the_version_in_the_folder(world):
-    world.dirty_after_merge, world.start_results = " M docs/baska.md", [False]  # S228: verified, nothing reset
-    summary = world.run()[1]
-    assert f"Klasörde v{NEW} var, {CLOSED}" in summary and "başlatıldı" not in summary
 
 
 # --- the folder may be mixed (the second read of 30.12.2026, F1) ------------------------------------------------
@@ -149,7 +137,7 @@ def asked_after_the_start(world):
 
 
 @pytest.mark.parametrize("status", [None, "fails", "raises"])
-@pytest.mark.parametrize("starts, told", [([True], "Bot yeniden başlatıldı."), ([False], CLOSED)])
+@pytest.mark.parametrize("starts, told", [([True], "Bot yeniden başlatıldı."), ([False], f"{CLOSED}.")])
 def test_an_error_that_leaves_a_mixed_folder_says_so_after_the_bot_is_started(world, starts, told, status):
     spoil(world, "merge", status)
     world.start_results = list(starts)
@@ -161,7 +149,7 @@ def test_an_error_that_leaves_a_mixed_folder_says_so_after_the_bot_is_started(wo
 
 
 @pytest.mark.parametrize("status", [None, "fails", "raises"])
-@pytest.mark.parametrize("starts, told", [([True], "var, bot onunla başlatıldı."), ([False], f"var, {CLOSED}")])
+@pytest.mark.parametrize("starts, told", [([True], "var, bot onunla başlatıldı."), ([False], f"var, {CLOSED}.")])
 def test_a_reset_that_fails_too_is_not_told_as_the_old_version_running(world, starts, told, status):
     world.rc["merge"], world.start_results = 1, list(starts)
     spoil(world, "reset", status)  # git status answers until the reset: only the note's own question fails
@@ -187,4 +175,3 @@ def test_the_note_on_real_git(tmp_path, monkeypatch):
     assert gun.folder_note() == f" {MIXED}"
     monkeypatch.setattr(gun, "PROJECT", tmp_path / "yok")  # no such folder: git cannot even start
     assert gun.folder_note() == f" {MIXED}"
->>>>>>> 3591497 (Test updater second read F1: after a merge that hangs or a reset that fails too, the message hides a mixed folder (red))
