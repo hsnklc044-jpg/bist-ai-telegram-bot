@@ -149,7 +149,7 @@ Güncelleyici, CI'ı yeşil bir commit'i ancak sürüm kapısı tam o SHA'yı on
 ### Deneme kopyasında düşen commit (denetim B-061; güncelleyici paketiyle gelir)
 
 Deneme kopyasında (ruff, testler) düşen commit, bildirimi Telegram'a gittikten sonra **bir daha denenmez**; neden geçici olsa bile (pil, kararsız test). Sonraki çalışmalar "ATLANDI" ile sessizce biter, bot çalışmaya devam eder. Bildirim gitmezse aynı commit sonraki saatte yeniden denenir ve yeniden bildirilir. Çare iki tanedir:
-- düzeltmeyi taşıyan yeni bir commit (aynı sürüm numarasıyla da olur), ya da
+- düzeltmeyi taşıyan yeni bir commit (aynı sürüm numarasıyla da olur). Düşen sürüm bot dalında beklediği için kapı satır 5 ❌ verir ve düzeltmeyi geçirmez; sahibin yazılı istisnası gerekir (`--onay-yaz --sahip-karari N`). Ya da:
 - neden giderildiyse `C:\Projeler\QuantBIST_otomasyon\basarisiz_surum.json` o klasörden kaldırılır; sonraki uygun :40 çalışması aynı commit'i baştan dener.
 
 Bot durdurulduktan sonra beklenmeyen bir hata olursa güncelleyici botu yeniden başlatır; mesajın sonunda "Bot yeniden başlatıldı." ya da "BOT KAPALI, elle bakılmalı." yazar. "BOT KAPALI" görülürse bekçi sonraki :40 çalışmasında bir kez daha dener.
