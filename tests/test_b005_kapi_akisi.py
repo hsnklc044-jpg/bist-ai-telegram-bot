@@ -481,3 +481,26 @@ def test_a_critical_slo_prints_the_brake_line(world):
 
     assert "FREN: KRİTİK SLO ['Veri tazeliği']" in text
     assert code == 1  # a critical SLO is also a worse SLO: row 3 closes
+
+
+def test_a_renamed_updater_or_backup_file_is_still_an_exception(tmp_path):
+    """S223: git names a renamed file only by its new name unless told not to, so moving scripts/guncelle.py away
+    left row 7 at "yok". A real git repo, no network."""
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp_path,
+                              check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+    git("init", "-q")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "guncelle.py").write_text("print('updater')\n" * 20, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "one")
+    before = git("rev-parse", "HEAD")
+    git("mv", "scripts/guncelle.py", "scripts/yeni_ad.py")
+    git("commit", "-q", "-m", "two")
+
+    changed = kapi.changed_files(before, git("rev-parse", "HEAD"), tmp_path)
+
+    assert kapi.alone_files(changed) == ["scripts/guncelle.py"]
+    assert kapi.changed_files("0" * 40, before, tmp_path) is None  # git failed: unknown, never "no files"
