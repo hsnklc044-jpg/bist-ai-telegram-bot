@@ -402,3 +402,104 @@ class TestRefused:
             replies, _ = deliver(PRICE, price_csv())
         assert len(replies) == 1 and replies[0].startswith("Dosya işlenemedi")
         assert "Traceback" not in replies[0] and "iç ayrıntı" not in replies[0]
+
+
+OTHER_INDEX = "PP_GUNSONUENDEKSHACIM.M.202611.csv"  # the name until 08.2019: the reader takes both spellings
+
+
+class TestOneFileAMonth:
+    """Z47, outstanding item 6 (30.12.2026): "never replaced" held per name only. The price reader takes every *.csv in
+    bist and the index reader every PP_GUNSONUENDEKS* file of a month folder, so a second, different file of a month
+    under another name went in and the month was read twice, the later name silently standing."""
+
+    def test_a_second_index_file_of_the_month_under_another_name_is_refused(self, inbox, tmp_path):
+        from core.official import upload
+
+        assert statuses(send(tmp_path, INDEX, index_csv(days=(2, 3)))) == [upload.SAVED]
+        result = send(tmp_path, OTHER_INDEX, index_csv(days=(2, 3, 4)))
+        assert statuses(result) == [upload.OTHER_NAME]
+        assert files_in(inbox.root) == [f"bist_endeks/202611/{INDEX}"]
+        assert (inbox.indices / "202611" / INDEX).read_bytes() == index_csv(days=(2, 3))
+        text = upload.message(result)
+        assert text.startswith("Dosya kaydedilmedi")
+        assert "202611" in text and "başka adla" in text and f"bist_endeks/202611/{INDEX}" in text
+        assert indices.import_folder().files == 1
+
+    def test_the_same_content_under_another_name_is_only_already_there(self, inbox, tmp_path):
+        from core.official import upload
+
+        send(tmp_path, INDEX, index_csv())
+        result = send(tmp_path, OTHER_INDEX, index_csv())
+        assert statuses(result) == [upload.SAME]
+        text = upload.message(result)
+        assert text.startswith("Dosya zaten var") and f"bist_endeks/202611/{INDEX}" in text  # the name it is kept under
+        assert files_in(inbox.root) == [f"bist_endeks/202611/{INDEX}"]
+
+    def test_two_names_of_one_month_in_a_zip_save_only_the_first(self, inbox, tmp_path):
+        from core.official import upload
+
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv(), f"202611/{INDEX}": index_csv(days=(2, 3)),
+                                                    f"202611/{OTHER_INDEX}": index_csv(days=(2, 3, 4))}))
+        assert statuses(result) == [upload.SAVED, upload.SAVED, upload.OTHER_NAME]
+        assert files_in(inbox.root) == [f"bist/{PRICE}", f"bist_endeks/202611/{INDEX}"]
+        assert upload.message(result).startswith("Dosya alındı")
+
+    @pytest.mark.parametrize("by_hand", ["PP_GUNSONUFIYATHACIM.M.202611 (1).csv", "202611.csv",
+                                         "kopya_PP_GUNSONUFIYATHACIM.M.202611.csv"])
+    def test_a_price_file_copied_by_hand_under_another_name_counts(self, inbox, tmp_path, by_hand):
+        from core.official import upload
+
+        inbox.prices.mkdir(parents=True)
+        (inbox.prices / by_hand).write_bytes(price_csv(codes=("AKBNK",)))
+        result = send(tmp_path, PRICE, price_csv())
+        assert statuses(result) == [upload.OTHER_NAME] and f"bist/{by_hand}" in upload.message(result)
+        assert statuses(send(tmp_path, PRICE, price_csv(codes=("AKBNK",)))) == [upload.SAME]
+        assert files_in(inbox.root) == [f"bist/{by_hand}"]
+
+    def test_an_index_file_in_a_folder_copied_by_hand_counts(self, inbox, tmp_path):
+        from core.official import upload
+
+        folder = inbox.indices / "202611 (1)"  # the reader takes every folder under bist_endeks
+        folder.mkdir(parents=True)
+        (folder / INDEX).write_bytes(index_csv(days=(2,)))
+        assert statuses(send(tmp_path, INDEX, index_csv())) == [upload.OTHER_NAME]
+        assert files_in(inbox.root) == [f"bist_endeks/202611 (1)/{INDEX}"]
+
+    def test_files_the_readers_do_not_read_and_other_months_do_not_count(self, inbox, tmp_path):
+        from core.official import upload
+
+        (inbox.indices / "202611").mkdir(parents=True)
+        (inbox.indices / "202611" / "PP_KALDIRACLIENDEKSLER_M.csv").write_bytes(b"x")
+        inbox.prices.mkdir(parents=True)
+        (inbox.prices / "not 202611.txt").write_bytes(b"x")
+        (inbox.prices / "PP_GUNSONUFIYATHACIM.M.202610.csv").write_bytes(price_csv("202610"))
+        assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.SAVED]
+        assert statuses(send(tmp_path, INDEX, index_csv())) == [upload.SAVED]
+
+    def test_the_name_in_another_letter_case_is_the_same_name(self, inbox, tmp_path):
+        from core.official import upload
+
+        inbox.prices.mkdir(parents=True)
+        (inbox.prices / PRICE.lower()).write_bytes(price_csv(codes=("AKBNK",)))
+        assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.DIFFERENT]
+        assert files_in(inbox.root) == [f"bist/{PRICE.lower()}"]
+
+    @pytest.mark.parametrize("first", [0, 1])
+    def test_the_two_halves_of_november_2015_both_go_in(self, inbox, tmp_path, first):
+        from core.official import upload
+
+        pair = [("BISTECH_Oncesi_", ("THYAO",), (2, 3)), ("", ("GARAN",), (16, 17))]
+        for prefix, codes, days in (pair[first], pair[1 - first]):
+            price = send(tmp_path, f"{prefix}PP_GUNSONUFIYATHACIM.M.201511.csv", price_csv("201511", codes))
+            index = send(tmp_path, f"{prefix}PP_GUNSONUENDEKSHACIM.M.201511.csv", index_csv("201511", days))
+            assert statuses(price) == statuses(index) == [upload.SAVED]
+        assert (prices.import_folder().files, indices.import_folder().files) == (2, 2)
+
+    def test_a_bistech_oncesi_name_is_refused_outside_november_2015(self, inbox, tmp_path):
+        # it would stand in the way of the month's real file: a saved file is never replaced
+        from core.official import upload
+
+        for name, data in ((f"BISTECH_Oncesi_{PRICE}", price_csv()), (f"BISTECH_Oncesi_{INDEX}", index_csv())):
+            result = send(tmp_path, name, data)
+            assert statuses(result) == [upload.REFUSED] and "11.2015" in result.outcomes[0].reason
+        assert files_in(inbox.root) == []
