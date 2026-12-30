@@ -32,6 +32,13 @@ class LateTradeTest(unittest.TestCase):
                            (date(2026, 12, 23), 5000, 2)], entries)
         self.assertEqual(got, [1.0, 1.0, 1.0])
 
+    def test_a_buy_booked_after_the_report_is_not_a_loss(self):
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 100, 100.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
+                           (date(2026, 12, 23), 20000, 2)], entries)
+        self.assertEqual(got, [1.0, 1.0, 1.0])
+
     def test_rows_without_a_mark_keep_the_date_rule(self):
         entries = [Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 50, 100.0, id=1)]
         got = self.growth([(date(2026, 12, 21), 10000, None), (date(2026, 12, 22), 15000, None)], entries)
@@ -120,6 +127,24 @@ class DamagedMarksTest(unittest.TestCase):
                     record_equity(self.path, date(2026, 12, 22), "real", 10000.0, 0.0, 10000.0, 1, last_id=1)
                 self.assertIn("equity_log_marks.csv", str(ctx.exception))
                 self.assertFalse(self.path.exists())
+
+    def test_the_portfolio_report_still_shows_the_paper_account(self):
+        from core.reports import portfolio_health
+        from tests.helpers import make_ohlcv
+
+        paper = Entry(date(2026, 12, 21), "paper", "THYAO.IS", "buy", 10, 100.0, id=1)
+        for account in ("real", "paper"):
+            record_equity(self.path, date(2026, 12, 21), account, 10000.0, 0.0, 10000.0, 1)
+        self.marks.write_text("", encoding="utf-8")
+        with mock.patch("core.config.paths.EQUITY_LOG_FILE", self.path), \
+                mock.patch("core.ledger.book.load_ledger", return_value=[paper]), \
+                mock.patch("core.reports.daily.adjusted_bars", side_effect=lambda s: make_ohlcv(rows=60)), \
+                mock.patch("core.reports.daily.raw_bars", side_effect=lambda s: make_ohlcv(rows=60)), \
+                mock.patch("core.market.macro.load_cpi", side_effect=OSError("yok")), \
+                mock.patch("core.market.macro.load_usdtry", side_effect=OSError("yok")):
+            text = portfolio_health.report(date(2026, 12, 22))
+        self.assertIn("equity_log_marks.csv", text)
+        self.assertIn("Sanal hesap", text)
 
     def test_the_health_check_names_the_damaged_marks(self):
         from core.reports import health
