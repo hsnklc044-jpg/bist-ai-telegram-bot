@@ -409,12 +409,15 @@ def main(argv: list[str] | None = None) -> int:
         print(code_version().line())
         return 0
     if action == "freeze-hourly":
+        from core.market.calendar import ISTANBUL
         from core.market.hourly import load_hourly
 
         got = load_hourly()
+        # S150: fetched_at is the machine's own clock (load_hourly is frozen, K-79); on CI that is UTC
+        fetched = got.fetched_at.astimezone(ISTANBUL)
         print(got.summary())
         data = freeze(got.frames, Path(argv[1]), holdout_edge(),
-                      source=f"Yahoo 1h, period=1y, indirildi {got.fetched_at:%d.%m.%Y %H:%M:%S}"
+                      source=f"Yahoo 1h, period=1y, indirildi {fetched:%d.%m.%Y %H:%M:%S}"
                              + (f" ({os.environ['GITHUB_RUN_ID']})" if os.environ.get("GITHUB_RUN_ID") else ""))
         print("Donduruldu: " + data.line())
         print(code_version().line())
