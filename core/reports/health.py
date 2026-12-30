@@ -277,7 +277,7 @@ def calendar_check(now: datetime) -> Check:
     if until is None or until < now.year:
         return Check("Tatil takvimi", UNKNOWN, f"{now.year} yılı tatilleri data/bist_holidays.csv'de yok")
     if until == now.year and now.month == 12:
-        return Check("Tatil takvimi", WARN, f"{until + 1} tatilleri henüz eklenmedi{soon}", (f"{until + 1} eklenmedi",))
+        return Check("Tatil takvimi", WARN, f"{until + 1} tatilleri henüz eklenmedi{soon}")
     near = now.year + 1 if now.month == 12 else now.year
     pending = sorted(y for y in PROVISIONAL if y <= near)
     if pending:

@@ -367,6 +367,8 @@ def test_s124_the_same_kind_on_another_session_or_past_the_five_shown_is_new_too
     assert _due(alerts, 1, _quality(1, zero=[*five, ("H09", 3)])) == ["Veri kalitesi"]  # only "+1 daha" in the text
     assert _due(alerts, 2, _quality(2, zero=[*five, ("H09", 3), ("H09", 0)])) == ["Veri kalitesi"]  # a second day
     assert _due(alerts, 3, _quality(3, zero=[*five, ("H09", 3), ("H09", 0)])) == []
+    gone = dict(zero=five[:4], missing=[("H04", 3)])  # H04's bad candle was deleted: another kind on the same session
+    assert _due(alerts, 4, _quality(4, **gone)) == ["Veri kalitesi"]
 
 
 def test_s124_a_lasting_problem_is_not_sent_again_because_its_numbers_move(alerts):
@@ -579,7 +581,17 @@ def test_s124_a_new_problem_that_could_not_be_sent_is_due_the_next_evening(alert
 
     assert _due(alerts, 0, _quality(0, zero=[("H01", 0)])) == ["Veri kalitesi"]
     for days in (1, 2):  # Telegram did not take it on the first evening: due_alerts alone marks nothing
-        new = _quality(days, zero=[("H02", 0)])
+        new = _quality(days, zero=[("H02", 0), ("H03", 0)])  # both are in the one message that mark_sent marks
         assert scheduler.due_alerts([new], _evening(days), alerts, mark=False) == [new]
     scheduler.mark_sent(new, _evening(2), alerts)
-    assert scheduler.due_alerts([_quality(3, zero=[("H02", 0)])], _evening(3), alerts, mark=False) == []
+    same = _quality(3, zero=[("H02", 0), ("H03", 0)])
+    assert scheduler.due_alerts([same], _evening(3), alerts, mark=False) == []
+
+
+def test_s124_a_check_that_names_no_problems_is_told_apart_by_its_text_without_the_numbers(alerts):
+    def report(text):
+        return health.Check("Günlük rapor", health.CRIT, f"son gönderilen 08.01.2027 kapanışı (08.01 18:31); {text}")
+
+    assert _due(alerts, 0, report("11.01.2027 kapanış raporu gitmedi")) == ["Günlük rapor"]
+    assert _due(alerts, 1, report("12.01.2027 kapanış raporu gitmedi")) == []
+    assert _due(alerts, 2, report("son çalıştırma hata verdi: OSError: disk dolu")) == ["Günlük rapor"]
