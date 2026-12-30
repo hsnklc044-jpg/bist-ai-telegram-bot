@@ -195,18 +195,31 @@ def forget_refusal() -> None:
         log(f"GitHub reddi kaydı silinemedi: {exc}")
 
 
+def failure_reason(proc: subprocess.CompletedProcess) -> str:
+    """S228: why bildir.py failed: the exception's type and the HTTP status only. The message text can hold the URL
+    with the token, so nothing else of it is ever taken."""
+
+    for line in reversed(proc.stderr.splitlines()):
+        m = re.match(r"(?:\w+\.)*([A-Z][A-Za-z]*(?:Error|Exception|Timeout|Expired|Refused))(?::|$)", line)
+        if m:
+            status = re.search(r"\bHTTP (\d{3})\b", line)
+            return m.group(1) + (f", HTTP {status.group(1)}" if status else "")
+    return f"çıkış kodu {proc.returncode}"
+
+
 def notify(summary: str) -> bool:
     """The result to Telegram; a failed message is logged, never fatal. True when bildir.py sent it (S75)."""
 
+    mark = len(LOG)
     try:
         proc = run([str(PYTHON), str(Path(__file__).with_name("bildir.py")), summary], cwd=PROJECT, timeout=120)
-        if proc.returncode != 0:
-            log("Telegram'a bildirilemedi")
-            return False
-        return True
+        reason = None if proc.returncode == 0 else failure_reason(proc)
     except Exception as exc:  # noqa: BLE001
-        log(f"Telegram'a bildirilemedi: {exc}")
-        return False
+        reason = type(exc).__name__
+    del LOG[mark:]  # S228: bildir.py's own output never goes to the log file
+    if reason:
+        log(f"Telegram'a bildirilemedi: {reason}")
+    return reason is None
 
 
 def run(cmd: list, cwd: Path, timeout: int = 900) -> subprocess.CompletedProcess:
@@ -748,9 +761,17 @@ def _main(argv: list[str]) -> int:
         repeat = kind is not None and told_refusal() == kind  # S75: the same refusal is told once while it lasts
         if repeat:
             log(f"{kind} sürüyor ve sahibe daha önce bildirildi; Telegram'a yeniden gönderilmedi (S75)")
-        (AUTO / "logs" / f"guncelle_{stamp}.log").write_text("\n".join(LOG) + "\n", encoding="utf-8")
+        log_file, end = AUTO / "logs" / f"guncelle_{stamp}.log", len(LOG)
+        log_file.write_text("\n".join(LOG) + "\n", encoding="utf-8")
         print("ÖZET: " + summary)
-        if should_notify(summary) and not repeat and notify(summary) and (kind or unapproved):
+        sent = should_notify(summary) and not repeat and notify(summary)
+        if len(LOG) > end:  # S228: the lost notice goes into the same file, above the summary
+            LOG[:] = [*LOG[:end - 1], *LOG[end:], LOG[end - 1]]
+            try:
+                log_file.write_text("\n".join(LOG) + "\n", encoding="utf-8")
+            except OSError as exc:
+                print(f"günlüğe yazılamadı: {exc}")
+        if sent and (kind or unapproved):
             try:
                 if kind:
                     remember_refusal(kind)
