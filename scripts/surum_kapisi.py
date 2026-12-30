@@ -283,15 +283,15 @@ def approval_record() -> Path:
 
 def owner_decision(number: str, sha: str) -> bool:
     """KARARLAR (cikti/koordinator/KARARLAR.md) has a row of this number, "| 33 | ..." or its later addition
-    "| 33 ek | ...", with both the word "istisna" and the first 7 characters of the commit: a decision about
-    something else, or an exception for another commit, opens nothing."""
+    "| 33 ek | ...", that holds the exact text "istisna: <first 7 characters of the commit>": a decision about
+    something else, an exception for another commit or a refusal ("istisna yoktur") opens nothing."""
 
     try:
         text = (OUT / "koordinator" / "KARARLAR.md").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return False
-    return number.isdigit() and any(re.match(rf"\| {number}( ek( \d+)?)? \|", line) and "istisna" in line
-                                    and sha[:7] in line for line in text.splitlines())
+    return number.isdigit() and any(re.match(rf"\| {number}( ek( \d+)?)? \|", line) and f"istisna: {sha[:7]}" in line
+                                    for line in text.splitlines())
 
 
 def alone_ok(alone: list[str], sha: str, at: datetime, changed: list[str] = ()) -> tuple[bool, str]:
@@ -342,7 +342,7 @@ def write_record(sha: str, closed: list[str], decision: str | None) -> int:
         if decision is None:
             return 1
         if not owner_decision(decision, sha):
-            print(f"❌ KARARLAR {decision} satırında 'istisna' sözü ve {sha[:7]} birlikte bulunamadı; onay kaydı yazılmadı")
+            print(f"❌ KARARLAR {decision} satırında 'istisna: {sha[:7]}' yazısı bulunamadı; onay kaydı yazılmadı")
             return 1
         if not set(closed) <= set(EXCEPTED):
             print(f"❌ sahip kararı bu satırları kapsamaz: {[c for c in closed if c not in EXCEPTED]}; kayıt yazılmadı")
