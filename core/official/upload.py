@@ -448,7 +448,9 @@ def _check_and_place(path: Path, name: str, kind: _Kind, folder: str | None, tod
             for other in there:
                 if _compare(path, other) == SAME:
                     return Outcome(name, SAME, _label(other), rows)
+            # the same name in other letters is the same file, also where the file system tells them apart (Linux)
             others = [p for p in there if (p.parent, p.name.casefold()) != (target.parent, target.name.casefold())]
+            target = next((p for p in there if p not in others), target)
             if others:
                 return Outcome(name, OTHER_NAME, label, rows, reason=f"{month} ayının dosyası başka adla zaten var "
                                f"({_label(others[0])}) ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")

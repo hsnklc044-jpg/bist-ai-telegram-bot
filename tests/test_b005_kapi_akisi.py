@@ -461,7 +461,8 @@ def test_the_time_limit_holds_when_a_helper_process_keeps_the_output_open():
     assert code is None  # None: not finished in time
     assert time.monotonic() - began < 15
     assert "parent" in text
-    assert kapi._run_limited([sys.executable, "-c", "print('ş'); raise SystemExit(5)"], cwd=ROOT.anchor, timeout=60)[0] == 5
+    child = "import sys; sys.stdout.buffer.write('ş'.encode()); raise SystemExit(5)"  # bytes: any console code page
+    assert kapi._run_limited([sys.executable, "-c", child], cwd=ROOT.anchor, timeout=60) == (5, "ş")
 
 
 # --- the records --------------------------------------------------------------------------------------------
