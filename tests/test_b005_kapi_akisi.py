@@ -18,7 +18,9 @@ Part 2 (scripts/guncelle.py, the updater) follows in its own file.
 
 import importlib.util
 import json
+import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -65,6 +67,9 @@ class World:
         self.fast_forward = True
         self.push = SimpleNamespace(returncode=0, stdout="To origin\n", stderr="")
         self.push_raises = None
+        self.fetch = SimpleNamespace(returncode=0, stdout="", stderr="")
+        self.hangs = set()  # {"fetch"}, {"push"}: that git command never ends by itself
+        self.broken_git = set()  # {"status"}, {"diff"}: that git command fails: exit 128 and nothing on stdout
         self.sha_known = True
         self.git_calls, self.commands = [], []
         self.write_live_facts()
@@ -76,8 +81,10 @@ class World:
         rows = ["at,pid"] + [f"2026-12-01T21:{50 + i:02d}:00+03:00,27652" for i in range(beats)]
         (self.live / "logs" / "heartbeats.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
-    def fake_git(self, *args, cwd=None):
+    def fake_git(self, *args):
         self.git_calls.append(args)
+        if args[0] in self.broken_git:
+            return None
         if args[:2] == ("status", "--porcelain"):
             return self.dirty
         if args == ("rev-parse", "HEAD"):
@@ -94,15 +101,30 @@ class World:
 
     def fake_run(self, command, **kwargs):
         self.commands.append(command)
+        if command[1] in self.hangs:
+            if kwargs.get("timeout") is None:
+                raise AssertionError(f"no timeout, the gate would wait for ever: {command}")
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[:2] == ["git", "fetch"]:
-            return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return self.finished(self.fetch, kwargs)
         if command[:3] == ["git", "merge-base", "--is-ancestor"]:
             return SimpleNamespace(returncode=0 if self.fast_forward else 1, stdout="", stderr="")
         if command[:2] == ["git", "push"]:
             if self.push_raises:
                 raise self.push_raises
-            return self.push
+            return self.finished(self.push, kwargs)
+        if command[0] == "git":
+            out = self.fake_git(*command[1:])
+            return SimpleNamespace(returncode=128 if out is None else 0, stdout=out or "", stderr="")
         raise AssertionError(f"unexpected command: {command}")
+
+    @staticmethod
+    def finished(result, kwargs):
+        """The canned result; its text also goes to the file the gate passed as stdout, if it passed one."""
+
+        if hasattr(kwargs.get("stdout"), "write"):
+            kwargs["stdout"].write((result.stdout + result.stderr).encode("utf-8"))
+        return result
 
     def install(self):
         m, kp = self.monkeypatch, kapi
@@ -111,7 +133,6 @@ class World:
         m.setattr(kp, "OUT", self.out)
         m.setattr(kp, "STOP_FLAGS", (self.live / "data" / "otonom_dur.flag", self.out / "otonom_dur.flag"))
         m.setattr(kp, "LOCK", self.out / "birlestirme.lock")
-        m.setattr(kp, "_git", self.fake_git)
         m.setattr(kp.subprocess, "run", self.fake_run)
         m.setattr(kp, "resolve_full_sha", lambda sha, cwd=None: SHA if self.sha_known else None)
         m.setattr(kp, "_ci", lambda sha: self.ci)
@@ -390,6 +411,60 @@ def test_the_lock_is_freed_even_when_the_push_raises(world):
 
     assert not world.lock.exists()
 
+
+# --- S143: a git command that fails or never ends ---------------------------------------------------------
+
+def test_a_failed_fetch_closes_the_gate(world):
+    """The rows about the bot branch would judge the last fetched state, not the remote's: never ✅ on that."""
+
+    world.fetch = SimpleNamespace(returncode=128, stdout="", stderr="fatal: unable to access the remote\n")
+    text = closing(world, "0 uzak bot dalı", lambda w: None, "çıkış 128")
+    assert "unable to access the remote" in text
+
+
+def test_a_fetch_that_never_ends_closes_the_gate(world):
+    closing(world, "0 uzak bot dalı", lambda w: w.hangs.add("fetch"), "bitmedi")
+
+
+def test_a_push_that_never_ends_is_an_unknown_result_never_a_success(world):
+    world.hangs.add("push")
+    world.slo["Rapor teslimi"] = ("✅", 0.999)  # differs from the saved record, so a write would show
+    code, text = world.run("--birlestir")
+
+    assert "KAPI: AÇIK" in text and len(world.pushes()) == 1
+    assert code not in (0, None), text
+    assert "❌ SONUÇ BİLİNMİYOR" in text and f"git ls-remote origin refs/heads/{kapi.BRANCH}" in text
+    assert "BİRLEŞTİ" not in text
+    assert not world.lock.exists()
+    assert world.saved_slo == {k: list(v) for k, v in GOOD_SLO.items()}  # not recorded as an install
+
+
+def test_a_git_status_that_fails_is_not_a_clean_live_folder(world):
+    """`git status` prints nothing both when the folder is clean and when git itself fails."""
+
+    closing(world, "0 canlı", lambda w: w.broken_git.add("status"), "git status")
+
+
+def test_a_git_diff_that_fails_is_not_a_package_without_exceptions(world):
+    closing(world, "7", lambda w: w.broken_git.add("diff"), "git diff")
+
+
+def test_the_time_limit_holds_when_a_helper_process_keeps_the_output_open():
+    """git fetch and push start git-remote-https; killing git leaves it alive with the output still open. Reading a
+    pipe to its end would wait for it, so on Windows the time limit would not be one. Real processes, no git."""
+
+    child = "import time; print('child', flush=True); time.sleep(20)"
+    parent = f"import subprocess, sys; print('parent', flush=True); subprocess.run([sys.executable, '-c', {child!r}])"
+    began = time.monotonic()
+    code, text = kapi._run_limited([sys.executable, "-c", parent], cwd=ROOT.anchor, timeout=4)
+
+    assert code is None  # None: not finished in time
+    assert time.monotonic() - began < 15
+    assert "parent" in text
+    assert kapi._run_limited([sys.executable, "-c", "print('ş'); raise SystemExit(5)"], cwd=ROOT.anchor, timeout=60)[0] == 5
+
+
+# --- the records --------------------------------------------------------------------------------------------
 
 def test_slo_kaydet_writes_the_record_even_when_the_gate_is_closed(world):
     world.ac = 0
