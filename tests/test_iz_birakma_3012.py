@@ -258,10 +258,15 @@ def test_s195_a_conflict_that_comes_back_later_is_written_again(caplog, clock):
     assert all(r.exc_info is None for r in conflicts(caplog))
 
 
-def test_s195_an_outage_and_a_conflict_do_not_hide_each_other(caplog, clock):
-    fail(NetworkError("getaddrinfo failed"))
-    clock[0] += 5
-    fail(Conflict("terminated by other getUpdates request"))
-    clock[0] += 5
-    fail(NetworkError("getaddrinfo failed"))
-    assert [r.levelno for r in lines(caplog, "bot.handlers")] == [logging.WARNING, logging.ERROR]
+OUTAGE, TWO_BOTS = NetworkError("getaddrinfo failed"), Conflict("terminated by other getUpdates request")
+
+
+@pytest.mark.parametrize("errors, levels", [
+    ((OUTAGE, TWO_BOTS, OUTAGE), [logging.WARNING, logging.ERROR]),
+    ((TWO_BOTS, OUTAGE, TWO_BOTS), [logging.ERROR, logging.WARNING]),
+], ids=["outage first", "conflict first"])
+def test_s195_an_outage_and_a_conflict_do_not_hide_each_other(caplog, clock, errors, levels):
+    for error in errors:
+        fail(error)
+        clock[0] += 5
+    assert [r.levelno for r in lines(caplog, "bot.handlers")] == levels
