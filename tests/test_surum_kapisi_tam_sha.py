@@ -75,7 +75,8 @@ def test_suite_passes_in_non_git_copy(tmp_path):
     (tmp_path / "tests").mkdir()
     (tmp_path / "scripts").mkdir()
     shutil.copy2(Path(__file__), tmp_path / "tests" / Path(__file__).name)
-    shutil.copy2(ROOT / "scripts" / "surum_kapisi.py", tmp_path / "scripts" / "surum_kapisi.py")
+    for name in ("surum_kapisi.py", "kurulum_kurali.py"):  # S140: the gate imports the shared install rules
+        shutil.copy2(ROOT / "scripts" / name, tmp_path / "scripts" / name)
     env = {**os.environ, "QB_STAGE_SIM": "1", "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
     res = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
                          cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env, timeout=300)

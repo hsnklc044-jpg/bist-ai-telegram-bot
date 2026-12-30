@@ -2,11 +2,18 @@
 QuantBIST
 Release gate (10.11.2026, the user's delegation; docs/OPERATIONS.md §5a, skill `surum-kapisi`).
 
-    python scripts/surum_kapisi.py SHA [--testler-gecti] [--birlestir] [--slo-kaydet]
+    python scripts/surum_kapisi.py SHA [--testler-gecti] [--birlestir | --onay-yaz [--sahip-karari N]] [--slo-kaydet]
 
 Checks every condition and prints ✅/❌ per line. With --birlestir and every condition passed, the bot branch
 is fast-forwarded to SHA (never a force push). Nothing is ever written into the live folder: the live folder
 is only read (git, logs). Run from a worktree, never from the live folder.
+
+The updater installs only a commit that has this gate's record (S140; scripts/kurulum_kurali.py,
+cikti/kapi_onay.jsonl). --birlestir writes it before the push and cancels it when the push fails. --onay-yaz writes
+it without pushing, for what is pushed by hand: an ALONE package (row 7 then asks a green dr-drill of the same SHA,
+and the weekend for the updater, backup and setup files), or a commit that is on the bot branch without a record.
+--sahip-karari N (only with --onay-yaz): the owner's exception written in KARARLAR N, for an emergency revert
+(as KARARLAR 33): rows 2, 3, 5 and the automatic brake of row 0 may be closed, no other row.
 
 Conditions (all required):
 1. tests and ruff passed locally on SHA (declared with --testler-gecti) and the CI run of SHA is green;
@@ -36,6 +43,10 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # this folder: loaded by path in the tests
+import kurulum_kurali as kural  # noqa: E402
+from kurulum_kurali import UPDATER_FIRST, UPDATER_LAST, window_ok  # noqa: E402
+
 LIVE = Path(r"C:\Projeler\QuantBIST-yeni")
 TOOLS = Path(r"C:\Projeler\QuantBIST-araclar")
 OUT = TOOLS / "cikti"
@@ -46,9 +57,14 @@ LOCK = OUT / "birlestirme.lock"
 MAX_INSTALLS = 4
 CI_MINUTES = 25
 CI_RANGE = (13, CI_MINUTES, 50)  # S207: the bot branch's CI took 22-36 minutes (24.12-29.12.2026), 14 on 15.12
-UPDATER_FIRST, UPDATER_LAST = 7, 23  # "QuantBIST Guncelle": 07:40 then hourly for 16 hours
 ALONE = ("scripts/guncelle.py", "scripts/register_update_task.ps1", "core/backup.py", "core/infrastructure/csvfiles.py",
-         "core/signals/store.py", "scripts/setup.ps1", "requirements.lock")  # Ö55: was "setup.ps1"
+         "core/signals/store.py", "scripts/setup.ps1", "requirements.lock",  # Ö55: was "setup.ps1"
+         "scripts/kurulum_kurali.py")  # S140: the updater's own rules
+WEEKEND = ("scripts/guncelle.py", "scripts/kurulum_kurali.py", "scripts/register_update_task.ps1", "core/backup.py",
+           "scripts/setup.ps1")  # KARARLAR 19 (1): the updater, backup and setup only at the weekend
+DRILL = "Disaster recovery drill (Windows)"  # the workflow's name in .github/workflows/dr-drill.yml
+AUTO_BRAKE = "0 fren"  # row 0 closed only by the automatic brake (cikti/), not by the owner's /otonom_dur
+EXCEPTED = (AUTO_BRAKE, "2", "3", "5")  # the rows an owner's decision may leave out (KARARLAR 33)
 RANK = {"✅": 0, "❔": 1, "⚠️": 2, "🛑": 3}
 EXTERNAL_LOGGERS = ("yfinance",)  # B-040: their ERROR lines are counted in row 2, they do not close it
 # S195 (owner 18.12.2026, G option 1): this one ERROR line is not counted in row 2, only while the live SHA is
@@ -77,23 +93,10 @@ def next_install(merged: datetime, ci_minutes: int = CI_MINUTES) -> datetime:
             t = t.replace(hour=UPDATER_FIRST, minute=40)
         elif t.hour > UPDATER_LAST:
             t = (t + timedelta(days=1)).replace(hour=UPDATER_FIRST, minute=40)
-        elif 18 <= t.hour < 20:
+        elif kural.report_window(t):
             t = t.replace(hour=20, minute=40)
         else:
             return t
-
-
-def window_ok(at: datetime, session_day: bool) -> tuple[bool, str]:
-    if at.hour == UPDATER_LAST:  # S207: every day (KARARLAR 27a (1)); the day end must see a healthy install
-        return False, f"{at:%a %d.%m %H:%M} kullanılmaz; akşamın son kurulumu 22:40"
-    if not session_day:
-        return True, f"{at:%a %d.%m %H:%M} seans günü değil, pencere açık"
-    m = at.hour * 60 + at.minute
-    if 9 * 60 + 40 <= m <= 18 * 60 + 15:
-        return False, f"{at:%a %d.%m %H:%M} seans saatinde (09:40–18:15)"
-    if 18 * 60 <= m <= 20 * 60:
-        return False, f"{at:%a %d.%m %H:%M} rapor penceresinde (18:00–20:00)"
-    return True, f"{at:%a %d.%m %H:%M} seans ve rapor penceresi dışında"
 
 
 def merge_window(merged: datetime, session_day) -> tuple[bool, str]:
@@ -245,29 +248,56 @@ def _branches_of(sha: str) -> list[str]:
     return [b.removeprefix("origin/") for b in out.splitlines() if b.startswith("origin/") and "HEAD" not in b][:3]
 
 
-def _ci_runs(sha: str) -> list[dict]:
-    """CI runs of the SHA. If the head_sha query is empty, retry by branch and match the SHA ourselves."""
+def _ci_runs(sha: str, workflow: str = "CI") -> list[dict]:
+    """CI (or another workflow's) runs of the SHA. If the head_sha query is empty, retry by branch and match the SHA ourselves."""
     base = f"https://api.github.com/repos/{REPO}/actions/runs"
-    runs = [r for r in _get_json(f"{base}?head_sha={sha}").get("workflow_runs", []) if r.get("name") == "CI"]
+    runs = [r for r in _get_json(f"{base}?head_sha={sha}").get("workflow_runs", []) if r.get("name") == workflow]
     if runs:
         return runs
     for branch in _branches_of(sha):
         found = [r for r in _get_json(f"{base}?branch={branch}&per_page=50").get("workflow_runs", [])
-                 if r.get("name") == "CI" and r.get("head_sha") == sha]
+                 if r.get("name") == workflow and r.get("head_sha") == sha]
         if found:
             return found
     return []
 
 
-def _ci(sha: str) -> tuple[bool, str]:
+def _ci(sha: str, workflow: str = "CI") -> tuple[bool, str]:
     try:
-        runs = _ci_runs(sha)
+        runs = _ci_runs(sha, workflow)
     except Exception as exc:  # noqa: BLE001
         return False, f"CI sorgulanamadı ({type(exc).__name__})"
     if not runs:
         return False, "CI çalışması yok"
     ok = all(r["status"] == "completed" and r["conclusion"] == "success" for r in runs)
     return ok, ", ".join(f"{r['status']}/{r['conclusion']} {r['html_url']}" for r in runs)
+
+
+def _drill(sha: str) -> tuple[bool, str]:
+    return _ci(sha, DRILL)
+
+
+def approval_record() -> Path:
+    return kural.approval_record(OUT)
+
+
+def owner_decision(number: str) -> bool:
+    """KARARLAR has a row with this number (cikti/koordinator/KARARLAR.md, "| 33 | ...")."""
+
+    try:
+        text = (OUT / "koordinator" / "KARARLAR.md").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return number.isdigit() and any(line.startswith(f"| {number} |") for line in text.splitlines())
+
+
+def alone_ok(alone: list[str], sha: str, at: datetime) -> tuple[bool, str]:
+    """--onay-yaz: an ALONE package's own conditions (skill surum-kapisi, "Paket dışı")."""
+
+    drilled, text = _drill(sha)
+    late = [f for f in alone if f in WEEKEND and at.weekday() < 5]
+    return drilled and not late, (f"{alone} tek başına; dr-drill {text}"
+                                  + (f"; {late} yalnız hafta sonu kurulur" if late else ""))
 
 
 def _ac_line_status() -> int | None:
@@ -298,9 +328,49 @@ def _slo_now() -> dict:
     return {r.name: (r.state, r.value) for r in slo.measure(now_istanbul())}
 
 
+def write_record(sha: str, closed: list[str], decision: str | None) -> int:
+    """--onay-yaz: the record without a push. Every row must be open; with the owner's decision only the rows of
+    EXCEPTED may be closed, and the record names them."""
+
+    note = ""
+    if closed:
+        if decision is None:
+            return 1
+        if not owner_decision(decision):
+            print(f"❌ KARARLAR {decision} bulunamadı; onay kaydı yazılmadı")
+            return 1
+        if not set(closed) <= set(EXCEPTED):
+            print(f"❌ sahip kararı bu satırları kapsamaz: {[c for c in closed if c not in EXCEPTED]}; kayıt yazılmadı")
+            return 1
+        note = f"KARARLAR {decision}; aranmayan satırlar: {', '.join(closed)}"
+    try:
+        kural.write_approval(approval_record(), sha, kural.APPROVED, "onay-yaz", note)
+    except OSError as exc:
+        print(f"❌ onay kaydı yazılamadı: {exc}")
+        return 1
+    print(f"ONAY YAZILDI {sha}{f' ({note})' if note else ''}; bot dalına gönderilmedi, elle ileri sarılır")
+    return 0
+
+
+def cancel_record(sha: str) -> None:
+    try:
+        kural.write_approval(approval_record(), sha, kural.CANCELLED, "birlestir", "git push başarısız")
+    except OSError as exc:
+        print(f"⚠️ onay kaydı geri alınamadı: {exc}")
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sha = argv[0]
+    record, decision = "--onay-yaz" in argv, None
+    if "--sahip-karari" in argv:
+        decision = next(iter(argv[argv.index("--sahip-karari") + 1:]), None)
+        if not record or decision is None:
+            print("❌ --sahip-karari N yalnız --onay-yaz ile kullanılır")
+            return 2
+    if record and "--birlestir" in argv:
+        print("❌ --onay-yaz ile --birlestir birlikte kullanılmaz; --birlestir onayı kendisi yazar")
+        return 2
     full = resolve_full_sha(sha)
     if full is None:
         print(f"❌ SHA çözümlenemedi: {sha}")
@@ -311,14 +381,16 @@ def main(argv: list[str]) -> int:
     if here == LIVE.resolve() or LIVE.resolve() in here.parents:
         print("❌ canlı klasörden çalıştırılamaz; bir worktree'den çalıştır")
         return 2
-    results = []
+    closed = []
 
-    def check(name, ok, detail):
-        results.append(ok)
+    def check(name, ok, detail, key=None):
+        if not ok:
+            closed.append(key or name[0])
         print(f"{'✅' if ok else '❌'} {name}: {detail}")
 
     flags = [str(f) for f in STOP_FLAGS if f.exists()]
-    check("0 durdurma bayrağı yok", not flags, flags or "yok")
+    check("0 durdurma bayrağı yok", not flags, flags or "yok",
+          AUTO_BRAKE if flags == [str(OUT / "otonom_dur.flag")] else None)
     dirty = _git("status", "--porcelain", "--untracked-files=no")
     check("0 canlı klasörde yerel değişiklik yok", not dirty, dirty[:200] or "temiz")
 
@@ -358,16 +430,19 @@ def main(argv: list[str]) -> int:
     tip_toml = _git("show", f"origin/{BRANCH}:pyproject.toml", cwd=here)
     tip_match = re.search(r'^version = "([^"]+)"', tip_toml, re.M)
     tip_version = tip_match.group(1) if tip_match else None
+    waiting = record and tip == sha  # already pushed without a record: this package itself waits, compare with the live
     check("5 tek paket, günde ≤4 kurulum",
-          nothing_pending(tip, head, tip_version, version) and len(today) < MAX_INSTALLS,
+          (waiting or nothing_pending(tip, head, tip_version, version)) and len(today) < MAX_INSTALLS,
           f"bot dalı {tip[:7]} v{tip_version} / canlı {head[:7]} v{version}; "
           f"{at:%d.%m} günü kurulan {len(today)} {today}")
 
-    ff = subprocess.run(["git", "merge-base", "--is-ancestor", tip, sha], cwd=here).returncode == 0
-    check("6 zincir ileri sarılabilir", ff, f"{tip[:7]} → {sha[:7]}")
-    changed = _git("diff", "--name-only", tip, sha, cwd=here).splitlines()
+    base = head if waiting else tip
+    ff = subprocess.run(["git", "merge-base", "--is-ancestor", base, sha], cwd=here).returncode == 0
+    check("6 zincir ileri sarılabilir", ff, f"{base[:7]} → {sha[:7]}")
+    changed = _git("diff", "--name-only", base, sha, cwd=here).splitlines()
     alone = alone_files(changed)
-    check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", not alone, alone or "yok")
+    ok, detail = alone_ok(alone, sha, at) if alone and record else (not alone, alone or "yok")
+    check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", ok, detail)
 
     power = power_state(_ac_line_status())
     record_power(OUT / "kapi_guc.csv", f"{datetime.now():%Y-%m-%d %H:%M}", sha[:7], power)
@@ -376,8 +451,10 @@ def main(argv: list[str]) -> int:
     if save:
         prev_file.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
         print(f"SLO kaydı: {prev_file}")
-    passed = all(results)
+    passed = not closed
     print("KAPI:", "AÇIK" if passed else "KAPALI")
+    if record:
+        return write_record(sha, closed, decision)
     if not (passed and merge):
         return 0 if passed else 1
     try:
@@ -387,10 +464,21 @@ def main(argv: list[str]) -> int:
         return 1
     try:
         os.write(fd, f"{datetime.now():%Y-%m-%d %H:%M} {sha}\n".encode())
-        push = subprocess.run(["git", "push", "origin", f"{sha}:refs/heads/{BRANCH}"], cwd=here,
-                              capture_output=True, text=True)
+        try:  # S140: before the push, so a commit on the bot branch never waits for its record
+            kural.write_approval(approval_record(), sha, kural.APPROVED, "birlestir")
+        except OSError as exc:
+            print(f"❌ onay kaydı yazılamadı, birleştirilmedi: {exc}")
+            return 1
+        pushed = False
+        try:
+            push = subprocess.run(["git", "push", "origin", f"{sha}:refs/heads/{BRANCH}"], cwd=here,
+                                  capture_output=True, text=True)
+            pushed = push.returncode == 0
+        finally:
+            if not pushed:
+                cancel_record(sha)
         print(push.stdout + push.stderr)
-        if push.returncode == 0:
+        if pushed:
             prev_file.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
             print(f"BİRLEŞTİ {sha[:7]}; beklenen kurulum {at:%d.%m %H:%M}")
         return push.returncode
