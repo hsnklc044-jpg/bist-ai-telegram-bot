@@ -138,7 +138,7 @@ Deneme kopyasında (ruff, testler) düşen commit, bildirimi Telegram'a gittikte
 
 Bot durdurulduktan sonra beklenmeyen bir hata olursa güncelleyici botu yeniden başlatır; mesajın sonunda "Bot yeniden başlatıldı." ya da "BOT KAPALI, elle bakılmalı." yazar. "BOT KAPALI" görülürse bekçi sonraki :40 çalışmasında bir kez daha dener.
 
-### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-paket-0912`)
+### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-kesim-3012`)
 
 Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
 - Bot **ölü** sayılır yalnız şu ikisi birlikte olunca: bot süreci yok **ve** `logs/heartbeats.csv`'deki son nabız 10 dakikadan eski ya da hiç yok.
