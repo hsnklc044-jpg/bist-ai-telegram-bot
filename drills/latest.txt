@@ -1,6 +1,6 @@
-DR drill 2026-12-30_12-58 (43626d7334d77d3e46c5427380e4e759b8de298e): success
-run: https://github.com/hsnklc044-jpg/bist-ai-telegram-bot/actions/runs/52723975654
-🩺 QuantBIST v0.99.200 durum – 30.12.2026 12:58
+DR drill 2026-12-30_13-12 (64955ff21481cc6a295042d854d40db973a32336): success
+run: https://github.com/hsnklc044-jpg/bist-ai-telegram-bot/actions/runs/52723985435
+🩺 QuantBIST v0.99.200 durum – 30.12.2026 13:11
 ⚠️ UYARI: dikkat gereken bileşen var
 
 ❔ BİLİNMİYOR · Telegram botu: yaşam sinyali yok (bot v0.37.0 öncesi ya da hiç başlamadı)
@@ -12,7 +12,7 @@ run: https://github.com/hsnklc044-jpg/bist-ai-telegram-bot/actions/runs/52723975
 ❔ BİLİNMİYOR · Sanal hesap kaydı: equity_log.csv yok
 ✅ SAĞLIKLI · Veri şeması: 2 dosya bu sürümle uyumlu
 ✅ SAĞLIKLI · Kişisel dosyalar: 3 dosya sonuna kadar okundu
-⚠️ UYARI · Yedek: quantbist_2026-12-30.zip (30.12 12:58); yedek verilerle aynı diskte; disk arızasında ikisi birlikte kaybolur. BACKUP_DIR'i OneDrive'a veya başka bir diske ayarlayın
+⚠️ UYARI · Yedek: quantbist_2026-12-30.zip (30.12 13:11); yedek verilerle aynı diskte; disk arızasında ikisi birlikte kaybolur. BACKUP_DIR'i OneDrive'a veya başka bir diske ayarlayın
 ✅ SAĞLIKLI · Disk: 28.9 GB boş
 ℹ️ BİLGİ · Resmî veri içe aktarımı: henüz çalışma kaydı yok (gece 02:30 işi)
 ⚠️ UYARI · Tatil takvimi: 2027 (Kanun 2429 ve Diyanet 2027 takvimi) geçici; Borsa İstanbul duyurusuyla teyit edin; yaklaşan: 01.01 Yılbaşı
