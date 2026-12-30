@@ -38,7 +38,9 @@ class Rollback(World):
             self.events.append(("run", " ".join(cmd)))
             if self.tried and isinstance(self.asked, Exception):
                 raise self.asked
-            return self.proc(128) if self.tried and self.asked else self.proc(0, self.at + "\n")
+            if self.tried and self.asked:
+                return self.proc(128, "HEAD\n")  # what git prints when it cannot resolve it
+            return self.proc(0, self.at + "\n")
         done = super().fake_run(cmd, cwd, timeout)
         if cmd[:2] == ["git", "merge"] and done.returncode == 0:
             self.at = SHA
