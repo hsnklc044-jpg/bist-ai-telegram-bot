@@ -100,6 +100,9 @@ class GateRulesTest(unittest.TestCase):
         self.assertFalse(ok(datetime(2026, 12, 30, 22, 5), lambda d: True)[0])  # 40 min of CI: 23:40
         self.assertFalse(ok(datetime(2026, 12, 30, 22, 30), lambda d: True)[0])  # 25 min of CI: 23:40
         self.assertFalse(ok(datetime(2026, 12, 30, 23, 18), lambda d: True)[0])  # 20 min of CI: 23:40
+        self.assertFalse(ok(datetime(2026, 12, 30, 23, 25), lambda d: True)[0])  # 14 min of CI (15.12.2026): 23:40
+        self.assertFalse(ok(datetime(2026, 12, 30, 17, 25), lambda d: True)[0])  # 14 min of CI: 17:40, session
+        self.assertFalse(ok(datetime(2026, 12, 30, 21, 55), lambda d: True)[0])  # 46 min of CI: 23:40
         self.assertTrue(ok(datetime(2026, 12, 30, 23, 30), lambda d: True)[0])  # the next morning 07:40
         self.assertFalse(ok(datetime(2026, 12, 30, 8, 10), lambda d: True)[0])  # 40 min of CI: 09:40, session
         self.assertTrue(ok(datetime(2026, 12, 30, 7, 50), lambda d: True)[0])

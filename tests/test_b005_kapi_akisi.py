@@ -272,6 +272,13 @@ def test_row_4_a_session_hour_install_closes_the_gate(world):
     closing(world, "4", lambda w: None, "seans saatinde")
 
 
+def test_row_4_a_slow_ci_that_would_install_at_23_40_closes_the_gate(world):
+    """S207: the usual 25 minutes give 22:40, a slow CI gives 23:40; main() has to ask merge_window."""
+
+    world.clock = at(2, 22, 5)
+    closing(world, "4", lambda w: None, "kullanılmaz")
+
+
 def test_row_4_a_weekend_is_open_all_day(world):
     world.clock = datetime(2026, 12, 5, 11, 0)  # Saturday
     code, text = world.run()
