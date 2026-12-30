@@ -105,6 +105,8 @@ def test_the_owner_hears_of_a_flag_once_and_of_the_next_one_again(world):
 
     world.owner.unlink()
     world.run()
+    world.run()
+    assert len(world.notices) == 2  # the flag that stayed is not told again
     world.set(world.owner)  # gone in one run, back in the next: a new flag
     world.run()
     assert len(world.notices) == 3
