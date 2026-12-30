@@ -10,6 +10,7 @@ The autonomous development's stop switch and its 21:00 summary (the user's 10.11
   run recorded (<tools>/cikti/otonom_gunluk.json: package branches, CI links, rollbacks, maturity, next job),
   the 7 SLOs, whether every local branch equals its GitHub copy and how old the newest copy of the files
   outside the repository is (L, 11.11.2026); on Saturdays the full SLO table. Information only, never a question.
+- build_summary() puts the health line under its title (S191, K-132 (6); core/reports/saglik_satiri.py).
 """
 
 from __future__ import annotations
@@ -19,8 +20,12 @@ import os
 import re
 from datetime import date, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from core.config.paths import DATA_DIR, LOG_DIR
+from core.infrastructure.logger import get_logger
+
+logger = get_logger(__name__)
 
 STOP_FILE = DATA_DIR / "otonom_dur.flag"
 TOOLS_DIR = Path(os.environ.get("QUANTBIST_TOOLS_DIR", r"C:\Projeler\QuantBIST-araclar"))
@@ -60,18 +65,31 @@ def resume(paths: list[Path] | None = None) -> str:
     return "▶️ Otonom geliştirme yeniden açık. Kaldırılan bayrak: " + " · ".join(n or "boş" for n in notes)
 
 
-def installs_today(log_lines: list[str], day: date) -> list[tuple[str, str]]:
-    """(version, HH:MM) for every version change of the bot on `day`."""
+class VersionChange(NamedTuple):
+    version: str
+    stamp: str  # "YYYY-MM-DD HH:MM:SS", the log's own time
+    previous: str | None  # None: the first start line of the kept logs
+
+
+def version_changes(log_lines: list[str]) -> list[VersionChange]:
+    """Every start line of the bot whose version is not the one before it."""
 
     found, previous = [], None
     for line in log_lines:
         m = re.search(r"QuantBIST v([\d.]+) Telegram bot started", line)
         if not m:
             continue
-        if line[:10] == day.isoformat() and previous is not None and m.group(1) != previous:
-            found.append((m.group(1), line[11:16]))
+        if m.group(1) != previous:
+            found.append(VersionChange(m.group(1), line[:19], previous))
         previous = m.group(1)
     return found
+
+
+def installs_today(log_lines: list[str], day: date) -> list[tuple[str, str]]:
+    """(version, HH:MM) for every version change of the bot on `day`."""
+
+    return [(c.version, c.stamp[11:16]) for c in version_changes(log_lines)
+            if c.previous is not None and c.stamp[:10] == day.isoformat()]
 
 
 def changelog_title(version: str, changelog: str) -> str:
@@ -232,7 +250,16 @@ def build_summary(now: datetime) -> str:
     except (OSError, ValueError):
         record = None
     checks = [branches_line(), outside_copy_line(None, now)]
-    return summary_text(now, log, changelog, slo.measure(now), record, checks=checks)
+    text = summary_text(now, log, changelog, slo.measure(now), record, checks=checks)
+    # S191: last, so a summary that crashes leaves no health file of today; the line never stops the summary
+    try:
+        from core.reports import saglik_satiri
+
+        return saglik_satiri.add(text, now, log)
+    except Exception:  # noqa: BLE001
+        logger.warning("Health line failed", exc_info=True)
+        title, _, rest = text.partition("\n")
+        return f"{title}\n🔴 Sağlık: doğrulanmadı\n{rest}"
 
 
 def save_weekly(now: datetime, text: str) -> Path | None:
@@ -249,4 +276,4 @@ def save_weekly(now: datetime, text: str) -> Path | None:
 
 
 __all__ = ["STOP_FILE", "brake_file", "branches_line", "build_summary", "changelog_title", "installs_today", "resume", "save_weekly", "stop",
-           "stopped", "summary_text"]
+           "stopped", "summary_text", "version_changes"]

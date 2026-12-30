@@ -96,6 +96,7 @@ data/filtre_kayitlari.csv
 data/filtre_sonuclari.csv
 data/panic.lock
 data/otonom_dur.flag
+data/saglik_satiri.json
 data/signal_log.csv
 data/equity_log.csv
 data/backups/

@@ -116,6 +116,9 @@ def _private_run_files(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_otonom, "STOP_FILE", tmp_path / "otonom_dur.flag")
     monkeypatch.setattr(_otonom, "TOOLS_DIR", tmp_path / "araclar")
+    from core.reports import saglik_satiri as _saglik
+
+    monkeypatch.setattr(_saglik, "STATE_FILE", tmp_path / "saglik_satiri.json")  # S191: the 21:00 health line
     monkeypatch.setattr(slo, "RETRY_WAIT", 0)
     monkeypatch.setattr(ping, "STATE_FILE", tmp_path / "monitoring.json")
     monkeypatch.setattr(daily, "REPORT_TEXT_DIR", tmp_path / "reports")
