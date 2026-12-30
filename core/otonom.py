@@ -75,7 +75,8 @@ def installs_today(log_lines: list[str], day: date) -> list[tuple[str, str]]:
 
 
 def changelog_title(version: str, changelog: str) -> str:
-    m = re.search(rf"^## v{re.escape(version)} – [^(\n]*\(([^)\n]+)\)", changelog, re.M)
+    # one level of inner brackets belongs to the title: "(S189 (4): ...)" (S190 B1)
+    m = re.search(rf"^## v{re.escape(version)} – [^(\n]*\(((?:[^()\n]|\([^()\n]*\))+)\)", changelog, re.M)
     return m.group(1) if m else "CHANGELOG'da başlık yok"
 
 
