@@ -435,6 +435,21 @@ def local_changes(project: Path, run) -> list[str] | None:
     return [line[3:] for line in status.stdout.splitlines() if line.strip()]
 
 
+def verify_move(project: Path, sha: str, run) -> str | None:
+    """S228: HEAD is the target commit and no tracked file differs from it. Logged either way; error or None."""
+
+    head = run(["git", "rev-parse", "HEAD"], cwd=project)
+    at = head.stdout.strip() if head.returncode == 0 else "okunamadı"
+    changed = local_changes(project, run)
+    if at == sha and changed == []:
+        log(f"kurulum doğrulandı: HEAD {sha[:7]}, izlenen dosyalar temiz")
+        return None
+    tree = "git status okunamadı" if changed is None else f"değişik dosya: {', '.join(changed[:3]) or 'yok'}"
+    error = f"kurulum doğrulanamadı (beklenen {sha[:7]}, HEAD {at[:7] if head.returncode == 0 else at}; {tree})"
+    log(error)
+    return error
+
+
 def move_to(project: Path, old: str, sha: str, run=None) -> str | None:
     """After the bot's stop: the clone moves to `sha`, or stays at `old`; error or None. `git reset --hard` never
     throws away somebody's edit (the owner's condition, KARARLAR 29, 16.12.2026): the trial copy took minutes, so
@@ -446,7 +461,7 @@ def move_to(project: Path, old: str, sha: str, run=None) -> str | None:
     if changed is None or changed:
         what = ", ".join(changed[:3]) if changed else "git status okunamadı"
         return f"deneme sırasında projede yerel değişiklik oluştu ({what}); birleştirilmedi, sıfırlanmadı"
-    error = fast_forward(project, sha, run)
+    error = fast_forward(project, sha, run) or verify_move(project, sha, run)
     if error is None:
         return None
     changed = local_changes(project, run)
@@ -725,7 +740,10 @@ def _main(argv: list[str]) -> int:
             if error:  # checked before the stop, so rare: the old version is started again
                 if restart:
                     start_bot()
-                summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."
+                there = version_of((PROJECT / "core" / "__init__.py").read_text(encoding="utf-8"))
+                summary = f"KURULMADI: {error}. " + (
+                    f"v{installed} çalışmaya devam ediyor." if there == installed else  # S228: nothing could be reset
+                    f"Klasörde v{there} var{', bot onunla başlatıldı' if restart else ''}.")
                 return code
         else:
             robocopy(src, PROJECT, EXCLUDE_FILES, EXCLUDE_DIRS)

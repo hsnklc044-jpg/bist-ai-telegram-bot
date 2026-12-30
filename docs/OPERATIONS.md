@@ -141,6 +141,8 @@ Güncelleyici, CI'ı yeşil bir commit'i ancak sürüm kapısı tam o SHA'yı on
 - **Kapalı saat:** seans, 18:00–20:00 ve 23:40 çalışması "BEKLİYOR" ile sessizce biter. Deneme kopyası uzayıp kapalı saate girerse bot durdurulmaz, sonraki uygun çalışma baştan dener.
 - **Yeni bilgisayarda** araçlar klasörü yoktur: kapı orada bir kez onay yazana kadar hiçbir güncelleme kurulmaz.
 
+**Kurulum doğrulaması (S228):** birleştirmeden sonra HEAD hedef SHA değilse ya da izlenen dosyalar temiz değilse kurulum başarısız sayılır: sürümün kendi dosyaları eski commit'e döner, başkasının değişikliği sıfırlanmaz, bot başlatılır, sonuç "KURULMADI ... doğrulanamadı". Telegram'a gidemeyen bildirimin nedeni (hata türü ya da HTTP kodu) `guncelle_<saat>.log`'da özetin bir üst satırındadır.
+
 ### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-3012`)
 
 Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
