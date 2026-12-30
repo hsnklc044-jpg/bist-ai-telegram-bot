@@ -41,7 +41,7 @@ def hang_at_merge(world):
 @pytest.mark.parametrize("starts, told", [([True], "Bot yeniden başlatıldı."), ([False], CLOSED)])
 def test_an_error_after_the_stop_starts_the_bot_again_and_says_whether_it_runs(world, starts, told):
     hang_at_merge(world)
-    world.start_results = starts
+    world.start_results = list(starts)
     code, summary = world.run()
 
     assert code == 1 and summary.startswith("HATA: TimeoutExpired") and told in summary
@@ -152,7 +152,7 @@ def asked_after_the_start(world):
 @pytest.mark.parametrize("starts, told", [([True], "Bot yeniden başlatıldı."), ([False], CLOSED)])
 def test_an_error_that_leaves_a_mixed_folder_says_so_after_the_bot_is_started(world, starts, told, status):
     spoil(world, "merge", status)
-    world.start_results = starts
+    world.start_results = list(starts)
     code, summary = world.run()
 
     assert code == 1 and summary.startswith("HATA: TimeoutExpired") and summary.endswith(f"{told} {MIXED}")
@@ -163,7 +163,7 @@ def test_an_error_that_leaves_a_mixed_folder_says_so_after_the_bot_is_started(wo
 @pytest.mark.parametrize("status", [None, "fails", "raises"])
 @pytest.mark.parametrize("starts, told", [([True], "var, bot onunla başlatıldı."), ([False], f"var, {CLOSED}")])
 def test_a_reset_that_fails_too_is_not_told_as_the_old_version_running(world, starts, told, status):
-    world.rc["merge"], world.start_results = 1, starts
+    world.rc["merge"], world.start_results = 1, list(starts)
     spoil(world, "reset", status)  # git status answers until the reset: only the note's own question fails
     code, summary = world.run()
 
