@@ -553,6 +553,27 @@ def test_a_summary_that_crashes_leaves_no_file_of_today(healthy, monkeypatch):
     assert not saglik_satiri.STATE_FILE.exists()
 
 
+def test_a_message_lost_on_the_evening_of_a_crashed_summary_is_told_the_next_evening(healthy, monkeypatch):
+    """S226: the line sent in place of the summary is not a summary; the next window begins at the last real one."""
+
+    build = otonom.build_summary
+    outbox.OUTBOX_FILE.unlink()
+    message("2026-12-28 21:00:04")
+    message("2026-12-29 14:00:00", "bot", ok=False)
+
+    async def record_and_send(chat_id, text):
+        outbox.record(outbox.current_source(), text, True, now=PREVIOUS, archive=False)
+
+    monkeypatch.setattr(scheduler, "now_istanbul", lambda: PREVIOUS)
+    monkeypatch.setattr(otonom, "build_summary", fail)
+    monkeypatch.setattr(s4_decision, "run", lambda day, problems=None: [])
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=record_and_send), job=SimpleNamespace(chat_id=42))
+    asyncio.run(scheduler.otonom_summary_job(context))
+    monkeypatch.setattr(otonom, "build_summary", build)
+    assert "hazırlanamadı" in outbox.OUTBOX_FILE.read_text(encoding="utf-8")
+    assert "🔴" in line_of() and "kaybolan mesaj 1 (bot 1)" in line_of()
+
+
 def test_the_state_file_is_the_bot_s_own_and_git_ignores_it():
     root = Path(saglik_satiri.__file__).resolve().parents[2]
     assert "data/saglik_satiri.json" in (root / ".gitignore").read_text(encoding="utf-8").splitlines()

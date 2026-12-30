@@ -257,6 +257,7 @@ def test_a_summary_that_cannot_be_built_does_not_stop_the_s4_decision(now, tmp_p
     assert days == [now.date()]
     summary, decision = [c.args[1] for c in bot.send_message.await_args_list]
     assert "özeti hazırlanamadı (RuntimeError)" in summary and "gizli" not in summary
+    assert ("SLO serisi: 1/4" in summary) == (now.weekday() == 5)
     assert decision == "📏 ilk karar"
     assert (tmp_path / "s4_ilk_karar.json.gonderildi").exists()
     assert not (tmp_path / "haftalik_slo").exists()

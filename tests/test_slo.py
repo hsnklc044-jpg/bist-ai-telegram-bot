@@ -278,6 +278,17 @@ class QualitySloTest(Temp):
                             sleep=lambda s: None, cache=self.dir / "ci.json")
             self.assertEqual(r.state, UNKNOWN, bad)
 
+    def test_a_run_without_a_commit_id_still_gives_its_result(self):
+        """S225: a null id raised outside the try."""
+        from types import SimpleNamespace
+
+        for sha in (None, 7):
+            body = {"workflow_runs": [{"status": "completed", "conclusion": "success", "head_sha": sha,
+                                       "run_started_at": "2026-11-10T10:00:00Z"}]}
+            r = slo.quality(NOW, get=lambda *a, **k: SimpleNamespace(raise_for_status=lambda: None, json=lambda: body),
+                            cache=self.dir / "ci.json")
+            self.assertEqual(r.state, OK)
+
     def failing(self, status, remaining=None, reset=None, calls=None):
         """A GitHub answer with an error status; `calls` counts the requests."""
         import httpx

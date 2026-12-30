@@ -133,7 +133,7 @@ class WiringTest(unittest.TestCase):
 
         source = inspect.getsource(scheduler)
         self.assertEqual(source.count('outbox.source("sağlık uyarısı")'), 2)
-        self.assertEqual(source.count('outbox.source("robot özeti")'), 1)
+        self.assertEqual(source.count('outbox.source("robot özeti" if built else "robot özeti (hazırlanamadı)")'), 1)
 
     def test_the_bot_is_built_with_the_recording_bot_and_the_usual_pool(self):
         from bot import application

@@ -147,6 +147,17 @@ class BackfillAndK92Test(unittest.TestCase):
         self.assertEqual(ws.read(self.path)[0]["Kalite (CI, kapsam)"], UNKNOWN)
         self.assertEqual(ws.slo_streak(ws.read(self.path)), 0)
 
+    def test_a_run_without_a_usable_start_time_does_not_lose_the_week(self):
+        """S225: the requery raised and the week's row was not written."""
+
+        for bad in (None, "dün", 5):
+            broken = {**run(1, "2026-11-14T10:55:27Z"), "run_started_at": bad}
+            ws.backfill(self.dir, self.beats, self.path, get=lambda url, **kw: Response([broken]))
+            [row] = ws.read(self.path)
+            self.assertEqual(row["Kalite (CI, kapsam)"], UNKNOWN)
+            self.assertIn("yapılamadı", row["not_k92"])
+            self.path.unlink()
+
     def test_k92_never_applies_to_a_spent_quota(self):
         r = SloResult("Kalite (CI, kapsam)", UNKNOWN, None, "GitHub sorgulanamadı (HTTP 403, GitHub kotası doldu)")
         self.assertFalse(ws.network_error(r))
