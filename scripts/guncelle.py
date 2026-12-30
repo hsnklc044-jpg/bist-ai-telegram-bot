@@ -604,7 +604,7 @@ def _main(argv: list[str]) -> int:
     stamp = f"{datetime.now():%Y%m%d-%H%M}"
     (AUTO / "logs").mkdir(parents=True, exist_ok=True)
     summary = "bilinmiyor"
-    unapproved = None
+    unapproved = failed = None
     code = 1
     try:
         if restart:  # B-041: the watchdog; a manual --no-restart run (and the tests) never starts the bot
@@ -709,8 +709,9 @@ def _main(argv: list[str]) -> int:
             if ruff.returncode != 0 or tests.returncode != 0:
                 names = failed_names(tests.stdout)
                 summary = (f"KURULMADI: v{latest} deneme kopyasında başarısız (ruff {ruff.returncode}; {result})"
-                           + (f"; başarısız: {names}" if names else "") + f". v{installed} çalışmaya devam ediyor.")
-                remember_failed(sha, latest)  # B-061: told once; the same commit is not tested again
+                           + (f"; başarısız: {names}" if names else "")
+                           + f"; bu commit yeniden denenmeyecek. v{installed} çalışmaya devam ediyor.")
+                failed = (sha, latest)  # B-061: once the owner is told, the same commit is not tested again
                 return code
             log(f"deneme kopyası: {result}")
         finally:
@@ -789,12 +790,14 @@ def _main(argv: list[str]) -> int:
                 log_file.write_text("\n".join(LOG) + "\n", encoding="utf-8")
             except OSError as exc:
                 print(f"günlüğe yazılamadı: {exc}")
-        if sent and (kind or unapproved):
+        if sent and (kind or unapproved or failed):
             try:
                 if kind:
                     remember_refusal(kind)
-                else:
+                elif unapproved:
                     remember_unapproved(unapproved)
+                else:
+                    remember_failed(*failed)
             except OSError as exc:
                 print(f"bildirim kaydı yazılamadı ({exc}); bir sonraki çalışma yeniden bildirir.")
 
