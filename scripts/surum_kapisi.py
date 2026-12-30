@@ -241,6 +241,13 @@ def _git_or_none(*args, cwd=LIVE) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def changed_files(old: str, new: str, cwd) -> list[str] | None:
+    """The paths that differ between two commits, a renamed file under both names (S223); None when git fails."""
+
+    out = _git_or_none("diff", "--name-only", "--no-renames", old, new, cwd=cwd)
+    return None if out is None else out.splitlines()
+
+
 def _run_limited(command: list[str], cwd, timeout: float) -> tuple[int | None, str]:
     """(exit code, output) of a network command; the code is None when it did not end in `timeout` seconds.
 
@@ -398,8 +405,8 @@ def main(argv: list[str]) -> int:
 
     ff = subprocess.run(["git", "merge-base", "--is-ancestor", tip, sha], cwd=here).returncode == 0
     check("6 zincir ileri sarılabilir", ff, f"{tip[:7]} → {sha[:7]}")
-    changed = _git_or_none("diff", "--name-only", tip, sha, cwd=here)
-    alone = alone_files((changed or "").splitlines())
+    changed = changed_files(tip, sha, here)
+    alone = alone_files(changed or [])
     check("7 paket istisnası yok (güncelleyici/yedek/geri yükleme/kayıt biçimi)", changed is not None and not alone,
           "git diff çalışmadı, değişen dosyalar bilinmiyor" if changed is None else alone or "yok")
 
