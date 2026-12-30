@@ -1,13 +1,18 @@
 import asyncio
+import json
 import unittest
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
+import pandas as pd
+import pytest
 from telegram.ext import ApplicationBuilder
 
 from bot import scheduler
+from core.market import quality
 from core.market.calendar import ISTANBUL
+from core.reports import health
 
 
 def _app():
@@ -297,3 +302,284 @@ class BackupCatchUpTest(unittest.TestCase):
 
     def test_nothing_to_do_is_silent(self):
         self.assertEqual(self._job(return_value=None), [])
+
+
+# --- S124: a new problem of a check whose old problem goes on is sent the same evening ------------------------------
+# The alert key was "name|state": while one problem of a check lasted, another one of the same check waited up to 3
+# days. The texts below come from the real checks. The other half of the rule: the same problem is not sent every
+# evening because a date or a count in its text moved on.
+
+EVENING = datetime(2027, 1, 11, 20, 0, tzinfo=ISTANBUL)  # a Monday
+
+
+def _evening(days):
+    return EVENING + timedelta(days=days)
+
+
+def _due(state, days, *checks):
+    """The names the 20:00 check sends `days` evenings after EVENING; every one of them reached Telegram."""
+
+    return [c.name for c in scheduler.due_alerts(list(checks), _evening(days), state)]
+
+
+@pytest.fixture
+def alerts(tmp_path):
+    return tmp_path / "logs" / "alerts_sent.json"
+
+
+def _quality(days, zero=(), missing=(), behind=(), count=12):
+    """The real "Veri kalitesi" check on `count` stocks and XU100. zero, missing: (symbol, session) pairs, the session
+    counted back from EVENING's; behind: (symbol, how many sessions old its last candle is on that evening)."""
+
+    now = _evening(days)
+    sessions = quality.recent_sessions(date(2027, 1, 11), 60)
+    later = [d for d in quality.recent_sessions(now.date(), 10) if d > sessions[-1]]
+    every = [*sessions, *later]
+    frames = {}
+    for symbol in ["XU100", *(f"H{i:02d}" for i in range(count))]:
+        closes = pd.Series(100.0, index=pd.DatetimeIndex(every))
+        closes[[pd.Timestamp(sessions[-1 - back]) for s, back in zero if s == symbol]] = 0.0
+        frame = pd.DataFrame({k: closes for k in ("open", "high", "low", "close")}).assign(volume=1000.0)
+        frame = frame.drop([pd.Timestamp(sessions[-1 - back]) for s, back in missing if s == symbol])
+        for s, old in behind:
+            if s == symbol:
+                frame = frame.iloc[:-old]
+        frames[f"{symbol}.IS"] = frame
+    check = health.data_quality_check(now, symbols=list(frames), read=lambda s, start=None: frames[s], exceptions=[],
+                                      actions=[])
+    assert check.state == health.WARN, check.text
+    return check
+
+
+def test_s124_a_new_data_problem_is_sent_while_the_old_one_goes_on(alerts):
+    gap = [("XU100", 6)]  # the K-129 case: XU100 without a candle keeps the check at UYARI for 30 sessions
+    assert _due(alerts, 0, _quality(0, missing=gap)) == ["Veri kalitesi"]
+    assert _due(alerts, 1, _quality(1, missing=gap)) == []
+    assert _due(alerts, 2, _quality(2, missing=gap, zero=[("H03", 0)])) == ["Veri kalitesi"]  # new: a zero price
+    assert _due(alerts, 3, _quality(3, missing=gap, zero=[("H03", 0)])) == []
+    assert _due(alerts, 4, _quality(4, missing=gap, zero=[("H03", 0)])) == []  # both went out two evenings ago
+    assert _due(alerts, 5, _quality(5, missing=gap, zero=[("H03", 0)])) == ["Veri kalitesi"]  # the 3-day reminder
+
+
+def test_s124_the_same_kind_on_another_session_or_past_the_five_shown_is_new_too(alerts):
+    five = [(f"H{i:02d}", 3) for i in range(health.DATA_QUALITY_SHOWN)]
+    assert _due(alerts, 0, _quality(0, zero=five)) == ["Veri kalitesi"]
+    assert _due(alerts, 1, _quality(1, zero=[*five, ("H09", 3)])) == ["Veri kalitesi"]  # only "+1 daha" in the text
+    assert _due(alerts, 2, _quality(2, zero=[*five, ("H09", 3), ("H09", 0)])) == ["Veri kalitesi"]  # a second day
+    assert _due(alerts, 3, _quality(3, zero=[*five, ("H09", 3), ("H09", 0)])) == []
+
+
+def test_s124_a_lasting_problem_is_not_sent_again_because_its_numbers_move(alerts):
+    def bars(symbol):
+        return pd.DataFrame({"close": [1.0]}, index=pd.DatetimeIndex(["2027-01-08"]))
+
+    def checks(days):
+        # the index falls one session further behind each evening; other stocks lag every evening
+        lagging = [(f"H{days + i:02d}", 1) for i in range(4)]
+        return [_quality(days, behind=[("XU100", days + 1), *lagging]), health.price_check(_evening(days), bars),
+                health.Check("Telegram botu", health.CRIT, f"{24 * days + 5.5:.1f} saattir yaşam sinyali yok"),
+                health.Check("Yedek", health.WARN, f"quantbist_20270104.zip; {5 + days} gündür yeni yedek yok")]
+
+    assert "1 seans geride" in checks(0)[1].text and "2 seans geride" in checks(1)[1].text
+    assert len(_due(alerts, 0, *checks(0))) == 4
+    assert _due(alerts, 1, *checks(1)) == []
+    assert _due(alerts, 2, *checks(2)) == []
+    assert len(_due(alerts, 3, *checks(3))) == 4
+
+
+def test_s124_a_solved_part_is_not_a_new_problem_but_alerts_again_when_it_comes_back(alerts):
+    both, one = [("H01", 2), ("H02", 2)], [("H02", 2)]
+    assert _due(alerts, 0, _quality(0, zero=both)) == ["Veri kalitesi"]
+    assert _due(alerts, 1, _quality(1, zero=one)) == []
+    assert _due(alerts, 2, _quality(2, zero=both)) == ["Veri kalitesi"]
+
+
+def test_s124_a_missing_day_is_sent_while_a_duplicate_record_keeps_the_log_at_uyari(alerts, tmp_path):
+    from core.signals_log import log_signal
+
+    path = tmp_path / "signal_log.csv"
+
+    def record(day):
+        log_signal("daily", "AAA.IS", 50, "Nötr", day, path=path,
+                   now=datetime(day.year, day.month, day.day, 18, 30, tzinfo=ISTANBUL))
+
+    def check(days):
+        result = health.signal_check(path, _evening(days))
+        assert result.state == health.WARN
+        return result
+
+    # 24.12 has no record: history, older than 7 days, but in the text on every evening
+    for day in (date(2026, 12, 23), *(d for d in quality.recent_sessions(date(2027, 1, 11), 30)
+                                      if d > date(2026, 12, 24))):
+        record(day)
+    record(date(2027, 1, 11))  # a duplicate: it stays in the file, UYARI from now on
+    assert "kaydı olmayan" in check(0).text and "tekrar kayıt" in check(0).text
+    assert _due(alerts, 0, check(0)) == ["Canlı ölçüm kaydı"]
+    record(date(2027, 1, 12))
+    assert _due(alerts, 1, check(1)) == []
+    assert _due(alerts, 2, check(2)) == ["Canlı ölçüm kaydı"]  # 13.01 was not recorded
+    assert _due(alerts, 3, check(3)) == []  # nor was 14.01: the same problem goes on
+
+
+def test_s124_macro_notes_are_separate_problems(alerts, monkeypatch):
+    from core.market import macro
+
+    sources = {"second": {}, "fetch": {}, "usd": date(2027, 1, 11)}
+    cpi = pd.DataFrame({"index": [1.0]}, index=pd.PeriodIndex(["2026-11"], freq="M"))  # December's is not entered
+    monkeypatch.setattr(macro, "load_cpi", lambda: cpi)
+    monkeypatch.setattr(macro, "load_usdtry", lambda: pd.Series([50.0], index=[pd.Timestamp(sources["usd"])]))
+    monkeypatch.setattr(macro, "_load_second", lambda: sources["second"])
+    monkeypatch.setattr(macro, "_load_fetch", lambda: sources["fetch"])
+    monkeypatch.setattr(macro, "_empty_days", lambda now: [])
+
+    def check(days):
+        result = health.macro_check(_evening(days))
+        assert result.state == health.WARN, result.text
+        return result
+
+    assert _due(alerts, 0, check(0)) == ["Makro veri"]
+    sources["second"] = {"max_diff_pct": macro.SECOND_LIMIT / 2, "days": 5}  # the comparison came, no problem
+    assert _due(alerts, 1, check(1)) == []
+    sources["second"] = {"max_diff_pct": macro.SECOND_LIMIT * 3, "days": 5}
+    assert _due(alerts, 2, check(2)) == ["Makro veri"]
+    sources["usd"] = date(2027, 1, 6)  # the rate is 8 days old: too old
+    sources["fetch"] = {"day": "2027-01-14", "asked": 3, "added": 0, "problems": {"404": 3}}
+    assert _due(alerts, 3, check(3)) == ["Makro veri"]
+    sources["fetch"] = {"day": "2027-01-15", "asked": 4, "added": 0, "problems": {"zaman aşımı": 1, "404": 3}}
+    assert _due(alerts, 4, check(4)) == []
+
+
+def test_s124_the_upcoming_holidays_in_the_calendar_text_are_not_a_problem(alerts, monkeypatch):
+    monkeypatch.setattr(health, "PROVISIONAL", {2027: "teyit edilmedi"})
+
+    def check(day):
+        return health.calendar_check(datetime(2027, day.month, day.day, 20, tzinfo=ISTANBUL))
+
+    # Ramazan Bayramı comes into the 14-day view day by day while "2027 geçici" lasts
+    first, second = check(date(2027, 2, 19)), check(date(2027, 2, 23))
+    assert first.state == second.state == health.WARN and "yaklaşan" in second.text and "yaklaşan" not in first.text
+    assert _due(alerts, 0, first) == ["Tatil takvimi"]
+    assert _due(alerts, 1, second) == []
+
+
+def test_s124_the_maintenance_calendar_counts_its_warnings_not_its_notices(alerts, monkeypatch):
+    now = datetime(2027, 7, 6, 20, 0, tzinfo=ISTANBUL)
+
+    def check(last100, last30, eol=date(2027, 12, 31)):
+        monkeypatch.setattr(health, "PYTHON_END_OF_LIFE", eol)
+        result = health.maintenance_check(now, last_review=last100, last_review30=last30)
+        assert result.state == health.WARN, result.text
+        return result
+
+    old, new = date(2027, 4, 1), date(2027, 7, 1)
+    assert _due(alerts, 0, check(old, new)) == ["Bakım takvimi"]  # BIST 100 not entered
+    assert _due(alerts, 1, check(old, old)) == ["Bakım takvimi"]  # BIST 30 as well
+    assert _due(alerts, 2, check(new, old)) == []  # BIST 100 entered: its line is now a notice
+    assert _due(alerts, 3, check(new, old, eol=date(2027, 10, 31))) == ["Bakım takvimi"]  # and the Python version
+
+
+def test_s124_outside_monitoring_the_report_signal_fails_while_the_bot_signal_does(alerts, tmp_path, monkeypatch):
+    from core.infrastructure import ping
+
+    monkeypatch.setattr(ping, "address", lambda name: "https://example.invalid/ping/x")
+    pings = {}
+    monkeypatch.setattr(ping, "last_pings", lambda path=None: pings)
+
+    def check(days, report_ok):
+        at = _evening(days) - timedelta(minutes=5 + days)
+        pings[ping.BOT_ENV] = {"at": at.isoformat(), "ok": False}
+        pings[ping.REPORT_ENV] = {"at": at.isoformat(), "ok": report_ok}
+        return health.monitoring_check(_evening(days))
+
+    assert _due(alerts, 0, check(0, True)) == ["Dışarıdan izleme"]
+    assert _due(alerts, 1, check(1, True)) == []
+    assert _due(alerts, 2, check(2, False)) == ["Dışarıdan izleme"]
+    assert _due(alerts, 3, check(3, False)) == []
+
+
+def test_s124_official_files_another_file_is_new_another_day_of_the_same_file_is_not(alerts, tmp_path):
+    from core.official import status
+
+    path = tmp_path / "official_import.json"
+
+    def check(rejected):
+        status.record_run(SimpleNamespace(files=5, rows=9, rejected=[f"{r}: başlık yok" for r in rejected]), path=path)
+        return health.official_check(path)
+
+    assert _due(alerts, 0, check(["A_20270111.csv", "B_1.csv", "C_1.csv"])) == ["Resmî veri içe aktarımı"]
+    assert _due(alerts, 1, check(["A_20270112.csv", "B_2.csv", "C_2.csv"])) == []
+    assert _due(alerts, 2, check(["A_20270113.csv", "B_3.csv", "C_3.csv", "ENDEKS_3.csv"])) == [
+        "Resmî veri içe aktarımı"]  # the fourth file is not in the text
+
+
+def test_s124_a_second_expired_model_is_new(alerts, monkeypatch):
+    from core.reports import validation
+
+    def report(day, verdict="kullanılabilir"):
+        return validation.Report("M", day, verdict)
+
+    found = {m: report(date(2026, 12, 1)) for m in validation.HIGH_RISK}
+    monkeypatch.setattr(validation, "reports", lambda folder=None: found)
+    first, second = validation.HIGH_RISK[:2]
+    found[first] = report(date(2025, 12, 1))
+    assert _due(alerts, 0, health.validation_check(_evening(0))) == ["Model doğrulama"]
+    found[second] = report(date(2027, 1, 5), "kısıtlı kullanılabilir")  # a new report, not a problem
+    assert _due(alerts, 1, health.validation_check(_evening(1))) == []
+    found[second] = report(date(2025, 12, 2))
+    assert _due(alerts, 2, health.validation_check(_evening(2))) == ["Model doğrulama"]
+
+
+def test_s124_a_second_damaged_personal_file_or_line_is_new(alerts, tmp_path):
+    from core.infrastructure.exceptions import PersonalFileError
+
+    def check(*damaged):
+        def reader(line):
+            def read(path):
+                raise PersonalFileError(path, "tarih yok", line)
+            return read
+
+        readers = {tmp_path / name: reader(line) for name, line in damaged}
+        for path in readers:
+            path.touch()
+        return health.personal_files_check(readers)
+
+    def schema(*columns):
+        schemas = {}
+        for i, missing in enumerate(columns):
+            path = tmp_path / f"dosya_{'ab'[i]}.csv"
+            path.write_text("id\n", encoding="utf-8")
+            schemas[path] = ({"id", missing},)
+        return health.schema_check(schemas)
+
+    assert len(_due(alerts, 0, check(("ledger.csv", 12)), schema("tarih"))) == 2
+    assert _due(alerts, 1, check(("ledger.csv", 12)), schema("tarih")) == []
+    assert _due(alerts, 1, check(("ledger.csv", 12), ("watchlist.csv", 3)), schema("tarih", "adet")) == [
+        "Kişisel dosyalar", "Veri şeması"]
+    assert _due(alerts, 2, check(("ledger.csv", 40)), schema("tarih")) == ["Kişisel dosyalar"]  # another line
+
+
+def test_s124_the_state_file_of_an_older_version_resends_nothing_and_hides_nothing(alerts):
+    """The upgrade: logs/alerts_sent.json with "name|state" keys. What is open that evening counts as sent on the old
+    date; the 3-day reminder and a new problem on a later evening work."""
+
+    gap = [("XU100", 6)]
+    disk = health.Check("Disk", health.CRIT, "0.1 GB boş; yedek ve veri yazılamayabilir")
+    alerts.parent.mkdir(parents=True)
+    alerts.write_text(json.dumps({f"Veri kalitesi|{health.WARN}": "2027-01-10", f"Disk|{health.CRIT}": "2027-01-09",
+                                  f"Makro veri|{health.WARN}": "2027-01-10"}, indent=1), encoding="utf-8")
+    assert _due(alerts, 0, _quality(0, missing=gap), disk) == []
+    assert _due(alerts, 1, _quality(1, missing=gap, zero=[("H03", 0)]), disk) == ["Veri kalitesi", "Disk"]
+    assert _due(alerts, 2, _quality(2, missing=gap, zero=[("H03", 0)]), disk) == []
+    saved = json.loads(alerts.read_text(encoding="utf-8"))
+    assert all(date.fromisoformat(day) for day in saved.values())  # an older version can still read the file
+
+
+def test_s124_a_new_problem_that_could_not_be_sent_is_due_the_next_evening(alerts):
+    """B-002 holds per problem, also when the old problem is gone and only the new one is left."""
+
+    assert _due(alerts, 0, _quality(0, zero=[("H01", 0)])) == ["Veri kalitesi"]
+    for days in (1, 2):  # Telegram did not take it on the first evening: due_alerts alone marks nothing
+        new = _quality(days, zero=[("H02", 0)])
+        assert scheduler.due_alerts([new], _evening(days), alerts, mark=False) == [new]
+    scheduler.mark_sent(new, _evening(2), alerts)
+    assert scheduler.due_alerts([_quality(3, zero=[("H02", 0)])], _evening(3), alerts, mark=False) == []

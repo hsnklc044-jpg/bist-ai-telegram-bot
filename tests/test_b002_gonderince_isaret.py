@@ -62,10 +62,16 @@ def watch(checks, send, now):
         asyncio.run(scheduler.report_watch_job(job_context(send)))
 
 
+def marked(state):
+    """(check, state, day) of every marked alert; S124 added the problem to the key "name|state"."""
+
+    return {(*key.split("|")[:2], day) for key, day in json.loads(state.read_text(encoding="utf-8")).items()}
+
+
 def test_a_timed_out_alert_leaves_the_state_alone_and_comes_again_at_the_next_run(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "LOG_DIR", tmp_path)
     state = tmp_path / scheduler.ALERT_STATE
-    state.write_text(json.dumps({f"Disk|{WARN}": "2026-11-23"}, indent=1), encoding="utf-8")  # went yesterday
+    scheduler.mark_sent(DISK, TUESDAY - timedelta(days=1), state)  # went yesterday
     before = state.read_bytes()
 
     with pytest.raises(TimedOut):  # the failure still reaches the error handler
@@ -75,8 +81,7 @@ def test_a_timed_out_alert_leaves_the_state_alone_and_comes_again_at_the_next_ru
     sent = []
     watch([REPORT, DISK], telegram(sent), TUESDAY + timedelta(days=1))
     assert len(sent) == 1 and "Günlük rapor" in sent[0]  # the disk alert is not due again yet
-    assert json.loads(state.read_text(encoding="utf-8")) == {f"Disk|{WARN}": "2026-11-23",
-                                                              f"Günlük rapor|{CRIT}": "2026-11-25"}
+    assert marked(state) == {("Disk", WARN, "2026-11-23"), ("Günlük rapor", CRIT, "2026-11-25")}
 
 
 def test_when_the_first_alert_fails_the_second_still_goes(tmp_path, monkeypatch):
@@ -85,8 +90,7 @@ def test_when_the_first_alert_fails_the_second_still_goes(tmp_path, monkeypatch)
     with pytest.raises(TimedOut):
         watch([REPORT, DISK], telegram(sent, fails=lambda text: "Günlük rapor" in text), TUESDAY)
     assert len(sent) == 1 and "Disk" in sent[0]
-    state = json.loads((tmp_path / scheduler.ALERT_STATE).read_text(encoding="utf-8"))
-    assert state == {f"Disk|{WARN}": "2026-11-24"}  # only the alert that went out
+    assert marked(tmp_path / scheduler.ALERT_STATE) == {("Disk", WARN, "2026-11-24")}  # only the alert that went out
 
 
 # --- 21:00 robot summary, S4 first decision and S5 notice (otonom_summary_job, s4_decision.run) -----------
