@@ -2,6 +2,14 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.203 – 30.12.2026 (S146, S148, S150, S195: sessiz kalan hatalar log'a iz bırakır)
+- Giden mesaj kopyası yazılamazsa, kayıtlı taramalar okunamazsa, tarama sayacı, seviye bölümü ya da ikinci kur kaynağı başarısız olursa artık log'a bir UYARI satırı düşer. Verilen cevaplar aynı kalır (S146).
+- TCMB'nin TÜFE tablosu okunamazsa bir UYARI satırı yazılır; yeniden denemeyi eskisi gibi sonraki rapor yapar (S148).
+- Aynı token'la iki bot çalışırsa hata satırı çalışma başına bir kez değil, sürdükçe 10 dakikada bir yazılır; böylece sorunun sürdüğü ya da geri geldiği görülür (S195).
+- Araştırma kaydındaki indirme saati her bilgisayarda İstanbul saatidir (S150). Donmuş `load_hourly` değişmedi (K-79).
+- Hata satırlarına adres, token ya da mesaj metni yazılmaz. Mesajlar, veri, ölçüm ve eşikler değişmedi.
+- Doğrulama: tests/test_iz_birakma_3012.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.202 – 30.12.2026 (S6, S11, S124: 20:00 denetimi yeni sorunu gizlemez; GitHub'a ulaşılamazsa tek satır gelir)
 - 20:00 uyarısı bir denetimin adını ve rengini hatırlıyordu: aynı denetimde süren bir sorun varken çıkan yeni sorun 3 güne kadar haber verilmeyebiliyordu. Artık her sorun ayrı hatırlanır; yeni sorun aynı akşam gelir, süren sorun eskisi gibi 3 günde bir yinelenir.
 - GitHub araştırma denetimi 'bilinmiyor'a düşerse 20:00'de tek satır gelir (sahibin 28.11.2026 onayı). Aynı durum 3 gün içinde yeniden yazılmaz.

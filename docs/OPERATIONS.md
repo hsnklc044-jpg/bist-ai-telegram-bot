@@ -296,6 +296,6 @@ Her satırın arkasında bir test var (parantez içinde). "Sistem" = kod kendili
 | Rapor yazılırken PC kapandı | Kilit 1 saat sonra geçersiz; dolum tekrar yazılmaz (`test_runs`) | runs.csv'de o çalışma yok | Açılışta görev çalışır | Sistem |
 | Saat geri alındı (saat eşitleme, yanlış saat dilimi) | "Gelecekten" kalan kilit geçersiz sayılır; tüm saatler İstanbul'a göre hesaplanır (`test_runs…clock_change`, `test_data_layer` saat dilimi) | — | Kendiliğinden | Sistem |
 | Aynı anda iki rapor çalıştırması | Kilit ikinciyi durdurur; aynı veri günü iki kez gönderilmez (`test_runs`, `test_write_safety`) | runs.csv `skipped` | Kendiliğinden | Sistem |
-| İki bot birden | Telegram ikincisini reddeder; log'a tek satır | Log "aynı anda iki bot çalışıyor" | Elle açılan pencereyi kapat | Kullanıcı/Otomasyon |
+| İki bot birden | Telegram ikincisini reddeder; log'a sürdükçe 10 dakikada bir satır (S195) | Log "aynı anda iki bot çalışıyor" | Elle açılan pencereyi kapat | Kullanıcı/Otomasyon |
 | Yahoo erişilemez | Eski veri güncel gibi sunulmaz; Yahoo cevap vermediyse o seansın raporu yerine bir kez İş Yatırım kapanışlarıyla "yalnız bilgi" mesajı gider (yalnız gecikmişse gitmez), depoya yazılmaz (`test_second_source`) | `/durum` "Fiyat verisi", runs.csv `stale` | Yahoo gelince kendiliğinden (10 günlük örtüşme) | Sistem |
 | İş Yatırım (ikinci kaynak) yanıt vermez | 3 hisse üst üste başarısızsa kontrol durur; adımın 20 dk sınırı (`test_crosscheck`) | Araştırma raporu "ikinci kaynak yanıt vermiyor" | Gerekmez | Sistem |
