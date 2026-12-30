@@ -529,6 +529,18 @@ def move_to(project: Path, old: str, sha: str, run=None) -> str | None:
     return error
 
 
+def folder_note() -> str:
+    """After an error with the bot stopped: a sentence when the folder is not one clean version, or git cannot tell
+    (a merge that hung, a reset that failed). Asked after the bot's start and never raises."""
+
+    try:
+        clean = local_changes(PROJECT, run) == []
+    except Exception as exc:  # noqa: BLE001
+        log(f"klasör denetlenemedi: {type(exc).__name__}")
+        clean = False
+    return "" if clean else " Klasör temiz değil, eski ve yeni dosyalar karışık olabilir; elle bakılmalı."
+
+
 def robocopy(src: Path, dst: Path, xf: list[str], xd: list[str]) -> None:
     proc = run(["robocopy", str(src), str(dst), "/E", "/NFL", "/NDL", "/NP", "/R:2", "/W:2",
                 "/XF", *xf, "/XD", *xd], cwd=HOME)
@@ -813,10 +825,11 @@ def _main(argv: list[str]) -> int:
             if error:  # checked before the stop, so rare: the old version is started again
                 runs = not restart or start_bot()
                 there = version_of((PROJECT / "core" / "__init__.py").read_text(encoding="utf-8"))
+                note = folder_note()
                 summary = f"KURULMADI: {error}. " + (
                     f"Klasörde v{there} var, {CLOSED}" if not runs else
-                    f"v{installed} çalışmaya devam ediyor." if there == installed else  # S228: nothing could be reset
-                    f"Klasörde v{there} var{', bot onunla başlatıldı' if restart else ''}.")
+                    f"v{installed} çalışmaya devam ediyor." if there == installed and not note else
+                    f"Klasörde v{there} var{', bot onunla başlatıldı' if restart else ''}.") + note  # not (fully) reset
                 return code
         else:
             robocopy(src, PROJECT, EXCLUDE_FILES, EXCLUDE_DIRS)
@@ -851,7 +864,7 @@ def _main(argv: list[str]) -> int:
             except Exception as again:  # noqa: BLE001 - the first error is the one that is told
                 runs = False
                 log(f"bot başlatılamadı: {type(again).__name__}: {again}")
-            summary += ". " + ("Bot yeniden başlatıldı." if runs else CLOSED)
+            summary += ". " + ("Bot yeniden başlatıldı." if runs else CLOSED) + folder_note()
         return 1
     finally:
         kind = refusal_kind(summary)
