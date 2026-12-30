@@ -46,6 +46,17 @@ class RefusedReplyTest(unittest.TestCase):
             asyncio.run(handlers.on_error(update, context))
         self.assertEqual(len(sent), 1)
 
+    def test_a_refusal_that_lost_nothing_stays_a_warning(self):
+        """An ERROR line closes the release gate; a late button press must not."""
+        from bot import handlers
+
+        for text in ("Message is not modified", "Query is too old and response timeout expired", "Query_id_invalid"):
+            with self.subTest(text=text), mock.patch.object(handlers, "_network_reported_at", None):
+                context = SimpleNamespace(error=BadRequest(text), job=None)
+                with self.assertLogs(handlers.logger, level=logging.WARNING) as logged:
+                    asyncio.run(handlers.on_error(mock.Mock(spec=Update), context))
+                self.assertEqual([r.levelno for r in logged.records], [logging.WARNING])
+
 
 class EditedMessageTest(unittest.TestCase):
     def test_editing_a_command_does_not_run_it_again(self):
@@ -91,6 +102,17 @@ class TurkishNumberTest(unittest.TestCase):
         with self.assertRaisesRegex(LedgerError, "virgül"):
             parse_trade(["temettü", "THYAO", "100", "3.442"])
         self.assertEqual(parse_trade(["temettü", "THYAO", "100", "3,442"]).price, 3.442)
+
+    def test_a_trade_price_or_fee_with_an_ambiguous_dot_asks_for_a_comma(self):
+        """Independent review of 0.99.209: '12.345' became 12 345 TL in the ledger, where no row is ever deleted."""
+        from core.ledger.book import LedgerError
+        from core.ledger.commands import parse_trade
+
+        for words in ("al THYAO 100 12.345", "al THYAO 100 285,50 3.125", "bedelli THYAO 100 1.000"):
+            with self.subTest(words=words), self.assertRaisesRegex(LedgerError, "belirsiz"):
+                parse_trade(words.split())
+        trade = parse_trade("al THYAO 1.000 1.250,50 3,125 28.12.2026".split())
+        self.assertEqual((trade.quantity, trade.price, trade.fee), (1000, 1250.5, 3.125))
 
     def test_not_a_finite_number_is_refused(self):
         from bot.analysis import _parse_price

@@ -21,8 +21,25 @@ class WeekGapTest(unittest.TestCase):
         weeks, holds, _ = ws.two_source(self.rows("2026-12-05", "2026-12-13", "2026-12-19", "2026-12-26"))
         self.assertEqual((weeks, holds), (4, True))
 
+    def test_two_measurements_of_one_week_count_once(self):
+        weeks, holds, _ = ws.two_source(self.rows("2026-12-05", "2026-12-12", "2026-12-13", "2026-12-19"))
+        self.assertEqual((weeks, holds), (3, False))
+
+    def test_a_week_that_cannot_be_read_ends_the_streak(self):
+        weeks, holds, _ = ws.two_source(self.rows("2026-12-05", "12.12.2026", "2026-12-19", "2026-12-26"))
+        self.assertEqual((weeks, holds), (2, False))
+
 
 class PublishedAtTest(unittest.TestCase):
+    def test_a_time_of_a_clock_change_night_is_read(self):
+        from core.fundamentals import store
+
+        for raw in ("2015-11-08T03:30:00", "2015-03-29T03:30:00"):
+            data = pd.DataFrame([{"symbol": "THYAO", "item": "x", "period_end": "2014-12-31", "value": "1",
+                                  "consolidated": "1", "published_at": raw}])
+            with self.subTest(raw=raw):
+                self.assertEqual(len(store._usable(data, "THYAO", "x")), 1)
+
     def test_mixed_formats_in_the_file_are_read_and_new_rows_are_stored_one_way(self):
         from core.fundamentals import store
 
