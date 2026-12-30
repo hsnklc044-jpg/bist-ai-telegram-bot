@@ -10,8 +10,8 @@ are unchanged.
   (20 MB), so the 30-50 MB price file comes zipped.
 - Names as the importers know them (any letter case; saved in the DataStore spelling): the price file
   PP_GUNSONUFIYATHACIM.M.YYYYMM.csv; the index file PP_GUNSONUENDEKS_M.csv (from 09.2019) or
-  PP_GUNSONUENDEKSHACIM.M.YYYYMM.csv/.txt; each may start with BISTECH_Oncesi_ (11.2015). The leveraged and risk
-  control index files are skipped (the importer does not read them); any other name is refused.
+  PP_GUNSONUENDEKSHACIM.M.YYYYMM.csv/.txt; each may start with BISTECH_Oncesi_, only for 11.2015. The leveraged and
+  risk control index files are skipped (the importer does not read them); any other name is refused.
 - A month is a real month before the current one (a saved file is never replaced, so a half month must not get
   in first). The new index file's name has no month: its dates give it, and a zip folder
   or an older name must agree with them. A price file's dates must be in its name's month.
@@ -24,7 +24,11 @@ are unchanged.
 - Saving: a copy next to the target under a .tmp name the importers never read, then a hard link to the final name,
   which never replaces a file (a rename where hard links are missing), so the importer never sees half a file. A file
   already there with the same bytes is "zaten var" and left untouched (not read again); with other bytes it is kept
-  and the new one is not saved. A .tmp of this module older than STALE_TEMP (a power cut) is removed first."""
+  and the new one is not saved. A .tmp of this module older than STALE_TEMP (a power cut) is removed first.
+- One file a month (Z47): the readers take a month's file under any of its names, a copy made by hand too, so a file
+  whose month is already there under another name would be read twice. The same bytes are "zaten var"; other bytes
+  are refused (OTHER_NAME). The price and the index file do not count against each other, nor do the two halves of
+  November 2015."""
 
 from __future__ import annotations
 
@@ -54,8 +58,10 @@ STALE_TEMP = 3600  # seconds: an older .gelen-*.tmp in an inbox folder was left 
 _TEMP_PREFIX, _TEMP_SUFFIX = ".gelen-", ".tmp"  # never read by the importers (*.csv; PP_GUNSONUENDEKS*)
 
 SAVED, SAME, DIFFERENT, SKIPPED, REFUSED = "kaydedildi", "zaten var", "farklı dosya var", "atlandı", "reddedildi"
+OTHER_NAME = "ay başka adla var"  # the month is there under another name with other content (Z47)
 
 _OLD_HALF = "BISTECH_Oncesi_"  # November 2015's first half, before BISTECH
+_OLD_HALF_MONTH = "201511"  # the only month in two files
 _PRICE = re.compile(r"(BISTECH_ONCESI_)?PP_GUNSONUFIYATHACIM\.M\.(\d{6})\.CSV")
 _INDEX = re.compile(r"(BISTECH_ONCESI_)?PP_GUNSONUENDEKS(?:_M|HACIM\.M\.(\d{6}))\.(CSV|TXT)")
 _SIDE = re.compile(r"PP_(?:KALDIRACLIENDEKSLER|RISKKONTROLENDEKSLERI)[A-Z0-9_.]*\.(?:CSV|TXT)")
@@ -67,7 +73,7 @@ EXPECTED = ("beklenen: PP_GUNSONUFIYATHACIM.M.YYYYMM.csv, PP_GUNSONUENDEKS_M.csv
 @dataclass
 class Outcome:
     name: str  # as sent: the document, or the member's path in the zip
-    status: str  # SAVED, SAME, DIFFERENT, SKIPPED or REFUSED
+    status: str  # SAVED, SAME, DIFFERENT, OTHER_NAME, SKIPPED or REFUSED
     target: str = ""  # e.g. bist/PP_GUNSONUFIYATHACIM.M.202611.csv, bist_endeks/202611/PP_GUNSONUENDEKS_M.csv
     rows: str = ""  # e.g. "10.234 hisse-gün": what the importer will read
     reason: str = ""
@@ -286,7 +292,7 @@ def _read(reader, path: Path):
 
 
 def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Path, str, str]:
-    """The target, its label and the rows the importer will read; _Refused when the file must not be saved."""
+    """The target, its month and the rows the importer will read; _Refused when the file must not be saved."""
 
     if kind.what == "fiyat":
         if why := _month_problem(kind.month, today):
@@ -304,8 +310,8 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
     if kind.what == "fiyat":
         if months != [kind.month]:
             raise _Refused(f"tarihleri ({', '.join(months)}) adındaki ay ({kind.month}) değil")
-        rows = f"{_count(len(got.rows))} hisse-gün"
-        return prices.INBOX / kind.canonical, f"{prices.INBOX.name}/{kind.canonical}", rows
+        _half_problem(kind, kind.month)
+        return prices.INBOX / kind.canonical, kind.month, f"{_count(len(got.rows))} hisse-gün"
     if len(months) > 1:
         raise _Refused(f"birden çok ayın tarihi var ({', '.join(months)})")
     month = months[0]
@@ -314,16 +320,60 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
     for given, where in ((folder, "klasör"), (kind.month, "dosya adı")):
         if given and given != month:
             raise _Refused(f"{where} {given} diyor, ama tarihleri {month} ayının")
-    rows = f"{_count(len(got.rows))} endeks-gün"
-    return indices.INBOX / month / kind.canonical, f"{indices.INBOX.name}/{month}/{kind.canonical}", rows
+    _half_problem(kind, month)
+    return indices.INBOX / month / kind.canonical, month, f"{_count(len(got.rows))} endeks-gün"
+
+
+def _half_problem(kind: _Kind, month: str) -> None:
+    """A BISTECH_Oncesi_ name for another month would block that month's real file (nothing is ever replaced)."""
+
+    if _is_old_half(kind.canonical) and month != _OLD_HALF_MONTH:
+        raise _Refused(f"{_OLD_HALF} adı yalnız 11.2015 için geçerli")
+
+
+def _is_old_half(name: str) -> bool:
+    return name.upper().startswith(_OLD_HALF.upper())
+
+
+def _label(path: Path) -> str:
+    """bist/<file> or bist_endeks/<month>/<file>: a file as the chat and the log name it."""
+
+    for inbox in (prices.INBOX, indices.INBOX):
+        if path.is_relative_to(inbox):
+            return f"{inbox.name}/{path.relative_to(inbox).as_posix()}"
+    return path.name
+
+
+def _month_files(kind: _Kind, month: str) -> list[Path]:
+    """The files the importer reads as this month's, under any name (its own patterns: prices.import_folder takes
+    every *.csv, indices.import_folder every folder's _wanted file), in the same half for November 2015."""
+
+    if kind.what == "fiyat":
+        found = [p for p in prices.INBOX.glob("*.csv") if month in p.name]
+    else:
+        found = [p for p in indices.INBOX.glob("*/*")
+                 if indices._wanted(p) and (month in p.parent.name or month in p.name)]
+    if month == _OLD_HALF_MONTH:
+        found = [p for p in found if _is_old_half(p.name) == _is_old_half(kind.canonical)]
+    return sorted(p for p in found if p.is_file())
 
 
 def _check_and_place(path: Path, name: str, kind: _Kind, folder: str | None, today: date) -> Outcome:
     try:
-        target, label, rows = _check(path, kind, folder, today)
+        target, month, rows = _check(path, kind, folder, today)
     except _Refused as why:
         return Outcome(name, REFUSED, reason=str(why))
+    label = _label(target)
+    _sweep(target.parent)
     try:
+        there = _month_files(kind, month)
+        for other in there:
+            if _compare(path, other) == SAME:
+                return Outcome(name, SAME, _label(other), rows)
+        others = [p for p in there if (p.parent, p.name.casefold()) != (target.parent, target.name.casefold())]
+        if others:
+            return Outcome(name, OTHER_NAME, label, rows, reason=f"{month} ayının dosyası başka adla zaten var "
+                           f"({_label(others[0])}) ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")
         return Outcome(name, _place(path, target), label, rows)
     except OSError as exc:
         logger.warning("Official file could not be saved | %s | %s", label, exc)
@@ -348,8 +398,6 @@ def _place(source: Path, target: Path) -> str:
     """A copy next to the target, then linked in under its name: the importers never see half a file, and a file
     already there is never replaced (SAME or DIFFERENT)."""
 
-    if target.parent.is_dir():
-        _sweep(target.parent)
     if target.exists():
         return _compare(source, target)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -421,6 +469,8 @@ def message(result: Result) -> str:
             lines.append(f"= {o.target} zaten var, içeriği aynı")
         elif o.status == DIFFERENT:
             lines.append(f"⚠️ {o.target} zaten var ve içeriği farklı: eskisi korundu, yenisi kaydedilmedi")
+        elif o.status == OTHER_NAME:  # both would be read: the month twice
+            lines.append(f"⚠️ {shown(o.name)}: {shown(o.reason, REASON_LIMIT)}")
         elif o.status == SKIPPED:
             lines.append(f"• {shown(o.name)} atlandı: {shown(o.reason, REASON_LIMIT)}")
         else:  # the whole reason stays in the log
@@ -430,5 +480,5 @@ def message(result: Result) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["DIFFERENT", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "REASON_LIMIT", "REFUSED", "SAME",
-           "SAVED", "SKIPPED", "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]
+__all__ = ["DIFFERENT", "MAX_DOCUMENT", "MAX_MEMBERS", "MAX_RATIO", "MAX_TOTAL", "OTHER_NAME", "REASON_LIMIT",
+           "REFUSED", "SAME", "SAVED", "SKIPPED", "Outcome", "Result", "message", "precheck", "save_document", "shown", "too_big"]
