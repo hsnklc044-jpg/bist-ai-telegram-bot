@@ -79,6 +79,8 @@ class World:
         self.branch, self.dirty = gun.BRANCH, ""
         self.start_results = [True]
         self.crash_in_backup = False
+        self.head, self.head_after_merge = OLD_HEAD, SHA  # S228: the merge moves HEAD to the release
+        self.dirty_after_merge = ""
         self.approved = True  # S140: the gate recorded this commit
 
     # -- fakes --------------------------------------------------------------------------------
@@ -101,7 +103,7 @@ class World:
         if "-m pytest" in text:
             return self.proc(self.rc["pytest"], self.pytest_out)
         if cmd[:3] == ["git", "rev-parse", "HEAD"]:
-            return self.proc(0, OLD_HEAD)
+            return self.proc(0, self.head)
         if cmd[:3] == ["git", "branch", "--show-current"]:
             return self.proc(0, self.branch)
         if cmd[:2] == ["git", "status"]:
@@ -115,9 +117,11 @@ class World:
         if cmd[:3] == ["git", "merge", "--ff-only"]:
             if self.rc["merge"] == 0:
                 self.set_live_version(NEW)
+                self.head, self.dirty = self.head_after_merge, self.dirty_after_merge
             return self.proc(self.rc["merge"])
         if cmd[:3] == ["git", "reset", "--hard"]:
             assert cmd[3] == OLD_HEAD
+            self.head, self.dirty = OLD_HEAD, ""
             self.set_live_version(OLD)
             return self.proc(0)
         raise AssertionError(f"unexpected command: {cmd}")

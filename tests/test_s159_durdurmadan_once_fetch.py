@@ -42,7 +42,7 @@ class Updater:
         self.version, self.half_merge = version, half_merge
         self.codes = {"fetch": codes.get("fetch", 0), "merge-base": codes.get("ancestor", 0),
                       "merge": codes.get("merge", 0)}
-        self.events, self.notified, self.git = [], [], []
+        self.events, self.notified, self.git, self.moved = [], [], [], False
         self.project = tmp / "proj"
         (self.project / "core").mkdir(parents=True)
         (self.project / ".git").mkdir()
@@ -76,11 +76,13 @@ class Updater:
         self.events.append(f"git {step}")
         self.git.append(cmd[1:])
         code = self.codes.get(step, 0)
-        out = {"rev-parse": OLD + "\n", "branch": g.BRANCH + "\n"}.get(step, "")
+        out = {"rev-parse": (SHA if self.moved else OLD) + "\n", "branch": g.BRANCH + "\n"}.get(step, "")
         err = NO_HOST if step == "fetch" and code else ""
         if step == "merge" and (code == 0 or self.half_merge):
             # the clone moved, or (half_merge) the checkout stopped halfway: either way new files are in the folder
             (self.project / "core" / "__init__.py").write_text(f'__version__ = "{self.version}"\n', encoding="utf-8")
+        if step == "merge" and code == 0:
+            self.moved = True  # S228: HEAD is the release from here on
         if step == "reset":  # git reset --hard <old>: the old commit's files again
             (self.project / "core" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
         return subprocess.CompletedProcess(cmd, code, out, err)
