@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from tests.test_b005_guncelleyici_akisi import OLD, World, gun
+from tests.test_b005_guncelleyici_akisi import NEW, OLD, World, gun
 
 CLOSED = "BOT KAPALI, elle bakılmalı"
 
@@ -93,3 +93,9 @@ def test_a_failed_merge_in_a_manual_run_says_nothing_of_the_bot(world):
     world.rc["merge"] = 1
     summary = world.run("--no-restart")[1]
     assert "çalışmaya devam ediyor" in summary and CLOSED not in summary and "start" not in world.kinds()
+
+
+def test_a_foreign_edit_and_a_bot_that_does_not_start_name_the_version_in_the_folder(world):
+    world.dirty_after_merge, world.start_results = " M docs/baska.md", [False]  # S228: verified, nothing reset
+    summary = world.run()[1]
+    assert f"Klasörde v{NEW} var, {CLOSED}" in summary and "başlatıldı" not in summary

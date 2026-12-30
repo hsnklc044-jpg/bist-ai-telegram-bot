@@ -50,10 +50,10 @@ class Gate(World):
     def lines(self):
         return [json.loads(x) for x in self.record.read_text(encoding="utf-8").splitlines()] if self.record.exists() else []
 
-    def decision(self, number=48):
+    def decision(self, number=48, text=f"05.12.2026 sahibin kararı: {SHA[:7]} geri alması için istisna ver", more=""):
         path = self.out / "koordinator" / "KARARLAR.md"
         path.parent.mkdir(exist_ok=True)
-        path.write_text(f"| 4 | eski |\n| {number} | 05.12.2026 sahibin kararı: istisna |\n", encoding="utf-8")
+        path.write_text(f"| 4 | eski |\n| {number} | {text} |\n{more}", encoding="utf-8")
 
 
 @pytest.fixture
@@ -172,6 +172,32 @@ def test_an_alone_package_is_recorded_only_with_its_own_conditions(world, name, 
     assert world.pushes() == []
 
 
+def test_the_alone_row_names_the_other_code_in_the_package(world):
+    """İ7: "tek başına" was printed for a mixed package too. A line for the reader; the row's answer is as it was."""
+
+    world.changed, world.clock = ["scripts/guncelle.py", "core/x.py", "tests/test_x.py", "docs/A.md"], SATURDAY
+    code, text = world.run("--onay-yaz")
+    assert code == 0 and "pakette başka kod da var: ['core/x.py']" in text
+
+    world.changed = ["scripts/guncelle.py", "tests/test_x.py"]
+    assert "pakette başka kod" not in world.run("--onay-yaz")[1]
+
+
+@pytest.mark.parametrize("day, recorded", [(4, False), (5, True), (6, True)])
+def test_friday_is_not_yet_the_weekend_for_the_updater(world, day, recorded):
+    world.changed, world.clock = ["scripts/guncelle.py"], datetime(2026, 12, day, 21, 0)
+    assert world.run("--onay-yaz")[0] == (0 if recorded else 1) and world.approved() is recorded
+
+
+def test_onay_yaz_keeps_the_limit_of_installs_a_day(world):
+    starts = [f"2026-12-02 {h:02d}:45:00 | INFO | bot.application | QuantBIST v0.99.{150 + h} Telegram bot started (chat_id=1)."
+              for h in (7, 8, 12, 20)]
+    world.write_live_facts(errors=starts)
+    world.tip, world.tip_version = SHA, "0.99.167"
+    code, text = world.run("--onay-yaz")
+    assert code == 1 and row(text, "5") is False and world.lines() == [], text
+
+
 def test_the_gate_itself_still_never_merges_an_alone_package(world):
     world.changed, world.clock = ["scripts/guncelle.py"], SATURDAY
     code, text = world.run("--birlestir")
@@ -217,6 +243,36 @@ def test_a_decision_that_is_not_in_the_file_is_no_exception(world, number):
     world.decision()
     assert world.run("--onay-yaz", "--sahip-karari", number)[0] != 0
     assert world.lines() == []
+
+
+@pytest.mark.parametrize("text", [
+    "16.12.2026 sahibin kararı: güncelleyici paketini onaylıyorum",  # KARARLAR 29: an approval, no exception
+    f"onay: {SHA[:7]} kurulsun",
+    "05.12.2026 sahibin kararı: istisna ver",  # no commit named
+    f"istisna: yalnız {'e' * 7}",
+    f"istisna: yalnız {SHA[:6]}"])
+def test_a_decision_that_is_not_an_exception_for_this_commit_is_refused(world, text):
+    """Review 30.12.2026, Z4: any number in the file opened rows 2, 3 and 5."""
+
+    sick(world)
+    world.decision(text=text)
+    code, printed = world.run("--onay-yaz", "--sahip-karari", "48")
+    assert code == 1 and world.lines() == [] and "istisna" in printed and SHA[:7] in printed
+
+
+@pytest.mark.parametrize("more, recorded", [
+    (f"| 48 ek | istisna: geri alma {SHA[:7]} |\n", True),
+    (f"| 48 ek 2 | istisna: geri alma {SHA[:7]} |\n", True),
+    (f"| 48 ek | geri alma {SHA[:7]} |\n", False),  # the two words must be in one row
+    (f"| 49 | istisna: geri alma {SHA[:7]} |\n", False),
+    (f"| 48x | istisna: geri alma {SHA[:7]} |\n", False)])
+def test_the_commit_may_be_named_in_a_later_addition_to_the_same_decision(world, more, recorded):
+    """The revert's SHA is often known after the decision; KARARLAR is only appended to ("| 47 ek |")."""
+
+    sick(world)
+    world.decision(text="05.12.2026 sahibin kararı: istisna ver", more=more)
+    assert world.run("--onay-yaz", "--sahip-karari", "48")[0] == (0 if recorded else 1)
+    assert world.approved() is recorded
 
 
 def test_without_the_decisions_file_there_is_no_exception(world):

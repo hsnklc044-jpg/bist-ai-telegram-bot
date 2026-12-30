@@ -102,6 +102,22 @@ def test_bytes_that_are_not_utf_8_count_as_no_record(world):
     assert world.run()[1].startswith("KURULMADI") and world.nothing_happened()
 
 
+def test_one_broken_byte_does_not_lock_every_later_install(world):
+    """Review 30.12.2026, Z3: a line written as cp1254 made the whole file unreadable, so --onay-yaz could not help."""
+
+    world.write()
+    broken = '{"sha": "%s", "durum": "onay", "not": "güncelleyici şöyle"}\n' % ("e" * 40)
+    world.record.write_bytes(broken.encode("cp1254") + line().encode("utf-8"))
+    assert world.run()[1].startswith("KURULDU")
+
+
+def test_a_line_whose_sha_or_state_is_broken_approves_nothing(world):
+    world.write()
+    world.record.write_bytes(line().encode("utf-8").replace(b'"onay"', b'"ona\xfd"')
+                             + line().encode("utf-8").replace(b"cc", b"c\xfd", 1))
+    assert world.run()[1].startswith("KURULMADI") and world.nothing_happened()
+
+
 def test_the_gates_commit_is_installed(world):
     world.write(line("e" * 40), "{yarım satır\n", line())
     code, summary = world.run()
@@ -161,7 +177,7 @@ def test_a_bot_that_does_not_start_is_rolled_back_without_asking_for_a_record(wo
 
 @pytest.mark.parametrize("day, hour, minute", [
     (WEDNESDAY, 9, 40), (WEDNESDAY, 11, 40), (WEDNESDAY, 17, 40), (WEDNESDAY, 18, 40), (WEDNESDAY, 19, 40),
-    (WEDNESDAY, 23, 40), (WEDNESDAY, 23, 5), (SATURDAY, 18, 40), (SATURDAY, 23, 40), (HOLIDAY, 23, 40)])
+    (WEDNESDAY, 23, 40), (WEDNESDAY, 23, 5), (SATURDAY, 18, 40), (SATURDAY, 23, 40), (HOLIDAY, 23, 40), (WEDNESDAY, 20, 0)])
 def test_no_install_starts_in_a_closed_hour(world, day, hour, minute):
     world.write(line())
     world.clock = datetime(*day, hour, minute)
