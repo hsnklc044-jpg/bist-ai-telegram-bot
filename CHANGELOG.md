@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.205 – 30.12.2026 (KARARLAR 24: aylık resmî veri dosyaları bota Telegram'dan gönderilebilir)
+- Sahibin özel sohbetinden bota gönderilen aylık DataStore dosyası (zip ya da csv) denetlenip gece 02:30 işinin okuduğu klasöre kaydedilir. Başka sohbetten ya da kişiden gelen belge indirilmez.
+- Bir ayın tek dosyası olur: aynı içerik ikinci kez kaydedilmez, aynı ayın farklı içerikli ikinci dosyası var olanın adıyla reddedilir.
+- 20 MB üstü belge indirilmeden, zip isteyen bir cevapla geri çevrilir. Bozuk, şifreli, aşırı büyüyen ya da adı tanınmayan dosya kaydedilmez; 1 GB'tan az boş yer varsa hiçbir şey açılmaz.
+- Dosyalar yalnız kişisel kullanımdadır, yeniden yayımlanmaz. Veri tabanına yazan iş, ölçüm ve eşikler değişmedi.
+- Doğrulama: tests/test_telegram_veri.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.204 – 30.12.2026 (S191, S224: 21:00 özetinin başında tek satır sağlık durumu)
 - 21:00 özetinin başlığının altına yeşil ya da kırmızı tek satır gelir: kaybolan mesaj, son rapor, veri günü, kurulan düzeltme (K-132 (6); sahibin 25.12.2026 onayladığı dört alan ve eşikler).
 - Okunamayan alan 'doğrulanmadı' yazar ve satır kırmızı olur; okunamayan bir şey yeşil görünmez. Satır en çok 20 saniye bekler, özeti ve ilk S4 kararını durdurmaz.
