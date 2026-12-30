@@ -1,5 +1,5 @@
 """S238 (30.12.2026): four jobs kept the library's 1 second tolerance, so on a busy PC their run was skipped
-silently (30.12, 10:41-11:21: seven runs, each 2 to 10 seconds late). Every job now says how late it may start."""
+with only a line in the log (30.12, 10:41-11:21: seven runs, each 2 to 10 seconds late). Every job now says how late it may start."""
 
 from __future__ import annotations
 
@@ -16,17 +16,21 @@ from bot import scheduler
 SOURCE = Path(scheduler.__file__)
 
 
-def _calls() -> list[ast.Call]:
-    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+def _calls(path: Path) -> list[ast.Call]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-            and n.func.attr.startswith("run_") and isinstance(n.func.value, ast.Attribute)
-            and n.func.value.attr == "job_queue"]
+            and n.func.attr in {"run_once", "run_repeating", "run_daily", "run_monthly", "run_custom"}]
 
 
 def test_every_job_names_its_tolerance():
-    calls = _calls()
+    """However the queue is named, and in every file of the bot; an empty dict does not count."""
+
+    calls = [(path.name, call) for path in sorted(SOURCE.parent.rglob("*.py")) for call in _calls(path)]
     assert len(calls) >= 15  # the search itself still finds the jobs
-    assert [c.lineno for c in calls if "job_kwargs" not in {k.arg for k in c.keywords}] == []
+    bare = [(name, call.lineno) for name, call in calls
+            if not any(k.arg == "job_kwargs" and not (isinstance(k.value, ast.Dict) and not k.value.keys)
+                       for k in call.keywords)]
+    assert bare == []
 
 
 @pytest.fixture

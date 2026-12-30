@@ -42,8 +42,8 @@ WATCH_JOB = "report_watch"
 # python-telegram-bot lets a job start at most 1 second late; after sleep or a late internet the
 # day's run was skipped silently. A daily job may now start up to 4 hours late, once.
 LATE_START = {"misfire_grace_time": 4 * 3600, "coalesce": True}
-# S238 (30.12.2026): the repeating jobs had the same 1 second; on a busy PC seven runs were skipped in 40 minutes.
-# The tolerance stays under the job's own interval, so a late run never meets the next one.
+# S238 (30.12.2026): three repeating jobs still had the 1 second; on a busy PC seven runs were skipped in 40 minutes.
+# The tolerance stays under the job's own interval: a run that would start after the next one is due is dropped.
 LATE_HOURLY = {"misfire_grace_time": 1800, "coalesce": True}
 LATE_5_MIN = {"misfire_grace_time": 240, "coalesce": True}
 
