@@ -14,7 +14,8 @@ are unchanged.
   risk control index files are skipped (the importer does not read them); any other name is refused.
 - A month is a real month before the current one (a saved file is never replaced, so a half month must not get
   in first). The new index file's name has no month: its dates give it, and a zip folder
-  or an older name must agree with them. A price file's dates must be in its name's month.
+  or an older name must agree with them. A price file's dates must be in its name's month. In the years the holiday
+  file covers, the month's last session day must be in the file: a file cut short would block the whole one.
 - Zip: files at the top or in one YYYYMM folder. An absolute path, "..", another folder, an encrypted member, a
   compression other than deflate, more than MAX_MEMBERS entries, more than MAX_TOTAL bytes unpacked or a member that
   grows more than MAX_RATIO times (a zip bomb) refuse the whole zip before anything is unpacked; the unpacking is
@@ -46,7 +47,7 @@ import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from core.infrastructure.logger import get_logger
@@ -347,6 +348,7 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
         if months != [kind.month]:
             raise _Refused(f"tarihleri ({', '.join(months)}) adındaki ay ({kind.month}) değil")
         _half_problem(kind, kind.month)
+        _whole_month(got.rows, kind, kind.month)
         return prices.INBOX / kind.canonical, kind.month, _rows(got, "hisse-gün")
     if len(months) > 1:
         raise _Refused(f"birden çok ayın tarihi var ({', '.join(months)})")
@@ -357,6 +359,7 @@ def _check(path: Path, kind: _Kind, folder: str | None, today: date) -> tuple[Pa
         if given and given != month:
             raise _Refused(f"{where} {given} diyor, ama tarihleri {month} ayının")
     _half_problem(kind, month)
+    _whole_month(got.rows, kind, month)
     return indices.INBOX / month / kind.canonical, month, _rows(got, "endeks-gün")
 
 
@@ -384,6 +387,23 @@ def _half_problem(kind: _Kind, month: str) -> None:
 
     if _is_old_half(kind.canonical) and month != _OLD_HALF_MONTH:
         raise _Refused(f"{_OLD_HALF} adı yalnız 11.2015 için geçerli")
+
+
+def _whole_month(rows, kind: _Kind, month: str) -> None:
+    """A half day is a session day too. Not seen: a file cut inside its last day, or one not in date order."""
+
+    from core.market.calendar import holidays, is_session_day
+
+    year, number = int(month[:4]), int(month[4:])
+    if _is_old_half(kind.canonical) or year not in {day.year for day in holidays()}:
+        return
+    last = date(year + number // 12, number % 12 + 1, 1) - timedelta(days=1)
+    while not is_session_day(last):
+        last -= timedelta(days=1)
+    have = {row.day for row in rows}
+    if last not in have:
+        raise _Refused(f"ayın son işlem günü ({last:%d.%m.%Y}) dosyada yok, dosyadaki son gün {max(have):%d.%m.%Y}; "
+                       "dosya yarım inmiş olabilir, yeniden indirip gönderin")
 
 
 def _is_old_half(name: str) -> bool:
