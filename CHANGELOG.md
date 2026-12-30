@@ -2,6 +2,13 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.207 – 30.12.2026 (S225, S226: 21:00 özetindeki bir hata S4 kararını artık bekletmez)
+- 21:00 özeti hazırlanamazsa iş orada bitmez: 'özet hazırlanamadı' diyen tek satır gider ve o akşamın S4 karar adımı yine çalışır (S226).
+- GitHub'ın cevabında başlangıç saati eksik ya da bozuksa ilgili satır 'bilinmiyor' olur; eskiden 20:00 denetimi, /durum ve 21:00 özeti bütünüyle düşerdi (S225).
+- Geri dönüş talimatı düzeltildi: geri alma paketi daha yüksek bir sürüm numarası taşır; yoksa güncelleyici 'yeni sürüm yok' der ve kurmaz. Kapı kuralları değişmedi.
+- S4 kararının kuralı, ölçütü, verisi ve eşikleri değişmedi.
+- Doğrulama: tests/test_otonom.py, tests/test_health_ops.py, tests/test_slo.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.206 – 30.12.2026 (S143, S223: kurulum kapısı git'ten cevap alamazsa kapanır, adı değişen dosyayı da görür)
 - Uzak dalın bilgisi 60 saniyede alınamazsa ya da alma başarısız olursa kapı kapanır; eskiden eski bilgiyle açık kalabiliyordu.
 - 'Canlı klasör temiz' ve 'paket istisnası yok' satırları, git komutu çalışmazsa artık yeşil olmaz.
