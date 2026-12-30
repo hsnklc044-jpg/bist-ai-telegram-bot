@@ -98,6 +98,7 @@ data/panic.lock
 data/otonom_dur.flag
 data/signal_log.csv
 data/equity_log.csv
+data/equity_log_marks.csv
 data/backups/
 /backups/
 data/.daily.lock

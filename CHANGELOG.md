@@ -2,6 +2,17 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.201 – 30.12.2026 (kod denetimi: bot ve veri katmanında 9 hata)
+- /start ve /help yardım metni 4096 sınırını aştığı için gönderilemiyordu; artık parçalar halinde gider.
+- Telegram'ın reddettiği komut cevabı 'ağ kesintisi' sayılmaz: ERROR yazılır, kullanıcıya bildirilir.
+- Gönderilmiş bir komutu düzenlemek komutu yeniden çalıştırmaz (ikinci /trade kaydı oluşmaz).
+- '1.250' her yerde 1250 okunur (alarm, /uzun, /uzun_ust, /risk ekle, /trade, /paper); sonsuz ve nan reddedilir.
+- Bozuk watchlist.json artık 'liste boş' diye gösterilmez; kayıt tek adımda yazılır.
+- Gerçek hesap getirisi: rapordan sonra aynı güne yazılan işlem artık sahte kayıp üretmez (data/equity_log_marks.csv, yedekte). Kapanmadan elle /report ile önceki günün satırı yeniden yazılırsa oluşan sapma bunun dışında (önceden de vardı).
+- Haftalık seride ölçümü eksik hafta 'ardışık' saymayı keser.
+- Temel veri yayın zamanı tek biçimde saklanır; karışık biçimli dosya okunur.
+- Doğrulama: tests/test_denetim_3012.py ve tests/test_denetim_veri_3012.py (önce kırmızı). Kurulmadı; ilk S4 kararından önce kurulup kurulmayacağı koordinatörün.
+
 ## v0.99.193 – 28.12.2026 (S214: sabit 30 hisselik listeye artık 'BIST 30' denmiyor; /tara evren=bist30 o günkü gerçek üyeliği tarar)
 - Sabit liste (K-64 ve K-68'in listesi, /tara ai) botta ve belgelerde 'K-64 listesi (30 hisse)' diye anılır. Liste, ön kayıtlar ve ölçümler değişmedi.
 - /tara evren=bist30 artık data/bist30_uyelik.csv'den o günkü endeks üyelerini okur: 30.11.2026 resmî BIST 30 işareti ve 01.01.2027 değişikliği (duyuru 15665: HALKB girer, ASTOR çıkar). 30 hisse vermeyen kayıt reddedilir. Sonraki dönem değişiklikleri bu dosyaya kaynağıyla eklenir.

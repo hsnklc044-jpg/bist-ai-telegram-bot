@@ -1,6 +1,15 @@
 import unittest
+from datetime import UTC, datetime
+
+from telegram import Chat, Message, Update, User
 
 from bot.common import TELEGRAM_LIMIT, split_message
+
+
+def _accepts(handler, chat: int, user: int, edited: bool = False) -> bool:
+    message = Message(1, datetime.now(UTC), Chat(chat, "private"), from_user=User(user, "a", False), text="/x")
+    update = Update(1, edited_message=message) if edited else Update(1, message=message)
+    return bool(handler.filters.check_update(update))
 
 
 class SplitMessageTest(unittest.TestCase):
@@ -39,8 +48,10 @@ class HandlerRegistrationTest(unittest.TestCase):
         self.assertEqual(commands, {name for name, _ in COMMANDS})
 
         for handler in handlers:  # the chat AND the user (user ID whitelisting)
-            self.assertEqual(handler.filters.base_filter.chat_ids, frozenset({777}))
-            self.assertEqual(handler.filters.and_filter.user_ids, frozenset({555}))
+            self.assertTrue(_accepts(handler, chat=777, user=555))
+            self.assertFalse(_accepts(handler, chat=777, user=999))
+            self.assertFalse(_accepts(handler, chat=999, user=555))
+            self.assertFalse(_accepts(handler, chat=777, user=555, edited=True))
 
     def test_user_defaults_to_the_chat(self):
         from telegram.ext import ApplicationBuilder, CommandHandler
@@ -50,7 +61,8 @@ class HandlerRegistrationTest(unittest.TestCase):
         app = ApplicationBuilder().token("123:ABC").build()
         register_handlers(app, chat_id=777)
         handler = next(h for g in app.handlers.values() for h in g if isinstance(h, CommandHandler))
-        self.assertEqual(handler.filters.and_filter.user_ids, frozenset({777}))
+        self.assertTrue(_accepts(handler, chat=777, user=777))
+        self.assertFalse(_accepts(handler, chat=777, user=555))
 
     def test_buttons_refuse_another_user(self):
         import asyncio

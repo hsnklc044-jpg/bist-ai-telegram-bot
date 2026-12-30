@@ -14,9 +14,11 @@ Parsing of ledger commands typed in Telegram (no Telegram imports, so it can be 
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 
+from core.infrastructure.numbers import parse_tr_number
 from core.ledger.book import LedgerError
 
 SIDES = {
@@ -43,13 +45,10 @@ PAPER_USAGE = (
 
 
 def parse_number(text: str) -> float:
-    """'285,50' -> 285.5; '1.234,5' -> 1234.5; '1234.5' -> 1234.5"""
+    """'285,50' -> 285.5; '1.234,5' -> 1234.5; '1.250' -> 1250; '1234.5' -> 1234.5"""
 
-    s = text.strip().replace(" ", "")
-    if "," in s:
-        s = s.replace(".", "").replace(",", ".")
     try:
-        return float(s)
+        return parse_tr_number(text)
     except ValueError as exc:
         raise LedgerError(f"sayı anlaşılamadı: {text!r}") from exc
 
@@ -111,6 +110,8 @@ def parse_trade(args: list[str]) -> TradeCommand:
     if side == "dividend":
         if len(rest) != 1:
             raise LedgerError("temettü: /trade temettü THYAO 100 3,25 (pay adedi, pay başına net tutar)")
+        if re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", rest[0]):  # a per-share amount often has three decimals
+            raise LedgerError(f"'{rest[0]}' belirsiz: ondalık için virgül, bin için noktasız yazın")
         return TradeCommand(side, symbol, quantity, parse_number(rest[0]), 0.0, day)
     if not rest:
         raise LedgerError("fiyat eksik.\n" + TRADE_USAGE)

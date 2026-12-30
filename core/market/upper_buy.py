@@ -19,6 +19,7 @@ from pathlib import Path
 from core.config.paths import UPPER_BUY_FILE
 from core.infrastructure.csvfiles import open_append, read_rows
 from core.infrastructure.exceptions import PersonalFileError
+from core.infrastructure.numbers import parse_tr_number
 
 FILE = UPPER_BUY_FILE
 COLUMNS = ("at", "symbol", "price", "note")
@@ -33,13 +34,8 @@ def _n(value: float) -> str:
 
 
 def _parse(raw: str) -> float:
-    text = raw.strip().replace(" ", "")
-    if "," in text and "." in text:  # 1.250,50
-        text = text.replace(".", "").replace(",", ".")
-    else:
-        text = text.replace(",", ".")
     try:
-        value = float(text)
+        value = parse_tr_number(raw)
     except ValueError:
         raise ValueError("Fiyat sayı olmalı: /uzun_ust THYAO 250") from None
     if not math.isfinite(value) or not 0 < value <= MAX_PRICE:

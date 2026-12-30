@@ -72,6 +72,8 @@ PERSONAL_FILES = (
     ALERTS_LOG_FILE,
     SIGNAL_LOG_FILE,
     EQUITY_LOG_FILE,
+    # core.reports.daily.marks_path: the last ledger id in each equity row
+    EQUITY_LOG_FILE.with_name("equity_log_marks.csv"),
     PRICE_ALARMS_FILE,
     SCREENS_FILE,
     SCREEN_SUBSCRIPTIONS_FILE,

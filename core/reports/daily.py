@@ -151,7 +151,41 @@ def read_equity(path: Path, account: str) -> pd.Series:
     series = pd.Series({pd.Timestamp(r["date"]): float(r["value"]) for r in rows}, dtype=float)
     series.index.name = "date"
     series.name = "value"
-    return series.sort_index()
+    series = series.sort_index()
+    series.attrs["last_ids"] = {pd.Timestamp(r["date"]): int(r["last_id"])
+                                for _, r in _mark_rows(Path(path)) if r["account"] == account}
+    return series
+
+
+# The last ledger id each equity row already contains, in a file of its own: the equity file's columns stay
+# as they are, so an older version still reads and rewrites it after a rollback.
+MARK_FIELDS = ("date", "account", "last_id")
+
+
+def marks_path(path: Path) -> Path:
+    return Path(path).with_name(f"{Path(path).stem}_marks.csv")
+
+
+def _mark_rows(path: Path) -> list[tuple[int, dict]]:
+    marks = marks_path(path)
+    rows = read_rows(marks, MARK_FIELDS)
+    for line, r in rows:
+        try:
+            date.fromisoformat(r["date"])
+            int(r["last_id"])
+        except ValueError as exc:
+            raise PersonalFileError(marks, str(exc), line=line) from exc
+    return rows
+
+
+def _replace_file(path: Path, fields, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp")  # one temp file per process (bot + report)
+    with open(tmp, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fields, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    tmp.replace(path)
 
 
 def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
@@ -166,19 +200,29 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
     (after fees). Money put in works from the start of the period, money taken out leaves at
     its end; dividing by the old value alone made a buy day's return explode (validation M14).
     The paper account's value includes its cash, so its trades move nothing in or out.
+
+    A trade typed after a day's record but dated that day is not in that record's value: a record that
+    carries the last ledger id it contains (read_equity) passes such a trade on to the next one. Records
+    without the id count trades by date alone.
     """
 
     if len(equity) < 2:
         return pd.Series(1.0, index=equity.index, dtype=float)
     flows = pd.Series(0.0, index=equity.index)
     if account == "real":
+        marks = equity.attrs.get("last_ids", {})
         for e in entries:
-            if e.account != account or e.side == "bonus":
+            # bonus shares move no money; history before the first record is already in its value
+            if e.account != account or e.side == "bonus" or pd.Timestamp(e.date) < equity.index[0]:
                 continue
-            # trades after the first record, credited to the first record on or after their date
-            later = equity.index[equity.index >= pd.Timestamp(e.date)]
-            if len(later) and later[0] > equity.index[0]:
-                flows[later[0]] += -e.amount
+            # the first record on or after the trade date which already had the trade when it was written
+            row = equity.index.searchsorted(pd.Timestamp(e.date))
+            for i in range(row, len(equity)):
+                last_id = marks.get(equity.index[i])
+                if e.id is not None and last_id is not None and e.id > last_id:
+                    row = i + 1  # it did not exist yet when record i was written
+            if 0 < row < len(equity):
+                flows.iloc[row] += -e.amount
     values = equity.to_numpy(dtype=float)
     growth = [1.0]
     for i in range(1, len(values)):
@@ -189,7 +233,8 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
     return pd.Series(growth, index=equity.index, dtype=float)
 
 
-def record_equity(path: Path, day: date, account: str, value: float, cash: float, invested: float, n: int):
+def record_equity(path: Path, day: date, account: str, value: float, cash: float, invested: float, n: int,
+                  last_id: int | None = None):
     """One row per (date, account); a rerun on the same day replaces that row."""
 
     # a damaged file raises here, before anything is rewritten
@@ -199,13 +244,13 @@ def record_equity(path: Path, day: date, account: str, value: float, cash: float
          "invested": f"{invested:.2f}", "positions": n}
     )
     rows.sort(key=lambda r: (r["date"], r["account"]))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp")  # one temp file per process (bot + report)
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, EQUITY_FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    tmp.replace(path)
+    marks = [r for _, r in _mark_rows(path) if not (r["date"] == day.isoformat() and r["account"] == account)]
+    if last_id is not None:
+        marks.append({"date": day.isoformat(), "account": account, "last_id": last_id})
+    marks.sort(key=lambda r: (r["date"], r["account"]))
+    _replace_file(path, EQUITY_FIELDS, rows)
+    if marks or marks_path(path).exists():
+        _replace_file(marks_path(path), MARK_FIELDS, marks)
 
 
 # ---------------------------------------------------------------------------
@@ -400,7 +445,9 @@ def build_daily(
         cash = cash_balance(entries, account) if account == "paper" else 0.0
         total = cash + invested
         if positions or account == "paper":
-            guarded(lambda: record_equity(paths.equity, day, account, total, cash, invested, len(positions)), None)
+            last_id = max((e.id for e in entries if e.id is not None), default=0)
+            guarded(lambda: record_equity(paths.equity, day, account, total, cash, invested, len(positions),
+                                          last_id=last_id), None)
 
         lines += ["", f"💼 {ACCOUNT_NAMES[account]}"]
         if account == "paper":
