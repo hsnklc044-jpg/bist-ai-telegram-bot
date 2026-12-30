@@ -131,7 +131,8 @@ def parse_cpi_page(body: bytes) -> list[tuple[str, float, float]]:
 def update_cpi(today: date, repo: Path | str | None = None, local: Path | str | None = None, get=None) -> bool:
     """After the 3rd of the month a new figure is due: read TCMB's table and add the next months to
     CPI_LOCAL. Each added month is dated the day it was FIRST SEEN, never earlier, so a late or
-    rescheduled release can never be used before it existed. Network problems are quiet."""
+    rescheduled release can never be used before it existed. A failed read is one WARNING (S148),
+    asked again by the next report."""
 
     repo, local = Path(repo or CPI_FILE), Path(local or CPI_LOCAL)
     cpi = load_cpi(repo, local)
@@ -143,7 +144,11 @@ def update_cpi(today: date, repo: Path | str | None = None, local: Path | str | 
     try:
         r = (_http_get if get is None else get)(CPI_PAGE, timeout=TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (QuantBIST)"})
         rows = parse_cpi_page(r.content) if r.status_code == 200 else []
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        logger.warning("CPI table could not be read | %s", type(exc).__name__)
+        return False
+    if not rows:
+        logger.warning("CPI table could not be read | HTTP %s, no rows", r.status_code)
         return False
     found = {period: (monthly, annual) for period, monthly, annual in rows}
     added = []
