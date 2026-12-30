@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import csv
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from core.config.paths import LOG_DIR
@@ -145,12 +145,24 @@ def backfill(folder: Path = WEEKLY_DIR, beats: Path = HEARTBEATS_FILE, path: Pat
     return added
 
 
+def _week_of(row: dict) -> date:
+    """The Saturday on or before the measurement day (a late run still counts for its week)."""
+
+    day = date.fromisoformat(row["hafta"])
+    return day - timedelta(days=(day.weekday() - 5) % 7)
+
+
 def _streak(rows: list[dict], names) -> int:
-    n = 0
+    n, later = 0, None
     for r in reversed(rows):
         if r.get("not") or any(r.get(name) != OK for name in names):
             break
-        n += 1
+        week = _week_of(r)
+        if later is not None and later - week > timedelta(days=7):
+            break  # a week without a measurement: the weeks are not consecutive
+        if week != later:
+            n += 1
+        later = week
     return n
 
 

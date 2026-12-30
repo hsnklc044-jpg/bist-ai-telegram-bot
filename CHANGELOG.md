@@ -2,6 +2,17 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.209 – 30.12.2026 (kod denetimi: bot ve kayıt katmanında 8 hata)
+- /start ve /help yardım metni 4096 sınırını aştığı için gönderilemiyordu; artık parçalar halinde gider.
+- Telegram'ın reddettiği komut cevabı 'ağ kesintisi' sayılmaz: ERROR yazılır, kullanıcıya bildirilir.
+- Gönderilmiş bir komutu düzenlemek komutu yeniden çalıştırmaz (ikinci /trade kaydı oluşmaz).
+- '1.250' her yerde 1250 okunur (alarm, /uzun, /uzun_ust, /risk ekle, /trade, /paper); sonsuz ve nan reddedilir.
+- Bozuk watchlist.json artık 'liste boş' diye gösterilmez; kayıt tek adımda yazılır.
+- Haftalık seride ölçümü eksik olan hafta 'ardışık' sayılmaz (K-93 (3)'ün metni; eşik aynı).
+- Temel veri yayın zamanı tek biçimde saklanır; karışık biçimli dosya okunur.
+- Aynı denetimin dokuzuncu düzeltmesi (rapordan sonra yazılan işlemin getirisi) yedek listesine dokunduğu için bu pakette yok, yedek paketiyle tek başına kurulur.
+- Doğrulama: tests/test_denetim_3012.py ve tests/test_denetim_veri_3012.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.208 – 30.12.2026 (bağımsız okumaların düzeltmeleri ve belge aktarımı)
 - Telegram'dan gelen veri dosyası (Z47): gece içe aktarmasının saklayamayacağı bir değer (sayı olmayan ya da sonsuz) içeren dosya reddedilir; eskiden kabul edilip 02:30 işini her gece durdurabilirdi. Ayın son seans günü eksik olan dosya da eksik günü söyleyerek reddedilir.
 - 21:00 özeti hazırlanamadığında giden satır kendi adıyla kaydedilir; o gün kaybolan bir mesaj ertesi akşamki sağlık satırında kırmızı görünür (S226).

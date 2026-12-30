@@ -198,8 +198,12 @@ async def on_error(
 
     from telegram.error import BadRequest, Conflict, NetworkError
 
-    if isinstance(context.error, NetworkError) and not isinstance(context.error, Conflict):
-        job = getattr(context, "job", None)
+    job = getattr(context, "job", None)
+    # A command's reply Telegram refused (BadRequest is a NetworkError subclass) is not an outage: it goes
+    # to the error path below. A stale button press or an unchanged edit is no lost message.
+    refused_reply = job is None and isinstance(context.error, BadRequest) and not any(
+        harmless in str(context.error).lower() for harmless in ("message is not modified", "query is too old"))
+    if isinstance(context.error, NetworkError) and not isinstance(context.error, Conflict) and not refused_reply:
         if job is not None:
             # B-060 (audit 28.11.2026): a job's message that did not go is lost, nothing runs the job again, and the
             # 10-minute limit below hid the second one (22-24.11). Every one is a line with the job's name, a WARNING.
@@ -235,7 +239,6 @@ async def on_error(
             )
         return
 
-    job = getattr(context, "job", None)
     logger.error(
         "Telegram handler failed (iş: %s)." % job.name if job is not None else "Telegram handler failed.",  # S68
         exc_info=context.error,
@@ -274,7 +277,9 @@ def register_handlers(
     else is ignored.
     """
 
-    allowed = filters.Chat(chat_id=chat_id) & filters.User(user_id=user_id or chat_id)
+    # UpdateType.MESSAGE: editing a sent command must not run it again (a second /trade entry)
+    allowed = (filters.UpdateType.MESSAGE & filters.Chat(chat_id=chat_id)
+               & filters.User(user_id=user_id or chat_id))
 
     from core.market import trust
 

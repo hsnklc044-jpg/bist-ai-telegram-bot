@@ -5,6 +5,7 @@ Watchlist Intelligence Service
 
 from __future__ import annotations
 
+from core.infrastructure.exceptions import PersonalFileError
 from core.infrastructure.logger import (
     get_logger,
 )
@@ -113,6 +114,11 @@ def get_watchlist(
             [],
 
         )
+
+
+    except PersonalFileError:
+
+        raise
 
 
     except Exception as exc:

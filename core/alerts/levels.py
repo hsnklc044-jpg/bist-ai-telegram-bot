@@ -22,6 +22,7 @@ from pathlib import Path
 from core.config.paths import PRICE_ALARMS_FILE
 from core.infrastructure.csvfiles import open_append, read_rows
 from core.infrastructure.exceptions import PersonalFileError
+from core.infrastructure.numbers import parse_tr_number
 from core.market.symbols import normalize_symbol
 
 COLUMNS = ("id", "at", "symbol", "direction", "level", "event", "close")
@@ -147,7 +148,7 @@ def format_hits(hits: list[Hit]) -> str:
 
 
 def _number(text: str) -> float:
-    return float(text.strip().replace(".", "").replace(",", ".") if "," in text else text.strip())
+    return parse_tr_number(text)
 
 
 def _last_close(symbol: str) -> float | None:

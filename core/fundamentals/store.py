@@ -38,6 +38,7 @@ import pandas as pd
 
 from core.config.paths import FUNDAMENTALS_FILE
 from core.infrastructure.csvfiles import open_append
+from core.market.calendar import ISTANBUL
 
 COLUMNS = ("symbol", "period_end", "published_at", "item", "value", "unit", "consolidated", "inflation_adjusted",
            "source", "recorded_at")
@@ -74,6 +75,14 @@ _SYMBOL = re.compile(r"[A-Z0-9]{3,6}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def _wall_time(value: datetime | str) -> datetime:
+    """Istanbul wall time without an offset; a value written without one is already Istanbul time."""
+
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.strip())
+    return value if value.tzinfo is None else value.astimezone(ISTANBUL).replace(tzinfo=None)
+
+
 def _check(r: dict) -> tuple[dict | None, str]:
     """(clean row, "") or (None, reason)."""
 
@@ -87,6 +96,7 @@ def _check(r: dict) -> tuple[dict | None, str]:
         published = datetime.fromisoformat((r.get("published_at") or "").strip())
     except ValueError:
         return None, f"yayın tarihi okunamadı ('{r.get('published_at')}')"
+    published = _wall_time(published)  # one form in the file: Istanbul wall time without an offset
     if published.date() <= date.fromisoformat(period):
         return None, f"yayın tarihi dönem sonundan sonra olmalı ({published:%d.%m.%Y} ≤ {period})"
     item = (r.get("item") or "").strip()
@@ -114,7 +124,11 @@ def _check(r: dict) -> tuple[dict | None, str]:
 
 
 def _key(r: dict) -> tuple:
-    return r["symbol"], r["period_end"], r["item"], r["published_at"], r["consolidated"]
+    try:
+        published = _wall_time(r["published_at"]).isoformat(timespec="seconds")
+    except ValueError:
+        published = r["published_at"]  # a hand-edited value that is no time: compared as written
+    return r["symbol"], r["period_end"], r["item"], published, r["consolidated"]
 
 
 def load(path: Path | None = None) -> pd.DataFrame:
@@ -211,7 +225,7 @@ def _usable(data: pd.DataFrame, symbol: str, item: str) -> pd.DataFrame:
     part = data[(data["symbol"] == symbol.removesuffix(".IS")) & (data["item"] == item)].copy()
     if part.empty:
         return part
-    part["published"] = pd.to_datetime(part["published_at"], utc=True).dt.tz_convert("Europe/Istanbul")
+    part["published"] = pd.to_datetime(part["published_at"].map(_wall_time)).dt.tz_localize("Europe/Istanbul")
     part["usable"] = part["published"].dt.normalize().dt.tz_localize(None) + pd.Timedelta(days=1)
     part["value"] = part["value"].astype(float)
     # consolidated tables first when a company sends both
@@ -266,7 +280,7 @@ def status_text(path: Path | None = None, symbols=None) -> str:
         latest = part["period_end"].max()
         if set(CORE_ITEMS) <= set(part.loc[part["period_end"] == latest, "item"]):
             complete += 1
-    last = pd.to_datetime(data["published_at"], utc=True).max().tz_convert("Europe/Istanbul")
+    last = data["published_at"].map(_wall_time).max()
     return (f"son yayın {last:%d.%m.%Y}; {len(codes)} hisseden {complete}'{'inde' if complete else 'inde'} eksiksiz "
             f"({len(CORE_ITEMS)} ana kalem, son dönem); ikinci kaynak karşılaştırması: --compare")
 

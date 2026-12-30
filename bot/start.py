@@ -8,6 +8,7 @@ from __future__ import annotations
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from bot.common import reply
 from core.infrastructure.settings import settings
 
 HELP_TEXT = f"""🚀 {settings.app_name} v{settings.version}
@@ -78,4 +79,4 @@ async def start(
 ) -> None:
     """Handle /start and /help."""
 
-    await update.effective_message.reply_text(HELP_TEXT, reply_markup=KEYBOARD)
+    await reply(update, HELP_TEXT, reply_markup=KEYBOARD)

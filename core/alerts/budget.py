@@ -21,6 +21,7 @@ import pandas as pd
 
 from core.alerts.rules import Alert
 from core.config.paths import RISK_LIMITS_FILE
+from core.infrastructure.numbers import parse_tr_number
 
 LIMITS_FILE = RISK_LIMITS_FILE
 LIMITS_COLUMNS = ["account", "limit", "value", "note"]
@@ -394,7 +395,7 @@ def parse_args(words: list[str]) -> tuple[str, str, tuple[str, float] | None]:
         return "rebalance", account, None
     if words[0] == "ekle" and len(words) == 3:
         try:
-            quantity = float(words[2].replace(",", "."))
+            quantity = parse_tr_number(words[2])
         except ValueError:
             raise ValueError(USAGE) from None
         if quantity <= 0:

@@ -6,6 +6,7 @@ Watchlist Repository
 from __future__ import annotations
 
 import json
+import os
 
 from core.config.paths import WATCHLIST_FILE
 from core.infrastructure.exceptions import PersonalFileError
@@ -49,7 +50,10 @@ def load_watchlist() -> dict:
             )
 
 
-        text = WATCHLIST_FILE.read_text(encoding="utf-8")
+        try:
+            text = WATCHLIST_FILE.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise PersonalFileError(WATCHLIST_FILE, "UTF-8 olarak okunamadı (başka kodlamayla kaydedilmiş)") from exc
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:
@@ -96,21 +100,15 @@ def save_watchlist(
         )
 
 
-        WATCHLIST_FILE.write_text(
+        # the whole new file or the old one, never half of it
+        tmp = WATCHLIST_FILE.with_name(WATCHLIST_FILE.name + ".tmp")
 
-            json.dumps(
+        with tmp.open("w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, indent=4, ensure_ascii=False))
+            fh.flush()
+            os.fsync(fh.fileno())
 
-                data,
-
-                indent=4,
-
-                ensure_ascii=False,
-
-            ),
-
-            encoding="utf-8",
-
-        )
+        os.replace(tmp, WATCHLIST_FILE)
 
 
         logger.info(

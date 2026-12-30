@@ -20,6 +20,7 @@ from core.analytics.analyzer import analyze_stock
 from core.analytics.signals import get_top_signals
 from core.config.thresholds import SIGNAL_VIEW_LABELS
 from core.infrastructure.logger import get_logger
+from core.infrastructure.numbers import parse_tr_number
 from core.signals_log import log_analysis
 from core.watchlist.service import normalize_symbol
 
@@ -207,7 +208,7 @@ async def table_cmd(
 
 def _parse_price(raw: str) -> float:
     try:
-        value = float(raw.replace(",", "."))
+        value = parse_tr_number(raw)
     except ValueError:
         raise ValueError("Fiyat sayı olmalı: /uzun THYAO 250") from None
     if not value > 0:
