@@ -148,14 +148,19 @@ def severity(check) -> str:
 
 
 ALERT_STATE = "alerts_sent.json"
-ALERT_ON_UNKNOWN = {"Günlük rapor"}  # an unverifiable report is a problem; other unknowns only show in /durum
+# an unverifiable report and (S6/S11, the owner's yes of 28.11.2026) a lost GitHub access are problems; other unknowns
+# only show in /durum
+ALERT_ON_UNKNOWN = {"Günlük rapor", "GitHub araştırması"}
+ONE_LINE_ON_UNKNOWN = {"GitHub araştırması"}  # the owner's words: "tek satır gitsin"
 REPEAT_AFTER_DAYS = 3
 
 
 def _alert_text(check, now) -> str:
-    from core.reports.health import LABELS
+    from core.reports.health import LABELS, UNKNOWN
 
     impact, action = GUIDANCE.get(check.name, ("", "/durum"))
+    if check.state == UNKNOWN and check.name in ONE_LINE_ON_UNKNOWN:
+        return f"{check.line()} · yapılacak: {action}"
     return (
         f"{check.state} {LABELS[check.state]} · {check.name} · önem: {severity(check)}\n"
         f"Tespit: {now:%d.%m.%Y %H:%M} · {check.text}\n"

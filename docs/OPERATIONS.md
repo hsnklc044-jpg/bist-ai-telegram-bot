@@ -108,6 +108,8 @@ Her bildirim şunları içerir:
 - "Otomatik işlem: yok",
 - yapılacak iş.
 
+BİLİNMİYOR yalnız iki kontrolde bildirilir: "Günlük rapor" ve "GitHub araştırması" (tek satır). Ötekiler `/durum`'da görünür.
+
 Aynı sorun 3 gün içinde tekrar gönderilmez. Çözülen bir sorun geri gelirse hemen yeniden bildirilir.
 
 | Önem (KRİTİK durumda) | Kontroller |
