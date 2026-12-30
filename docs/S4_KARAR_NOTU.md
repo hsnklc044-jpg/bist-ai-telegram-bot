@@ -5,13 +5,13 @@ S4 KANITLI ÖLÇÜM bugün %50 (2,5/5). Resmî seviye S1. Seviye atlanmadığı 
 ## 1. Satır satır durum ve tarihli adımlar
 | Satır | Bugün | Ön kayıttaki ölçüt | Adımlar ve tarih |
 |---|---|---|---|
-| Canlı ilk karar | ⏳ | K-93 (1): `forward._verdict` değişmeden kullanılıyor. 5 seans ufku, 5 görünüm, ≥ 20 gün ve ≥ 10 bağımsız dönem, %95 aralık | Kod hazır (v0.99.146, `s4_decision`, her akşam 21:00) → **en erken 06.01.2027** (46 kayıt günü + 5 seans). Kaçan her kayıt günü 1 seans erteler |
-| Backtest–canlı sapması | kısmi | K-30 nedenleri; geçmiş değer canlı %95 aralığın dışındaysa sapma var | 06.01.2027: taslak kendiliğinden `logs/research_log_taslak/` altına yazılır → **07.01.2027**: robot taslağı RESEARCH_LOG'a dal üzerinden taşır → satır ✅ |
+| Canlı ilk karar | ⏳ | K-93 (1): `forward._verdict` değişmeden kullanılıyor. 5 seans ufku, 5 görünüm, ≥ 20 gün ve ≥ 10 bağımsız dönem, %95 aralık | Kod hazır (v0.99.146, `s4_decision`, her akşam 21:00) → **en erken 06.01.2027** (46 kayıt günü + 5 seans). Kaçan her kayıt günü 1 seans erteler **NOT 30.12.2026 (S218):** en erken 12.01.2027; gerekçe `docs/MATURITY.md` S4 satırında. Ölçüt değişmedi. |
+| Backtest–canlı sapması | kısmi | K-30 nedenleri; geçmiş değer canlı %95 aralığın dışındaysa sapma var | 06.01.2027: taslak kendiliğinden `logs/research_log_taslak/` altına yazılır → **07.01.2027**: robot taslağı RESEARCH_LOG'a dal üzerinden taşır → satır ✅ **NOT 30.12.2026 (S218):** taslak en erken 12.01.2027, taşınması ertesi gün. |
 | Araştırma döngüsü (bütçe + holdout + ön kayıt) | kısmi | a4 ön kaydı (28.10, K-28): H4, H5; holdout 02.11.2026'dan | **27.04.2027** tarama (en erken) → **~30.04.2027** RESEARCH_LOG sonucu → satır ✅. Sonuç ne çıkarsa çıksın döngü tamamlanmış olur |
 | Reddedilen fikir türleri | ✅ 27.10 | — | — |
 | İki kaynak, fark SLO'su tutuyor | kısmi | K-93 (3): Borsa İstanbul resmî ikinci kaynaktır; art arda 4 cumartesi ✅ | 14.11 ✅ → 21.11 → 28.11 → **05.12.2026** (seri: `logs/haftalik_slo/seri.csv`). Bir hafta tutmazsa seri sıfırlanır, +4 hafta |
 
-**S4 en erken kapanış: ~30.04.2027.** Belirleyen kalem araştırma döngüsü. Önce iki kaynak satırı (05.12), sonra canlı karar ve sapma satırları (06–07.01) kapanır.
+**S4 en erken kapanış: ~30.04.2027.** Belirleyen kalem araştırma döngüsü. Önce iki kaynak satırı (05.12), sonra canlı karar ve sapma satırları (06–07.01) kapanır. **NOT 30.12.2026 (S218):** canlı karar ve sapma satırları en erken 12–13.01.2027; S4'ün en erken kapanışı bundan etkilenmez.
 
 ## 2. Seçenekler
 - **A. Ön kayda göre beklemek.** Kurallar bozulmaz ve S4 ~30.04.2027'de kapanır. Kayıp: zaman.

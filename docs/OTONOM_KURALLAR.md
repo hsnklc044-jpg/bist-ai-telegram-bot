@@ -94,7 +94,7 @@ Yürürlük: 19.11 sabahının sözleri tamamlandıktan sonra (08:40 K kurulumun
 1. **Dondurma.** Yeni yönetim belgesi, strateji, seviye ya da özellik açılmaz. Açık konular (S6, Md. 8 değişikliği ve benzerleri) beklemeye alınır ve 18.12'den sonra tek pakette sunulur.
 2. **Yapılabilecek dört iş:** (a) onaylı kurulum zinciri, (b) sayaçların korunması (S2 07.12, S3 18.12), (c) gerçek hata düzeltmesi, (d) veri kalitesi. Bu dördüne girmeyen iş Bekleyenler'e yazılır.
    - **K-108 ile beşinci iş türü:** (e) dalga hazırlığı. Yalnız test, araç ve belge; dalda kalır. Sıra: veri kalitesi (#2, #8), sentetik veriyle doğrulanan tek komutluk ARS-1 test hattı, 1. dalga verisi (nakit getiri, BIST100 tarihsel üyelik), T1/T5 ön kayıt taslakları, 2. dalga veri araştırması, maliyet parametre önerisi. Kota %70'i geçerse son ikisi bırakılır. **ALTIN KURAL:** havuzdaki aday kurallar (T1–T5, F1–F8, C1) geçmiş ya da canlı veride çalıştırılmaz; araçlar yalnız sentetik veriyle sınanır; ihlal KRİTİK sapmadır. 18.12'de tek sayfalık hazırlık dosyası sunulur.
-3. **Veri kalitesi önce.** VERI_DENETIMI bulguları sırayla ele alınır: D-1, D-2, D-4. Önce etki ölçülür, sonra düzeltilir. Davranış değiştiren düzeltme ayrı dalda kalır ve onayla girer. K-93 ya da K-94'ü etkileyen bulgu düzeltilmez, karar talebi olur. Hedef: 06.01.2027'den önce açık YÜKSEK bulgu kalmaması.
+3. **Veri kalitesi önce.** VERI_DENETIMI bulguları sırayla ele alınır: D-1, D-2, D-4. Önce etki ölçülür, sonra düzeltilir. Davranış değiştiren düzeltme ayrı dalda kalır ve onayla girer. K-93 ya da K-94'ü etkileyen bulgu düzeltilmez, karar talebi olur. Hedef: 06.01.2027'den önce açık YÜKSEK bulgu kalmaması. **NOT 30.12.2026 (S218):** ilk karar en erken 12.01.2027; hedef tarihi ona göre okunur.
 4. **Sadeleştirme (sınıf 1).** Aktif belgeler BELGE_HARITASI'ndaki 4 katmana iner; eskiler arşivlenir, silinmez. Çalışma klasörleri haftada bir temizlenir; dal silinmez. Kullanılmayan özellik için kaldırma önerisi Bekleyenler'e yazılır.
 5. **Sahibin zamanı:** haftada en fazla 30 dk (bir kısa kontrol ve ayda bir karar paketi). Her hafta "Senden beklenen" madde sayısı ve onay sayısı rapora yazılır; hedef iki hafta üst üste aşılırsa sadeleştirme önerilir. Sohbette en fazla 10 satır, ayrıntı dosyada.
 6. **Doğrulama ve dil.** "Bitti" yalnız kanıtla söylenir. Saatler Get-Date'ten okunur. Önemli hesap ve düzeltmeler kırmızı takımdan geçer. İyimser dil kullanılmaz; "kanıt gösteriyor" ile "henüz bilinmiyor" ayrı yazılır. Olumsuz S4 sonucu başarısızlık değildir (senaryo B).
@@ -152,7 +152,7 @@ Bu dosya iki zamanlanmış görevin tek kaynağıdır: `quantbist-gunluk-bakim` 
 - Python: `C:\Projeler\QuantBIST-yeni\.venv\Scripts\python.exe`; test: `python -m pytest -q -p no:cacheprovider`; lint: `python -m ruff check .`; her komutta `PYTHONPATH=.` ve `PYTHONIOENCODING=utf-8`.
 - GitHub API kimliksiz ve saatte 60 istek: CI'a en fazla 10 dakikada bir bak (istek kotası oturumlar arasında paylaşılıyor; 18.11 Ö59 düzeltmesi, eskiden "üç dakikada bir"); durum için mümkünse `git fetch` kullan.
 - Commit mesajı sonuna: `Co-Authored-By: Claude <noreply@anthropic.com>` (CLAUDE.md; 18.11 Ö59 düzeltmesi).
-- Kota: görev başında `get_usage` ile bak. Haftalık %70 ya da 5 saatlik %60 üstündeyse işe başlama, nedenini rapora yaz.
+- Kota: görev başında `get_usage` ile bak. Haftalık %70 ya da 5 saatlik %60 üstündeyse işe başlama, nedenini rapora yaz. **Kaldırıldı (sahibin 06.12.2026 kararı, KARARLAR 19 ve 20; not 30.12.2026, S127):** kullanım eşikleri artık durma nedeni değildir.
 
 ## Asla otomatik yapma (kullanıcının açık, her seferinde ayrı onayı olmadan)
 - K-79 dondurma parçaları, eşikler, holdout (HOLDOUT_START 02.11.2026), 03.02.2027 ileri testi, K-64 kodu, K-78/K-80 kuralları, tek seferlik K-78 `measure`.
@@ -215,7 +215,7 @@ Rapor: her kurulumdan sonra tek satır (sürüm, SHA, CI bağlantısı, canlı s
 - Kilit: C:\Projeler\QuantBIST_otomasyon\robot.lock (başlama saati); varsa ikinci robot başlamaz; 6 saatten eskiyse devralınır ve raporlanır.
 - Nirvana denetim raporu (cikti\DENETIM_2026-11-10.md) iş listesi olarak geçerli.
 
-## 10.11.2026 20:05 — Kuyruk sınırı ve paket planı (kalıcı)
+## 10.11.2026 20:05 — Kuyruk sınırı ve paket planı (kalıcı) (kuyruk sınırı 06.12.2026'da kalktı, KARARLAR 19 ve 20; not 30.12.2026)
 - Canlıya çıkmamış sürüm sayısı 5'i geçerse yeni dal açılmaz; önce kuyruk canlıya çıkarılır; yalnız kurtarma ve kuyruktaki dalların düzeltmeleri.
 - Kuyruk küçük paketlerle çıkar; her paket bir öncekinin canlıda sağlıklı olduğu görülmeden birleştirilmez. Paket sorun çıkarırsa önceki pakete dön, sonrakileri durdur, fren kuralları.
 - 10.11 planı: 114 (20:40) → Paket 1: 115–119 → Paket 2: 120–122 (/otonom_dur ve /otonom_devam doğrulanır) → Paket 3: 123–124 bot tarafı. 124'ün bildir.py kısmı hafta sonu, tek başına.

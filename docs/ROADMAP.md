@@ -18,7 +18,7 @@ Hedef dürüst ölçümle tutmazsa tarih kaydırılır. Ölçüt gevşetilmez.
 | Tarih | Olay | Yapılacak | Kanıt |
 |---|---|---|---|
 | 21.11 ve 28.11 cumartesi | K-93 haftalık seri satırı | Satır 21:00'de yazıldı mı, hedefte mi bakılır. Hedef dışıysa nedeni ve önlemi aynı gece yazılır | `logs/haftalik_slo/seri.csv`. Kuru çalıştırma 18.11 ✅ (`docs/NIGHT_LOG_2026-11-19.md`) |
-| Kasım sonu | S4 ilk olgun sonuç | Drift nedenleri ve RESEARCH_LOG kaydı. S4 karar kodu ne diyorsa o yazılır, yorum eklenmez | `logs/s4_ilk_karar.json`, `logs/research_log_taslak/` |
+| Kasım sonu | S4 ilk olgun sonuç | Drift nedenleri ve RESEARCH_LOG kaydı. S4 karar kodu ne diyorsa o yazılır, yorum eklenmez | `logs/s4_ilk_karar.json`, `logs/research_log_taslak/` · **NOT 30.12.2026 (S218):** "Kasım sonu" geçersiz, en erken 12.01.2027 |
 | Aralık başı | Kasım resmî veri dosyası (K-84, K-97) | Yayımlanınca kullanıcıya Telegram'dan haber verilir. Kullanıcı indirince karşılaştırma çalıştırılır | `data/inbox/bist/`, `logs/resmi_karsilastirma_2026-11.txt` |
 | 05.12 cumartesi | S2 dördüncü hafta | 4 hafta üst üste hedefteyse S2 kapanış önerisi kanıtlarıyla kullanıcıya sunulur | `seri.csv` 14.11–05.12 |
 | 07.12 | S2 en erken kapanış | Kapanışı kullanıcı onaylar. MATURITY onaydan sonra güncellenir | onay mesajı |
@@ -108,7 +108,7 @@ CHARTER tek kaynaktır (önceki "sürekli yol haritası"nın yerini aldı). Her 
 | E | Felaket kurtarma | kod hemen | E1 ve E3 v0.53.0 (docs/DISASTER_RECOVERY.md; adımları test_disaster_recovery denetler); E2 aylık tatbikat yerel otomasyonun işi (komut belgede) — **tamam** |
 | F | Altyapı kararı | ≥1 haftalık kayıt ya da SLO tutmazsa | bekliyor (03.11 sonrası) |
 | G | Araştırma | yazılım/dayanıklılık/veri işi bitince | **açık/engelli**: veri 2015'e uzatma için kaynaklı üyelik listesi yok (DECISIONS K-16); mevcut veriyle güç düşük |
-| H | Canlı ölçüm kararı | yeterli bağımsız veri | bekliyor (en erken 06.01.2027, K-93; önce "Kasım sonu" yazıyordu, hesaba uymuyordu) |
+| H | Canlı ölçüm kararı | yeterli bağımsız veri | bekliyor (en erken 06.01.2027, K-93; önce "Kasım sonu" yazıyordu, hesaba uymuyordu) **NOT 30.12.2026 (S218):** en erken 12.01.2027; gerekçe `docs/MATURITY.md` S4 satırında. Ölçüt değişmedi. |
 | I | Güvenlik ve bağımlılıklar | kod hemen | I1 haftalık pip-audit, I2 gizli bilgi testi v0.54.0; I3 kural DECISIONS'ta; kapsam kapısı %91 ve kalite SLO'su v0.54.1 — **tamam** |
 | J | Bakım ve devir | yazılım işi bitince | J1 HANDBOOK, J2 MAINTENANCE, J3 /durum 'Bakım takvimi', J4 CHANGELOG v0.55.0 — **tamam** |
 
@@ -544,7 +544,7 @@ Kullanıcı 04.11'de "sen kursan neler katardın" diye sordu. Plan şu gerçeğe
   - 29.10: tatil.
   - 30.10: cuma canlı ölçüm satırı.
   - 31.10: zamanlanmış cumartesi araştırması.
-  - 06.01.2027 (en erken; 18.11 düzeltmesi, önce "Kasım sonu"): canlı ölçüm kararı. 5 seanslık ufukta 10 bağımsız dönem 46 kayıt günü + 5 seans sürer (K-93).
+  - 06.01.2027 (en erken; 18.11 düzeltmesi, önce "Kasım sonu"): canlı ölçüm kararı. 5 seanslık ufukta 10 bağımsız dönem 46 kayıt günü + 5 seans sürer (K-93). **NOT 30.12.2026 (S218):** en erken 12.01.2027; gerekçe `docs/MATURITY.md` S4 satırında. Ölçüt değişmedi.
 
 ## Bağımsız denetim (27.10.2026, v0.45.0 üzerinde)
 

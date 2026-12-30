@@ -97,7 +97,7 @@ Duet'in ya da başka bir Claude'un "gündelik kararı" bunlardan birine uzanamaz
 
 ## 20.12.2026
 
-**K-151. DSR deneme sayısı: haftalık araştırma koşusunda değişmemiş kayıtlı kuralların yeniden çalıştırılması yeni deneme sayılmaz (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7; K-133 (1),(5) ve K-137'ye tarihli ek).**
+**K-151. DSR deneme sayısı: haftalık araştırma koşusunda değişmemiş kayıtlı kuralların yeniden çalıştırılması yeni deneme sayılmaz (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7; K-133 (1),(5) ve K-137'ye tarihli ek).** **NOT 30.12.2026 (Md. 11):** başlıktaki "kendi yazısı" nitelemesi, iletinin uygulamadaki "elle yazılmadı" işaretine bakılmadan yazılmıştı. Sahip bu kararı 28.12.2026'da koordinatör oturumunda işaretsiz iletiyle yeniden onayladı (KARARLAR 47, madde 3).
 
 (1) **Sahibin sözü (aynen):** "Deneme sayacı kararım: C. Haftalık koşuda değişmemiş 1–6 numaralı kuralların yeniden çalıştırılması yeni deneme sayılmasın."
 
@@ -109,7 +109,7 @@ Duet'in ya da başka bir Claude'un "gündelik kararı" bunlardan birine uzanamaz
 
 (5) **Kapsam:** ölçüt ve eşikler değişmez (K-147 dahil). Geriye dönük sonuç yeniden hesaplanmaz.
 
-**K-150. Kâğıt bota kurulum onayını sahibin Claude Duet asistanı verebilir (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7, Md. 8).**
+**K-150. Kâğıt bota kurulum onayını sahibin Claude Duet asistanı verebilir (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7, Md. 8).** **NOT 30.12.2026 (Md. 11):** başlıktaki "kendi yazısı" nitelemesi, iletinin uygulamadaki "elle yazılmadı" işaretine bakılmadan yazılmıştı. Sahip bu kararı 28.12.2026'da koordinatör oturumunda işaretsiz iletiyle yeniden onayladı (KARARLAR 47, madde 7).
 
 (1) **Sahibin sözü (aynen):** "K-147 kapsamına risk katı ve izleme katı geliştirmelerini tarihli ek olarak ekliyorum; ölçütler değişmez. Ayrıca kâğıt üzerinde çalışan bota kurulum onaylarını (Md. 7 dahil, kapı 9/9 şartı aynen geçerli) bundan sonra Claude Duet'teki asistanım verebilir. Gerçek parayla emir, para hareketi ve silme yine yalnız benim kendi yazımla olur." (20.12.2026 00:06:51, döküm saati).
 
@@ -119,7 +119,7 @@ Duet'in ya da başka bir Claude'un "gündelik kararı" bunlardan birine uzanamaz
 
 (4) **Md. 8 ile ilişki:** onay, sahibin bu kayıttaki kendi yazılı ve açık ifadesidir; Duet mesajı bu önceden verilmiş onayın tetikleyicisidir. Md. 8 metninin bunu açıkça yazması için Md. 17 usulüyle öneri yazılır (en erken karar 7 gün sonra); öneri sonuçlanana kadar bu kayıt geçerlidir.
 
-**K-149. K-147 kapsamına tarihli ek: risk katı ve izleme katı geliştirmeleri (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7).**
+**K-149. K-147 kapsamına tarihli ek: risk katı ve izleme katı geliştirmeleri (sahibin 20.12.2026 kendi yazısı, koordinatör oturumu; Md. 7).** **NOT 30.12.2026 (Md. 11):** başlıktaki "kendi yazısı" nitelemesi, iletinin uygulamadaki "elle yazılmadı" işaretine bakılmadan yazılmıştı. Sahip bu kararı 28.12.2026'da koordinatör oturumunda işaretsiz iletiyle yeniden onayladı (KARARLAR 47, madde 4).
 
 (1) **Sahibin sözü (aynen, ilk cümle):** "K-147 kapsamına risk katı ve izleme katı geliştirmelerini tarihli ek olarak ekliyorum; ölçütler değişmez." (20.12.2026 00:06:51).
 
@@ -127,7 +127,7 @@ Duet'in ya da başka bir Claude'un "gündelik kararı" bunlardan birine uzanamaz
 
 ## 19.12.2026
 
-**K-148. S181 ve B1 kurulumu: sahibin ayrı onayları (sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; K-132 (4), K-143 (3)).**
+**K-148. S181 ve B1 kurulumu: sahibin ayrı onayları (sahibin 19.12.2026 kendi yazısı, koordinatör oturumu; K-132 (4), K-143 (3)).** **NOT 30.12.2026 (Md. 11):** başlıktaki "kendi yazısı" nitelemesi, iletinin uygulamadaki "elle yazılmadı" işaretine bakılmadan yazılmıştı. Sahip bu kararı 28.12.2026'da koordinatör oturumunda işaretsiz iletiyle yeniden onayladı (KARARLAR 47, madde 5 ve 6).
 
 (1) **S181 (aynen):** "S181 güç denetimini onaylıyorum" (22:32:58'de okundu). Güncelleyici, bilgisayar pildeyken o saatin :40 kurulumunu atlar. Önce kırmızı test, ayrı dal, tam test, CI, bağımsız denetim; tek başına hafta sonu paketi, en erken Pazar 03.01.2027 09:40, 27.12 güncelleyici paketinin ilk çalışması ve ilk yedeği doğrulandıktan sonra; aynı SHA'da dr-drill; kapı 9/9.
 
@@ -551,7 +551,7 @@ Kayıt: KARARLAR 15. Robotlar için kısa hali `otonom_kurallar` dosyasında.
 
 **K-93. S4/S5 hazırlığı: canlı ilk karar, iki kaynak serisi, S5 eşiği, kâğıt defter sınırları, S3 müdahale tanımı (18.11.2026; ön kayıt, ölçüm yok).** Kullanıcının 18.11 talimatı (A–C). Eşikler sonuç görülmeden yazıldı ve değiştirilmez.
 - **Dürüstlük notu:** `/performans` ara ortalamaları 28.10'dan beri görünüyor; karar satırı ise "henüz karar yok" diyor. Bu yüzden canlı karar için yeni bir eşik seçilmiyor. Var olan kural (`forward._verdict`, `MIN_DAYS=20`, `MIN_PERIODS=10`, %95 aralık, v0.60.0) değişmeden kullanılıyor. Birincil ufuk yapısal bir kuralla seçiliyor: en erken olgunlaşan ufuk.
-- **(1) Canlı ilk karar (S4 satır 1).** *Soru:* Günlük raporun teknik görünümleri (kaynak `daily`, 5 görünüm), alındıktan 5 seans sonra XU100'den farklı mı? *Veri:* `data/signal_log.csv`, 23.10.2026'dan itibaren; giriş ertesi açılış (`forward_excess`). Bu ileri veri olduğu için holdout'a dokunulmuyor. *Ölçüt:* Birincil ufuk 5 seans. Her görünüm ayrı değerlendirilir ve sonucu `_verdict` yazar: "anlamlı geçiyor", "anlamlı gerisinde" ya da "farkı anlamlı değil". Olgun olmayan görünüm "ölçülemedi" sayılır. 5 görünümün hepsinin olgun olduğu ilk akşam karar verilmiş sayılır. 20 ve 60 seanslık ufuklar ikincildir ve yalnız bilgi verir. Karar bir kez yazılır (`logs/s4_ilk_karar.json`) ve sonradan değiştirilmez. *Tarih:* her seans kaydedilirse en erken 06.01.2027. Hesap: 46 kayıt günü ve 5 seans; 30.10 kaydı yok; 01.01 tatil. Belgelerdeki "Kasım sonu" bu kurala uymuyordu, düzeltildi.
+- **(1) Canlı ilk karar (S4 satır 1).** *Soru:* Günlük raporun teknik görünümleri (kaynak `daily`, 5 görünüm), alındıktan 5 seans sonra XU100'den farklı mı? *Veri:* `data/signal_log.csv`, 23.10.2026'dan itibaren; giriş ertesi açılış (`forward_excess`). Bu ileri veri olduğu için holdout'a dokunulmuyor. *Ölçüt:* Birincil ufuk 5 seans. Her görünüm ayrı değerlendirilir ve sonucu `_verdict` yazar: "anlamlı geçiyor", "anlamlı gerisinde" ya da "farkı anlamlı değil". Olgun olmayan görünüm "ölçülemedi" sayılır. 5 görünümün hepsinin olgun olduğu ilk akşam karar verilmiş sayılır. 20 ve 60 seanslık ufuklar ikincildir ve yalnız bilgi verir. Karar bir kez yazılır (`logs/s4_ilk_karar.json`) ve sonradan değiştirilmez. *Tarih:* her seans kaydedilirse en erken 06.01.2027. Hesap: 46 kayıt günü ve 5 seans; 30.10 kaydı yok; 01.01 tatil. Belgelerdeki "Kasım sonu" bu kurala uymuyordu, düzeltildi. **EK 30.12.2026 (S218; metin ve ölçüt değişmedi):** 06.01.2027 hesabı her görünümde her akşam en az bir hisse olduğunu varsayıyor. Pozitif 4 akşam (04.11, 05.11, 14.12, 15.12), Güçlü pozitif 2 akşam (28.10, 02.11) boş kaldı. Kural her görünüm için ayrı 46 olgun gün istediğinden en erken tarih 12.01.2027. Sayım getiri okumadan yapıldı.
 - **(2) Backtest–canlı sapması (S4 satır 2).** Karar akşamı, her görünüm için `_drift` ve `_drift_reasons` (K-30) satırlarıyla bir RESEARCH_LOG taslağı yazılır (`logs/research_log_taslak/`). Bot `docs/`'a yazmaz. Robot ya da Claude taslağı RESEARCH_LOG'a değiştirmeden, dal üzerinden taşır.
 - **(3) İki kaynak "tutuyor" (S4 satır 5).** İkinci kaynak Borsa İstanbul resmî gün sonu verisidir (K-84). Gerekçe: Yahoo verinin yeniden dağıtıcısı, Borsa İstanbul ise üreticisi, yani ikisi bağımsız. Her cumartesi 21:00 ölçümü `logs/haftalik_slo/seri.csv` dosyasına bir satır olarak eklenir. *Ölçüt:* art arda **4 hafta** "Veri doğruluğu" ✅ (≤ %1 farklı hisse) ise "tutuyor" denir. ❔ ya da ⚠️ seriyi sıfırlar. 4 hafta, S2'nin SLO serisiyle aynı süre. En erken tarih: 14.11, 21.11, 28.11 ve 05.12 haftaları → 05.12.2026.
 - **(4) S5 canlı eşiği ("kural anlamlı çıktı" bildirimi).** Bir görünüm şu koşulları sağlarsa eşiği geçmiş sayılır: 5 seans ufkunda olgun olmalı ve gidiş-dönüş maliyeti düşüldükten sonra ortalama farkın %99 güven aralığının alt ucu 0'ın üstünde olmalı. Gidiş-dönüş maliyeti 2 × (komisyon %0,10 + kayma %0,05) = %0,30'dur (`core/config/trading.py`). %99 düzeyi Bonferroni düzeltmesinden gelir: 5 görünüm, α = 0,05/5. Bu eşik (1)'deki karardan daha sıkıdır. Eşik geçilirse bot kanıtıyla birlikte Telegram'a bir kez yazar; hiçbir ayarı, defteri ya da seviyeyi açmaz. S5'i açmak kullanıcı kararıdır ve S4'ün tamamen kapanmış olmasını gerektirir (seviye atlanmaz). *Deneme sayısı:* önceki 9 kural (RESEARCH_LOG) ve 5 canlı görünüm; DSR için N = 14.

@@ -20,8 +20,8 @@ Kurallar başka yerde; burada sayı kopyalanmaz:
 1. **Fren:** `/otonom_dur` bayrağı ya da otomatik fren bayrağı varsa yalnız kurtarma (geri dönüş, tanılama) yap ve dur.
    Bayrağı asla kendin kaldırma.
 2. **Durum:** canlı sürüm ve sağlığı (SHA, sürüm, "Telegram bot started", yaşam sinyali, ERROR), CI'lar, bekleyen dallar, SLO'lar.
-3. **İş seçimi:** önce kuyruk sınırı (`docs/OPERATIONS.md` §5a): aşıldıysa yeni dal açma, yalnız kuyruğu canlıya çıkar,
-   kurtarma ve kuyruktaki dalların düzeltmelerini yap. Aşılmadıysa `siradaki-is` sırasıyla koşulu oluşan ilk iş.
+3. **İş seçimi:** `siradaki-is` sırasıyla koşulu oluşan ilk iş. (Kuyruk sınırı kalktı: sahibin 06.12.2026 kararı, KARARLAR 19 ve 20;
+   `docs/OPERATIONS.md` §5a. Kapı, kurulum penceresi ve her kurulumdan sonra sağlık kontrolü sürer.)
 4. **Yapım:** worktree'de (`C:\Projeler\QuantBIST-araclar\` altında) yeni dal; önce başarısız test, sonra en küçük düzeltme;
    ruff ve tam test paketi; dalı gönder. Sürüm, CHANGELOG.
 5. **CI:** aynı SHA'nın CI'ını arka planda bekle (GitHub API'yi seyrek sorgula); bu arada sıradaki işi hazırla.
@@ -35,7 +35,7 @@ Kurallar başka yerde; burada sayı kopyalanmaz:
 - Koşulu oluşan iş kalmadı; kalanlar yalnız zaman bekliyor (SLO serisi, 30 gün, canlı ölçüm tarihi gibi).
 - Fren devreye girdi.
 - Sıradaki adım kullanıcıya kalanlar listesinde (.env, token, ödeme, hesap, dış izleme ayarları).
-- Kota: haftalık %70 ya da 5 saatlik %60 üstü; yalnız sağlık kontrolü ve rapor (`docs/OTONOM_KURALLAR.md` "Ortam").
+- (Kota eşiği kalktı: sahibin 06.12.2026 kararı, KARARLAR 19 ve 20. Kullanım oranı bir durma koşulu değildir.)
 - Sıradaki iş güncelleyici, yedek ya da geri yükleme birleştirmesi: hafta sonu kullanıcının tek komutuyla olur (K-88 §5); robot hazırlar ve bildirir, kendisi birleştirmez.
 
 Durunca kullanıcıya tek mesaj: bu çalışmada yapılanlar, kurulan sürümler, durma nedeni, bir sonraki zamanlanmış çalışmada ilk iş.
