@@ -655,6 +655,12 @@ def schema_check(schemas: dict | None = None) -> Check:
     return Check("Veri şeması", OK, f"{seen} dosya bu sürümle uyumlu")
 
 
+def _started(run: dict) -> datetime:
+    """When a GitHub run began, Istanbul time. Raises when GitHub gives none: read it inside the caller's try (S225)."""
+
+    return datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00")).astimezone(ISTANBUL)
+
+
 def research_check(now: datetime, get=None) -> Check:
     """Last GitHub research run (public API, no token)."""
 
@@ -663,12 +669,12 @@ def research_check(now: datetime, get=None) -> Check:
         response = get(RESEARCH_API, params={"per_page": 5}, timeout=10)
         response.raise_for_status()
         runs = [r for r in response.json().get("workflow_runs", []) if r.get("status") == "completed"]
+        started = _started(runs[0]) if runs else None
     except Exception as exc:  # noqa: BLE001 - offline or API change: unknown, never OK
         return Check("GitHub araştırması", UNKNOWN, f"sorgulanamadı ({type(exc).__name__})", ("sorgulanamadı",))
     if not runs:
         return Check("GitHub araştırması", UNKNOWN, "tamamlanmış çalışma yok")
     last = runs[0]
-    started = datetime.fromisoformat(last["run_started_at"].replace("Z", "+00:00")).astimezone(ISTANBUL)
     text = f"son çalışma {started:%d.%m %H:%M}: {last.get('conclusion')}"
     if last.get("conclusion") != "success":
         return Check("GitHub araştırması", WARN, f"{text} (Actions sekmesinden bakın)")

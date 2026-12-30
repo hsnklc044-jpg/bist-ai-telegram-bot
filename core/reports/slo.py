@@ -394,6 +394,7 @@ def quality(now: datetime, get=None, sleep=None, cache: Path | None = None) -> S
             response = get(CI_API, params={"branch": BRANCH, "per_page": 5}, timeout=10)
             response.raise_for_status()
             runs = [r for r in response.json().get("workflow_runs", []) if r.get("status") == "completed"]
+            started = health._started(runs[0]) if runs else None
             break
         except Exception as exc:  # noqa: BLE001 - offline: unknown, never healthy
             text, spent = _github_error(exc)
@@ -403,7 +404,6 @@ def quality(now: datetime, get=None, sleep=None, cache: Path | None = None) -> S
     if not runs:
         return SloResult(name, UNKNOWN, None, "tamamlanmış CI çalışması yok")
     last = runs[0]
-    started = datetime.fromisoformat(last["run_started_at"].replace("Z", "+00:00")).astimezone(ISTANBUL)
     text = f"son CI {started:%d.%m %H:%M} ({last.get('head_sha', '')[:7]}): {last.get('conclusion')}"
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
