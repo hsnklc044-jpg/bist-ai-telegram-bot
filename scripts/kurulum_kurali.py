@@ -74,8 +74,8 @@ def approved(path: Path, sha: str) -> bool:
     """The gate approved exactly this commit and did not cancel it; no file or no readable line: False."""
 
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # one broken line never hides the rest
+    except OSError:
         return False
     state = None
     for line in lines:
