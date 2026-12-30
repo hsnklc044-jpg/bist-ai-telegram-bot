@@ -42,6 +42,10 @@ WATCH_JOB = "report_watch"
 # python-telegram-bot lets a job start at most 1 second late; after sleep or a late internet the
 # day's run was skipped silently. A daily job may now start up to 4 hours late, once.
 LATE_START = {"misfire_grace_time": 4 * 3600, "coalesce": True}
+# S238 (30.12.2026): the repeating jobs had the same 1 second; on a busy PC seven runs were skipped in 40 minutes.
+# The tolerance stays under the job's own interval, so a late run never meets the next one.
+LATE_HOURLY = {"misfire_grace_time": 1800, "coalesce": True}
+LATE_5_MIN = {"misfire_grace_time": 240, "coalesce": True}
 
 # B-036 (audit 28.11.2026): 24.11 the PC slept on battery 13:45-19:57:58, the 20:00 check alarmed at 20:00:16 and the
 # report went at 20:04 (the Windows task's StartWhenAvailable). Right after a wake-up the check runs once more later.
@@ -92,7 +96,7 @@ def schedule_daily_report(app: Application, at: time | None = None) -> bool:
     app.job_queue.run_daily(daily_report_job, time=at, days=WEEKDAYS, name=JOB_NAME, job_kwargs=LATE_START)
     # like the Windows task's StartWhenAvailable: one run at start; it sends nothing when the
     # latest data day already went out, and is held off by the lock if a report is running
-    app.job_queue.run_once(daily_report_job, when=CATCHUP_AFTER, name=CATCHUP_JOB)
+    app.job_queue.run_once(daily_report_job, when=CATCHUP_AFTER, name=CATCHUP_JOB, job_kwargs=LATE_START)
     logger.info("Daily report scheduled for %s (Istanbul), weekdays.", at.strftime("%H:%M"))
 
     return True
@@ -337,7 +341,8 @@ def schedule_signal_tracking(app: Application, chat_id: int) -> bool:
 
     if app.job_queue is None:
         return False
-    app.job_queue.run_repeating(signal_track_job, interval=3600, first=120, name=SIGNAL_TRACK_JOB, chat_id=chat_id)
+    app.job_queue.run_repeating(signal_track_job, interval=3600, first=120, name=SIGNAL_TRACK_JOB, chat_id=chat_id,
+                                job_kwargs=LATE_HOURLY)
     return True
 
 
@@ -616,7 +621,8 @@ async def fundamentals_inbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 def schedule_fundamentals_inbox(app: Application, chat_id: int | None = None) -> bool:
     if app.job_queue is None:
         return False
-    app.job_queue.run_repeating(fundamentals_inbox_job, interval=300, first=60, name=INBOX_JOB, chat_id=chat_id)
+    app.job_queue.run_repeating(fundamentals_inbox_job, interval=300, first=60, name=INBOX_JOB, chat_id=chat_id,
+                                job_kwargs=LATE_5_MIN)
     return True
 
 
@@ -637,7 +643,7 @@ def schedule_macro_refresh(app: Application) -> bool:
 
     if app.job_queue is None:
         return False
-    app.job_queue.run_repeating(macro_refresh_job, interval=3600, first=300, name=MACRO_JOB)
+    app.job_queue.run_repeating(macro_refresh_job, interval=3600, first=300, name=MACRO_JOB, job_kwargs=LATE_HOURLY)
     return True
 
 
