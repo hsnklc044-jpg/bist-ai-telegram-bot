@@ -42,17 +42,16 @@ from core.config.paths import (
     SIGNAL_LOG_FILE,
     UPPER_BUY_FILE,
 )
+from core.infrastructure.logger import get_logger
 from core.market.calendar import (
     ISTANBUL,
     PROVISIONAL,
     SESSION_FINAL,
     covered_until,
     holidays,
-    last_final_session_date,
     now_istanbul,
     sessions_between,
 )
-from core.infrastructure.logger import get_logger
 from core.market.index_period import last_period
 from core.market.universe import BENCHMARK
 from core.reports import runs as run_log
@@ -169,8 +168,7 @@ def data_quality_check(now: datetime, symbols: list[str] | None = None, read=Non
 
     name = "Veri kalitesi"
     try:
-        from core.market import quality
-        from core.market import store
+        from core.market import quality, store
         from core.market.calendar import drop_open_candle
         from core.market.corrections import clean, load_candle_exceptions, load_corporate_actions
         from core.market.universe import load_universe
@@ -529,16 +527,15 @@ def bot_check(now: datetime, path: Path | None = None) -> Check:
 
 
 def _personal_readers() -> dict:
-    from core.alerts import levels
+    from core.alerts import budget, levels
     from core.alerts.log import open_alerts
-    from core.screen import command as screen
-    from core.alerts import budget
     from core.fundamentals import store as fundamentals
-    from core.market import upper_buy
-    from core.screen import subscriptions, virtual
     from core.ledger import load_ledger
     from core.ledger.paper import load_orders
+    from core.market import upper_buy
     from core.reports.daily import read_equity
+    from core.screen import command as screen
+    from core.screen import subscriptions, virtual
     from core.watchlist import repository
 
     return {

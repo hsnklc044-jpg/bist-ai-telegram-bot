@@ -30,7 +30,13 @@ import pandas as pd
 from core.alerts import evaluate_account, evaluate_position, update_alert_log
 from core.alerts.portfolio import evaluate_portfolio, portfolio_risk
 from core.config import alerts as alert_cfg
-from core.config.paths import ALERTS_LOG_FILE, EQUITY_LOG_FILE, LEDGER_FILE, LOG_DIR, PAPER_ORDERS_FILE
+from core.config.paths import (
+    ALERTS_LOG_FILE,
+    EQUITY_LOG_FILE,
+    LEDGER_FILE,
+    LOG_DIR,
+    PAPER_ORDERS_FILE,
+)
 from core.config.trading import ACCOUNTS
 from core.infrastructure import ping
 from core.infrastructure.console import utf8_output
@@ -577,11 +583,11 @@ def send_telegram(text: str, token: str, chat_id: int, post=None, sleep=None, so
     `data`: the text is built on price data; on level 3 data the trust note goes under its title (J).
     """
 
-    from core.infrastructure import outbox
-
     import time
 
     import httpx
+
+    from core.infrastructure import outbox
 
     post = post or httpx.post
     sleep = sleep or time.sleep
@@ -923,9 +929,7 @@ def _with_weekly_line(text: str, day: date) -> str:
     except Exception:  # noqa: BLE001 - the report must still go out
         logger.exception("Weekly system summary failed")
     try:  # the service level objectives of docs/CHARTER.md §2, last 7 days
-        from core.reports import slo
-
-        from core.reports import progress
+        from core.reports import progress, slo
 
         results = slo.measure(now_istanbul())
         text = _before_disclaimer(text, "\n".join([*slo.lines(results),
@@ -1326,7 +1330,6 @@ def main(argv: list[str] | None = None) -> int:
 
     import sys
     import traceback
-    from datetime import datetime
 
     from core.infrastructure.outbox import scrub
 
