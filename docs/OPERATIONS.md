@@ -8,8 +8,8 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 
 | Ne | Saat | Kaynak |
 |---|---|---|
-| Seans (kurulum yok) | hafta içi 09:40–18:15 | `scripts/surum_kapisi.py` satır 4 |
-| Rapor penceresi (kurulum yok) | hafta içi 18:00–20:00 | `scripts/surum_kapisi.py` satır 4 |
+| Seans (kurulum yok) | hafta içi 09:40–18:15 | `scripts/kurulum_kurali.py` (kapı satır 4 ve güncelleyici aynı dosyayı okur, S140) |
+| Rapor penceresi (kurulum yok) | her gün 18:00–20:00 | `scripts/kurulum_kurali.py` |
 | Güncelleyici | her gün saat başı :40, 07:40–23:40 | `scripts/guncelle.py`, Windows görevi |
 | Kurulum penceresi | hafta içi 07:40, 08:40, 20:40, 21:40, 22:40; hafta sonu ve tatil 07:40–22:40; 23:40 kullanılmaz (S207) | yukarıdaki üç satırın farkı; 23:40: `scripts/surum_kapisi.py` satır 4 |
 | Sabah taramaları | hafta içi 09:30 | `bot/scheduler.py` `MORNING_AT` |
@@ -130,7 +130,18 @@ $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-T
 Register-ScheduledTask -TaskName "QuantBIST Guncelle" -Action $a -Trigger $t -Settings $s
 ```
 
-### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-paket-0912`)
+### Kapı onayı ve kapalı saatler (S140; güncelleyici paketiyle gelir)
+
+Güncelleyici, CI'ı yeşil bir commit'i ancak sürüm kapısı tam o SHA'yı onayladıysa kurar. Onay kaydı: araçlar klasöründe `cikti\kapi_onay.jsonl` (yalnız ekleme; bir SHA'nın son satırı geçerlidir). Kaydı yalnız kapı yazar, dosya elle düzenlenmez.
+
+- **Olağan birleştirme:** `--birlestir` kaydı itmeden önce yazar, itme başarısızsa iptal eder. Ek iş yok.
+- **Elle itilen paket** (güncelleyici, yedek, kurulum betiği, kayıt biçimi, `requirements.lock`): itmeden önce `python scripts/surum_kapisi.py <SHA> --testler-gecti --onay-yaz`. Bütün satırlar aranır; satır 7 aynı SHA'da yeşil `dr-drill`, güncelleyici, yedek ve kurulum betiğinde ayrıca hafta sonu ister. İtmez, yalnız kaydı yazar.
+- **Kayıt yoksa:** kurulum yapılmaz, bot çalışmaya devam eder, Telegram'a commit başına bir kez "KURULMADI ... sürüm kapısından geçmemiş" gelir. Commit doğruysa aynı `--onay-yaz` komutu bot dalındaki SHA için çalıştırılır; güncelleyici sonraki uygun :40'ta kurar.
+- **Acil geri alma:** revert commit'i daha yüksek sürümle hazırlanır ve kapıdan olağan yolla geçer. Kapı canlıdaki sorun yüzünden kapalıysa sahibin yazılı istisnası gerekir (KARARLAR 33 örneği): `--onay-yaz --sahip-karari <KARARLAR numarası>`. Yalnız satır 2, 3, 5 ve otomatik fren aranmayabilir; atlanan satırlar kayda yazılır. Bot açılmadığında güncelleyicinin kendi geri dönüşü onay istemez.
+- **Kapalı saat:** seans, 18:00–20:00 ve 23:40 çalışması "BEKLİYOR" ile sessizce biter. Deneme kopyası uzayıp kapalı saate girerse bot durdurulmaz, sonraki uygun çalışma baştan dener.
+- **Yeni bilgisayarda** araçlar klasörü yoktur: kapı orada bir kez onay yazana kadar hiçbir güncelleme kurulmaz.
+
+### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-3012`)
 
 Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
 - Bot **ölü** sayılır yalnız şu ikisi birlikte olunca: bot süreci yok **ve** `logs/heartbeats.csv`'deki son nabız 10 dakikadan eski ya da hiç yok.
@@ -183,7 +194,7 @@ koşulların hepsini ✅ bulursa bot dalı ileri sarılır, güncelleyici sonrak
 - **Kaldırıldı (06.12.2026, KARARLAR 19):** aşağıdaki sayı ve kuyruk sınırları kalktı; kapıdaki günde en çok 4 kurulum sınırı sürer.
 - **Kuyruk sınırı (10.11.2026):** canlıya çıkmamış sürüm sayısı 5'i geçerse yeni dal açılmaz; önce kuyruk canlıya çıkarılır. Bu sırada yalnız kurtarma ve kuyruktaki dalların düzeltmeleri yapılır.
 - **Paketleme:** zincir halinde bekleyen dallar küçük paketlere bölünür (düşük risk ve bot davranışı ayrı); her paket bir öncekinin canlıda sağlıklı olduğu görüldükten sonra birleştirilir. Paketteki her dalın kendi CI'ı yeşil, tam test paketi geçmiş olmalı.
-- **Paket dışı:** güncelleyici, yedek ve geri yükleme paketleri hafta sonu, tek başına kurulur. Şartlar: aynı SHA'da `dr-drill` başarılı; güncelleyicinin önceki sürümü `C:\Projeler\QuantBIST_otomasyon\` altına kopyalanmış; sonraki birleştirme, ilk güncelleyici çalışması ve ilk yedek doğrulandıktan sonra yapılır. Kişisel kayıt biçimi değişikliği geriye uyumlu olur ve geri yükleme testinden geçer. Riskli paketler (güncelleyici, yedek, geri yükleme, veri katmanı, ölçüm, güvenlik, `.github/workflows/**`, `scripts/surum_kapisi.py`) kapıdan önce merkezin kısa bakışından geçer (sahibin KARARLAR 27'si, merkezin 27b düzeltmesi, 10.12.2026).
+- **Paket dışı:** güncelleyici, yedek ve geri yükleme paketleri hafta sonu, tek başına kurulur. Şartlar: aynı SHA'da `dr-drill` başarılı; güncelleyicinin önceki sürümü `C:\Projeler\QuantBIST_otomasyon\` altına kopyalanmış; itmeden önce kapı onayı `--onay-yaz` ile yazılmış (S140, §5); sonraki birleştirme, ilk güncelleyici çalışması ve ilk yedek doğrulandıktan sonra yapılır. Kişisel kayıt biçimi değişikliği geriye uyumlu olur ve geri yükleme testinden geçer. Riskli paketler (güncelleyici, yedek, geri yükleme, veri katmanı, ölçüm, güvenlik, `.github/workflows/**`, `scripts/surum_kapisi.py`) kapıdan önce merkezin kısa bakışından geçer (sahibin KARARLAR 27'si, merkezin 27b düzeltmesi, 10.12.2026).
 - **Sorun:** bot başlamaz, ERROR görülür ya da bir SLO düşerse önceki sürüme dönülür (bot dalına revert commit'i; geçmiş yeniden yazılmaz), sorunlu dal tek tek denenerek bulunur.
 - **Otomatik fren** (bayrak yazılır, yalnız kurtarma işi yapılır, kullanıcı kaldırır): aynı gün 2 geri dönüş; KRİTİK SLO; canlı klasörde beklenmeyen değişiklik; güncelleyicinin üst üste 2 başarısız çalışması; aynı hatayı iki kez düzeltememek.
 - **Rapor:** her kurulumdan sonra tek satır (sürüm, paketteki dallar, CI bağlantıları, canlı sağlık kanıtı).

@@ -26,6 +26,7 @@ Canlıya giden her şey buradan geçer (kullanıcının 10.11.2026 onay devri; `
 ## Paket dışı (tek başına, ayrı kural)
 - Güncelleyici (`scripts/guncelle.py`), yedek, geri yükleme: tek başına, yalnız hafta sonu; önce aynı SHA'da
   `dr-drill` iş akışı başarılı; güncelleyicinin önceki sürümü `C:\Projeler\QuantBIST_otomasyon\` altına kopyalanır;
+  itmeden önce `--testler-gecti --onay-yaz` ile kapı onayı yazılır (S140: güncelleyici onay kaydı olmayan SHA'yı kurmaz);
   sonraki ilk güncelleyici çalışması ve ilk yedek doğrulanana kadar başka birleştirme yok.
 - Kişisel kayıt biçimi: yalnız geriye uyumlu (eski biçimi okuyan) değişiklik; geri yükleme testi geçmeli; tek başına.
 - .env, token, ödeme, hesap, dış izleme ayarları: yapılmaz, kullanıcıya yazılır.
