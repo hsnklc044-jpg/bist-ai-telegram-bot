@@ -2,6 +2,15 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.208 – 30.12.2026 (bağımsız okumaların düzeltmeleri ve belge aktarımı)
+- Telegram'dan gelen veri dosyası (Z47): gece içe aktarmasının saklayamayacağı bir değer (sayı olmayan ya da sonsuz) içeren dosya reddedilir; eskiden kabul edilip 02:30 işini her gece durdurabilirdi. Ayın son seans günü eksik olan dosya da eksik günü söyleyerek reddedilir.
+- 21:00 özeti hazırlanamadığında giden satır kendi adıyla kaydedilir; o gün kaybolan bir mesaj ertesi akşamki sağlık satırında kırmızı görünür (S226).
+- GitHub cevabında başlangıç saati ya da commit numarası bozuksa haftalık seri satırı 'bilinmiyor' olarak yazılır, hafta kaybolmaz (S225).
+- Geri dönüş talimatı: kapının 2. ya da 3. satırı kapalıysa istisnayı yalnız sahip verir (örnek: KARARLAR 33).
+- Belgeler: ders defterine 145-234. satırlar, kontrol listesine 50 madde aktarıldı; MATURITY'ye 26-27.12 ölçümleri tarihli notla eklendi; bağımsız okumanın iki metin düzeltmesi (D1, D2) işlendi.
+- Denetçinin S178, S189, S190 ve A5 için önerdiği ek testler eklendi. Ölçüm, eşik ve S4 kuralı değişmedi.
+- Doğrulama: her kod düzeltmesi için önce başarısız test, tam test paketi, ruff, CI.
+
 ## v0.99.207 – 30.12.2026 (S225, S226: 21:00 özetindeki bir hata S4 kararını artık bekletmez)
 - 21:00 özeti hazırlanamazsa iş orada bitmez: 'özet hazırlanamadı' diyen tek satır gider ve o akşamın S4 karar adımı yine çalışır (S226).
 - GitHub'ın cevabında başlangıç saati eksik ya da bozuksa ilgili satır 'bilinmiyor' olur; eskiden 20:00 denetimi, /durum ve 21:00 özeti bütünüyle düşerdi, haftalık seri satırı da yazılmazdı (S225).
