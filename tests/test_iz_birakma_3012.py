@@ -13,6 +13,9 @@ text can hold an address with a key, or the message itself.
 """
 
 import logging
+import os
+import subprocess
+import sys
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -180,3 +183,37 @@ def test_s148_a_month_not_published_yet_and_a_new_month_leave_no_line(caplog, cp
     new = "<td>11-2026</td> <td>27.00</td> <td>1.50</td> " + old
     assert macro.update_cpi(date(2026, 12, 4), *cpi_files, get=lambda url, **_: page(200, new)) is True
     assert lines(caplog, "core.market.macro") == []
+
+
+# --- S150 ----------------------------------------------------------------------------------------
+
+# A child process with its own TZ: Windows has no time.tzset, but its C library reads TZ at the start.
+# 1798610405 = 30.12.2026 06:00:05 UTC = 09:00:05 in Istanbul.
+CHILD = """
+import sys
+from datetime import datetime
+from types import SimpleNamespace
+from unittest import mock
+
+from core.analytics import provenance
+from core.market import hourly
+
+print("yerel", datetime.fromtimestamp(1798610405).strftime("%H:%M"))
+got = hourly.HourlyData(frames={}, fetched_at=datetime.fromtimestamp(1798610405))
+data = SimpleNamespace(line=lambda: "", per_stock={})
+with mock.patch.object(hourly, "load_hourly", return_value=got), \\
+        mock.patch.object(provenance, "code_version", return_value=SimpleNamespace(line=lambda: "")), \\
+        mock.patch.object(provenance, "freeze", return_value=data) as freeze:
+    provenance.main(["freeze-hourly", "unused"])
+print("kaynak", ascii(freeze.call_args.kwargs["source"]))
+"""
+
+
+@pytest.mark.parametrize("tz, local", [("UTC0", "06:00"), ("TRT-3", "09:00")], ids=["CI (UTC)", "PC (Istanbul)"])
+def test_s150_the_provenance_record_says_istanbul_time_on_every_machine(tz, local):
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_RUN_ID"} | {"TZ": tz, "PYTHONIOENCODING": "utf-8"}
+    out = subprocess.run([sys.executable, "-c", CHILD], cwd=ROOT, env=env, capture_output=True, text=True,
+                         encoding="utf-8", timeout=120, check=False)
+    assert out.returncode == 0, out.stderr
+    assert f"yerel {local}" in out.stdout  # the simulated machine clock is really in force
+    assert "kaynak 'Yahoo 1h, period=1y, indirildi 30.12.2026 09:00:05'" in out.stdout
