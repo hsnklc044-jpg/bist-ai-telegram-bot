@@ -122,7 +122,30 @@ class ReportWatchTest(unittest.TestCase):
     def test_other_unknowns_only_in_durum(self):
         from core.reports import health
 
-        self.assertEqual(self._run([health.Check("GitHub araştırması", health.UNKNOWN, "x")]), [])
+        self.assertEqual(self._run([health.Check("Fiyat verisi", health.UNKNOWN, "x")]), [])
+
+    def test_s6_a_lost_github_access_is_sent_in_one_line_and_not_every_evening(self):
+        # S6/S11 (SINIF2 item 1, the owner's yes of 28.11.2026): "GitHub kontrolü BİLİNMİYOR'a düşünce Telegram'a
+        # tek satır gitsin"; the UYARI of the same check keeps the full text
+        from core.reports import health
+
+        def get(error):
+            def refuse(*args, **kwargs):
+                raise error
+            return refuse
+
+        now = datetime(2027, 1, 7, 20, 0, tzinfo=ISTANBUL)
+        lost = health.research_check(now, get(OSError("ağ yok")))
+        self.assertEqual(lost.state, health.UNKNOWN)
+        (message,) = self._run([lost])
+        self.assertNotIn("\n", message[1])
+        self.assertIn("BİLİNMİYOR · GitHub araştırması: sorgulanamadı (OSError)", message[1])
+        self.assertIn("GitHub Actions", message[1])  # where to look
+        # the same loss with another error type is the same problem: not sent again
+        self.assertEqual(self._run([health.research_check(now, get(TimeoutError()))]), [])
+
+        (message,) = self._run([health.Check("GitHub araştırması", health.WARN, "haftalık çalışma gecikti")])
+        self.assertIn("\nYapılacak:", message[1])
 
 
 class AlertDedupTest(unittest.TestCase):
