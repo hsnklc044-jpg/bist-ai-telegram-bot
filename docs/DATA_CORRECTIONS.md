@@ -173,3 +173,4 @@ Denetimde 10 hissede 15 çözülmemiş ±%20 sıçrama bulundu. Bunlardan bugün
 - **Satır:** `rights`, oran 0,5, fiyat 1. Bedelli, bedelsiz sonrası sermayeye oranlanır (1,5 / 3,0). Kuramsal fiyat (1,955 + 0,5) / 1,5 = 1,6367; o günkü açılış 1,63.
 - **Etki:** 09.12.2026 ve önceki BUCIM mumları okunurken 0,8372 ile çarpılır; ham veri değişmez. `/tara` BUCIM'i 60 seans "bedelli 10.12" diye eler (beklenen davranış). Sağlayıcı bedelliyi de düzeltirse çift düzeltme koruması satırı atlar.
 - **Neden geç görüldü:** haftalık tarama 05, 12 ve 19.12'de BUCIM'i yazmış, çıktı sonuca bağlanmamış; günlük denetim %10,5-20 arasını yalnız sayı olarak veriyor (S230).
+- **Kurulum günü:** sahip 30.12.2026'da, getiri ve görüş dağılımı görülmeden, bu satırın ilk S4 kararından önce kurulmasını seçti (v0.99.198). Öteki veri paketleri kararı bekler.

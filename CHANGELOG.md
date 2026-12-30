@@ -2,6 +2,12 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.198 – 30.12.2026 (S229: BUCIM'in 10.12.2026 bedelli sermaye artırımı fiyat düzeltmesine eklendi)
+- Bursa Çimento'da 10.12.2026'da aynı gün hem %100 bedelsiz hem %100 bedelli (1,00 TL) hak kullanımı başladı (KAP 1706661). Fiyat sağlayıcısı yalnız bedelsizi düzeltmişti; bot o gün gerçekte olmayan, yaklaşık %16'lık bir düşüş görüyordu. Bedelli satırı eklendi: önceki mumlar okunurken 0,8372 ile çarpılır, ham veri değişmez.
+- Görünen etki: /tara BUCIM'i 60 seans boyunca 'bedelli 10.12' diye eler (beklenen davranış). İleri ölçümde 10.12'yi kapsayan 5 günlük getiriler doğru fiyatla hesaplanır. Botun 10.12'den beri yazdığı görüşler değiştirilmez.
+- Neden şimdi: ilk S4 kararından önce onu etkileyebilecek veri paketi kurulmaz kuralına sahip yalnız bu satır için, sonuç görülmeden istisna verdi (30.12.2026).
+- Doğrulama: tests/test_bucim_bedelli_3012.py (önce başarısız), tam test paketi, ruff, CI. Ölçüt, eşik, ön kayıt ve kayıtlar değişmedi.
+
 ## v0.99.197 – 29.12.2026 (S219: akşam özetindeki dal satırı bütün dalları tek seferde okur; okuyamazsa yeşil yazmaz)
 - 29.11–28.12 arasındaki 30 akşam özetinin 13'ünde dal satırı 'kontrol edilemedi' yazdı (7 akşam süre aşımı, 6 akşam TypeError). Eskiden her dal için iki ayrı git komutu çalışıyordu; artık bütün dallar tek komutla okunur, yalnız farklı olanlar karşılaştırılır.
 - Git hata verirse ya da hiç dal listelemezse satır artık '✅ 0 yerel dal aynı' demez, 'kontrol edilemedi' der. Tanınmayan bir git uyarısında da yeşil yazmaz. Tek bir dal karşılaştırılamazsa o dal adıyla yazılır, ötekiler denetlenmeye devam eder.
