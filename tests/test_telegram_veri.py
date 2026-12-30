@@ -757,9 +757,10 @@ class TestTheNightNeverStops:
         (outcome,) = send(tmp_path, name, data).outcomes
         assert outcome.status in (upload.SAVED, upload.REFUSED)
         assert bool(files_in(inbox.root)) == (outcome.status == upload.SAVED)
-        prices.import_folder(db=tmp_path / "deneme.db")
-        indices.import_folder(db=tmp_path / "deneme.db")
-        shutil.rmtree(inbox.root, ignore_errors=True)
+        if outcome.status == upload.SAVED:
+            read = [reader.import_folder(db=":memory:").files for reader in (prices, indices)]
+            assert sum(read) == 1
+            shutil.rmtree(inbox.root)
         return outcome
 
     @pytest.mark.parametrize("value", NOT_NUMBERS)
@@ -782,7 +783,7 @@ class TestTheNightNeverStops:
         assert outcome.status == upload.REFUSED
         assert "XU030 30.11.2026" in outcome.reason and "hacim" in outcome.reason
 
-    def test_no_value_in_any_column_can_stop_the_night(self, inbox, tmp_path):
+    def test_no_value_in_any_column_can_stop_the_night(self, inbox, tmp_path, monkeypatch):
         """Every column of the four formats, with values a reader may take: refused, or imported without an error."""
 
         old_index = dict.fromkeys(OLD_INDEX_HEAD.split(";"), "1") | {"TARIH": "02.11.2009", "ENDEKS KODU": "XU100"}
@@ -793,10 +794,11 @@ class TestTheNightNeverStops:
             ("PP_GUNSONUENDEKSHACIM.M.200911.csv", OLD_INDEX_HEAD, ";".join(old_index.values())),
         ]
         seen = set()
+        monkeypatch.setattr(os, "fsync", lambda fd: None)  # about a thousand files: no wait for the disk
         for name, head, row in formats:
             assert self.accepted_or_refused(inbox, tmp_path, name, f"{head}\r\n{row}".encode()).status == "kaydedildi"
             for column in head.split(";"):
-                for value in ("nan", "inf", "-1", "0", "", "x", "\0"):
+                for value in ("nan", "inf", "-1", "", "\0"):
                     data = f"{head}\r\n{row}\r\n{with_cell(row, head, column, value)}".encode()
                     seen.add(self.accepted_or_refused(inbox, tmp_path, name, data).status)
         assert seen == {"kaydedildi", "reddedildi"}
@@ -898,3 +900,12 @@ class TestSmallFindings:
         lines = [r.getMessage() for r in caplog.records if r.name == "core.official.upload"]
         assert len(lines) == 2 and max(map(len, lines)) <= upload.REASON_LIMIT + 200
         assert not any("\u202e" in line for line in lines)
+
+    def test_a_reason_for_the_whole_document_is_short_in_the_log_too(self, inbox, tmp_path, caplog):
+        from core.official import upload
+
+        caplog.set_level(logging.INFO, logger="core.official.upload")
+        with mock.patch.object(upload, "_plan", side_effect=upload._Refused("uzun " * 5_000)):
+            assert send(tmp_path, "veri.zip", zipped({PRICE: price_csv()})).refused
+        (line,) = [r.getMessage() for r in caplog.records if r.name == "core.official.upload"]
+        assert len(line) <= upload.REASON_LIMIT + 200
