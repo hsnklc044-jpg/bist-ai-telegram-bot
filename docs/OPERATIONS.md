@@ -130,11 +130,19 @@ $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-T
 Register-ScheduledTask -TaskName "QuantBIST Guncelle" -Action $a -Trigger $t -Settings $s
 ```
 
+### Deneme kopyasında düşen commit (denetim B-061; güncelleyici paketiyle gelir)
+
+Deneme kopyasında (ruff, testler) düşen commit, bildirimi Telegram'a gittikten sonra **bir daha denenmez**; neden geçici olsa bile (pil, kararsız test). Sonraki çalışmalar "ATLANDI" ile sessizce biter, bot çalışmaya devam eder. Bildirim gitmezse aynı commit sonraki saatte yeniden denenir ve yeniden bildirilir. Çare iki tanedir:
+- düzeltmeyi taşıyan yeni bir commit (aynı sürüm numarasıyla da olur), ya da
+- neden giderildiyse `C:\Projeler\QuantBIST_otomasyon\basarisiz_surum.json` o klasörden kaldırılır; sonraki uygun :40 çalışması aynı commit'i baştan dener.
+
+Bot durdurulduktan sonra beklenmeyen bir hata olursa güncelleyici botu yeniden başlatır; mesajın sonunda "Bot yeniden başlatıldı." ya da "BOT KAPALI, elle bakılmalı." yazar. "BOT KAPALI" görülürse bekçi sonraki :40 çalışmasında bir kez daha dener.
+
 ### Bekçi (denetim B-041; güncelleyici paketiyle gelir, dal `claude/guncelleyici-paket-0912`)
 
 Paket kurulana kadar canlıda bekçi yoktur. Kurulduktan sonra güncelleyicinin her saatlik çalışması (07:40–23:40, saat başı :40; rapor penceresi 18:00–20:00 dahil) önce botun çalışıp çalışmadığına bakar:
 - Bot **ölü** sayılır yalnız şu ikisi birlikte olunca: bot süreci yok **ve** `logs/heartbeats.csv`'deki son nabız 10 dakikadan eski ya da hiç yok.
-- Ölü bot "QuantBIST Bot" göreviyle yeniden başlatılır (ikinci kopya açılmaz) ve Telegram'a tek satır "BEKÇİ: ..." gelir.
+- Ölü bot "QuantBIST Bot" göreviyle yeniden başlatılır (ikinci kopya açılmaz) ve Telegram'a tek satır "BEKÇİ: ..." gelir. S3 sayacına etkisi için karar yok (`docs/S3_MUDAHALE.md`, satır 4 notu).
 - Elle `--no-restart` ile çalıştırılan güncelleyici botu hiç başlatmaz.
 - 23:40–07:40 arasında ve güncelleyici görevi çalışmadığında bekçi de yoktur.
 
