@@ -135,7 +135,7 @@ def test_a_memory_that_cannot_be_written_does_not_hide_the_result(tmp_path, monk
 @pytest.mark.parametrize("bildir, sent", [(0, True), (1, False), (OSError("yok"), False),
                                           (subprocess.TimeoutExpired("bildir", 120), False)])
 def test_notify_says_whether_the_message_really_went_out(monkeypatch, bildir, sent):
-    """The memories of B-061 and S75 (and S140's) rest on this answer; the flow tests replace notify()."""
+    """The memories of B-061 and S75 rest on this answer; the flow tests replace notify()."""
 
     def run(cmd, cwd, timeout=900):
         if isinstance(bildir, Exception):
