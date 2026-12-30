@@ -25,7 +25,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 - Doğrulama: tests/test_telegram_veri.py (önce başarısız), tam test paketi, ruff, CI.
 
 ## v0.99.204 – 30.12.2026 (S191, S224: 21:00 özetinin başında tek satır sağlık durumu)
-- 21:00 özetinin başlığının altına yeşil ya da kırmızı tek satır gelir: kaybolan mesaj, son rapor, veri günü, kurulan düzeltme (K-132 (6); sahibin 25.12.2026 onayladığı dört alan ve eşikler).
+- 21:00 özetinin başlığının altına yeşil ya da kırmızı tek satır gelir: kaybolan mesaj, son rapor, veri günü, kurulan düzeltme (K-132 (6); sahibin 25.12.2026'da onaylayıp 28.12.2026'da teyit ettiği dört alan ve eşikler; KARARLAR 47 madde 2).
 - Okunamayan alan 'doğrulanmadı' yazar ve satır kırmızı olur; okunamayan bir şey yeşil görünmez. Satır en çok 20 saniye bekler, özeti ve ilk S4 kararını durdurmaz.
 - Aynı bilgi data/saglik_satiri.json dosyasına yazılır; robot buradan okur.
 - Giden mesaj arşivi, içinde özel satır ayırıcı (U+2028 gibi) olan bir mesajı ikiye bölüyordu; artık bütün kalır (S224).
@@ -50,7 +50,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 ## v0.99.201 – 30.12.2026 (S221: bot açılırken sohbet kimliğini log'a yazmaz; belge ve test onarımları)
 - Botun açılış satırında sohbet kimliği duruyordu; satırı ekrana basan herkes kimliği de basıyordu. Artık satırda yalnız ad ve sürüm var. Sürüm kapısı, 21:00 özeti ve sağlık betikleri satırın yalnız bu bölümünü okur.
 - 21:00 özeti, sürüm başlığının içinde parantez varsa (ör. 'S215 (a)') başlığı yarıda kesiyordu; artık bütün yazar (S190).
-- Belgelerde sonraki kararlarla değişmiş yerlere tarihli not eklendi: olgunluk ölçütleri, model listesi, S4 karar notu, yol haritası (S218), robot kılavuzundaki kalkmış kuyruk ve kota sınırı (S127), yedek düzeni (S155), altı haftanın dönem kayıtları (S66). Eski satırlar silinmedi.
+- Belgelerde sonraki kararlarla değişmiş yerlere tarihli not eklendi: olgunluk ölçütleri, model listesi, S4 karar notu, yol haritası (S218), robot kılavuzundaki kalkmış kuyruk ve kota sınırı (S127), yedek düzeni (S155), altı haftanın dönem kayıtları (S66). Karar ve kayıt belgelerinde eski satırlar silinmedi; robot kılavuzunun iki cümlesi ve OPERATIONS saat tablosunun satırları yenisiyle değişti.
 - Cumartesi akşamını deneyen testler gerçek `logs/` klasörüne dosya bırakmıyor (S204). ruff artık `core/reports/` klasörünü de denetler; bulunan içe aktarma sırası ve iki kullanılmayan ad düzeltildi, davranış aynı (S123).
 - OPERATIONS saat tablosunda kapanmış görevler 'kapalı' yazıldı (S29); yanıtı kaybolan gönderimin bilerek iki kez gelebileceği yazıldı (S169 A1). Araştırma tablolarında 'XU100 al-tut' satırının adı 03.12'den beri 'XU100 al-tut (fiyat endeksi)'dir; not RESEARCH_LOG'a eklendi (S104).
 - Raporların içeriği, veri, ölçüm ve eşikler değişmedi.

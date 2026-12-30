@@ -367,7 +367,7 @@ Amaç yeni özellik eklemek değil; sistemi güvenilir kılmak ve 18.12 ölçüm
 
 (6) **Sağlık satırı.** Her akşam 21:00 özetine şu satır eklenir: kaybolan mesaj sayısı, son başarılı rapor saati, veri tazeliği, açık P1 sayısı, o gün kurulan düzeltme. Satır kırmızıysa o günün robot turunda yeni iş yapılmaz; önce onarılır.
 
-**EK 30.12.2026 (S191; (6)'nın eşikleri ve uygulaması; yukarıdaki metin değişmedi).** Onay: sahibin 25.12.2026 kendi yazısı, KARARLAR 38 ("S191 sağlık satırı için 23.12 eşik önerisini (sürüm 2.1) onaylıyorum") ve KARARLAR 39 ("S191 için P1 B olsun; dış kesintide geri alma yapılmasın."). Onaylanan belge: `cikti/koordinator/S191_ESIK_ONERISI_2312.md` (sha256 ed563285dac5c3ac…).
+**EK 30.12.2026 (S191; (6)'nın eşikleri ve uygulaması; yukarıdaki metin değişmedi).** Onay: KARARLAR 38 (25.12.2026; ileti 'elle yazılmadı' işaretliydi, sahip eşikleri 28.12.2026'da KARARLAR 47 madde 2 ile yeniden onayladı) ve KARARLAR 39 (25.12.2026, işaretsiz): "S191 sağlık satırı için 23.12 eşik önerisini (sürüm 2.1) onaylıyorum" ve "S191 için P1 B olsun; dış kesintide geri alma yapılmasın." Onaylanan belge: `cikti/koordinator/S191_ESIK_ONERISI_2312.md` (sha256 ed563285dac5c3ac…).
 - **Dört alan.** Açık P1 satırda yoktur ((B) seçeneği); açık P1 haftalık karnede kalır.
 
 | Alan | Kaynak | Kırmızı |
