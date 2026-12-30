@@ -17,7 +17,7 @@ from bot import handlers
 
 
 @pytest.mark.parametrize("error", [RetryAfter(5), Forbidden("bot was blocked by the user"),
-                                   BadRequest("Message is too long")])
+                                   BadRequest("Message is too long"), BadRequest("Chat not found")])
 def test_a_jobs_refused_send_is_an_error_line_with_the_jobs_name(error, caplog):
     context = SimpleNamespace(error=error, job=SimpleNamespace(name="otonom_summary", chat_id=1))
     caplog.set_level(logging.DEBUG, logger=handlers.__name__)
@@ -45,10 +45,13 @@ def test_a_jobs_message_is_not_modified_stays_a_warning(caplog):
     assert "screen_watch" in lines[0].getMessage()
 
 
-def test_a_bad_request_outside_a_job_is_still_the_outage_warning(caplog):
-    context = SimpleNamespace(error=BadRequest("Message is not modified"))
+@pytest.mark.parametrize("text", ["Message is not modified", "Message is too long", "Query is too old"])
+def test_a_bad_request_outside_a_job_is_still_the_outage_warning(text, caplog, monkeypatch):
+    """Independent audit 23.12 (A4, T1): with only 'not modified' here, an ERROR for every refusal outside a job too
+    stayed green; a late button press would then close release-gate line 2."""
+    context = SimpleNamespace(error=BadRequest(text))
     caplog.set_level(logging.DEBUG, logger=handlers.__name__)
-    handlers._network_reported_at = None
+    monkeypatch.setattr(handlers, "_network_reported_at", None)
 
     asyncio.run(handlers.on_error(None, context))
 

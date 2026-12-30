@@ -153,6 +153,34 @@ class SummaryTest(unittest.TestCase):
         (logs / "quantbist.log").write_text(self._start("2026-11-10 07:00:00", "0.99.113"), encoding="utf-8")
         self.assertIn("Bugün kurulum yok.", self._summary(logs))
 
+    def test_the_previous_start_line_can_be_older_than_the_newest_backup(self):
+        """Independent audit 23.12 (S178, T1): the bot can write a whole 5 MB file without a restart. Reading only the
+        newest backup then hid the install again, and every test above stayed green."""
+        for n in range(2, otonom.ROTATED_LOGS + 1):
+            with self.subTest(previous_start_in=n):
+                logs = otonom.TOOLS_DIR / f"bos_{n}"
+                logs.mkdir(parents=True)
+                for quiet in range(1, n):
+                    (logs / f"quantbist.log.{quiet}").write_text(
+                        "2026-11-10 03:00:00,1 | INFO | bot.scheduler | no start line here\n", encoding="utf-8")
+                (logs / f"quantbist.log.{n}").write_text(self._start("2026-11-09 20:00:00", "0.99.112"), encoding="utf-8")
+                (logs / "quantbist.log").write_text(self._start("2026-11-10 17:44:22", "0.99.113"), encoding="utf-8")
+                self.assertIn("v0.99.113 (17:44)", self._summary(logs))
+
+    def test_every_log_file_is_read_once_and_in_order(self):
+        """Independent audit 23.12 (S178, T2 and T3): a wrong order among .2-.5 and a file read twice stayed green.
+        Every file holds two installs of the same day, so either one changes the list of installs."""
+        logs = otonom.TOOLS_DIR / "bir_kez"
+        logs.mkdir(parents=True)
+        names = [f"quantbist.log.{n}" for n in range(otonom.ROTATED_LOGS, 0, -1)] + ["quantbist.log"]  # oldest first
+        expected = []
+        for i, name in enumerate(names):
+            starts = [(f"0.99.{100 + 2 * i + k}", f"{8 + i:02d}:{10 + k}") for k in (0, 1)]
+            (logs / name).write_text("".join(self._start(f"2026-11-10 {at}:00", v) for v, at in starts), encoding="utf-8")
+            expected += [f"• v{v} ({at})" for v, at in starts]
+        listed = [line.split(":", 2) for line in self._summary(logs).splitlines() if line.startswith("• v")]
+        self.assertEqual([":".join(part[:2]) for part in listed], expected[1:])  # the first start has none before it
+
     def test_the_summary_reads_as_many_rotated_logs_as_the_logger_keeps(self):
         """Merkez 17.12 (S178): if backupCount changed alone, the summary would silently read too few files."""
         import re

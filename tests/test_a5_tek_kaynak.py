@@ -7,8 +7,11 @@ draft and before its text was safe anywhere, so a later failure lost the message
 
 Now the records stay immutable research records; the delivery state is a marker file next to each record
 ("<record>.gonderildi" after Telegram took it, "<record>.reddedildi" for a message Telegram refuses for good).
-check() builds every text before it writes anything and writes the draft before the decision. The S4 path writes at
-most one ERROR line an evening (release gate row 2 counts them) and none on a normal evening.
+check() builds the text of each record before it writes that record and writes the draft before the decision (the S5
+notice's text comes after the decision is written). The S4 path's own problems are at most one ERROR line an evening
+(release gate row 2 counts them) and none on a normal evening. Not covered by that promise: a drift calculation that
+fails writes its own line per view in core/reports/forward.py, and a summary that fails with a non-network error has
+bot/handlers.on_error's line beside it (independent audit 24.12.2026, K1 and B1).
 Written before the fix: red first. No network, no real wait, every file in tmp_path."""
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import asyncio
 import json
 import logging
 import math
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -551,8 +554,8 @@ def test_a_migration_that_cannot_be_recorded_makes_no_new_decision_that_evening(
 
 
 def test_an_old_list_that_appears_after_the_first_evening_never_marks_a_record_sent(world, monkeypatch):
-    """Rolled back to a B-002 version and installed again: that version writes logs/s4_bekleyen_bildirim.json
-    (here []) after this design already ran. A record the new design wrote and could not send is not in that list
+    """Rolled back to a B-002 version and installed again: that version can leave a logs/s4_bekleyen_bildirim.json
+    (it writes one only with a new message; [] once that went) after this design already ran. A record the new design wrote and could not send is not in that list
     and must still go; the migration is recorded on the first evening even when there was no list to migrate."""
     world.log = log_of(40)
     sent = []
@@ -595,14 +598,17 @@ NOT_NETWORK = {  # send failures that bot/handlers.on_error writes as an ERROR l
 S4_FAILURES = {**NOT_NETWORK, "BadRequest": lambda: BadRequest("Message is too long"), "TimedOut": TimedOut}
 
 
+SUMMARY_FAILURES = {**NOT_NETWORK, "BadRequest": lambda: BadRequest("Chat not found")}  # an ERROR in on_error too (A4)
+
+
 @pytest.mark.parametrize("s4_failure", sorted(S4_FAILURES))
-@pytest.mark.parametrize("summary_failure", sorted(NOT_NETWORK))
+@pytest.mark.parametrize("summary_failure", sorted(SUMMARY_FAILURES))
 def test_summary_failed_and_an_s4_send_failure_is_one_error_and_the_message_waits(world, monkeypatch, caplog,
                                                                                   summary_failure, s4_failure):
     """F1: the summary's own ERROR line (bot/handlers.on_error) marks the evening. An S4 message that fails as well,
     whatever the failure, keeps no marker, adds no second ERROR line and goes the next evening (612b0b9 wrote one
     line; 12ae280 wrote two when both failed with the same non-network error)."""
-    summary_error, s4_error = NOT_NETWORK[summary_failure](), S4_FAILURES[s4_failure]()
+    summary_error, s4_error = SUMMARY_FAILURES[summary_failure](), S4_FAILURES[s4_failure]()
     sent = []
     evening_handled(monkeypatch, telegram(sent, lambda text: summary_error if text == "ROBOT"
                                           else s4_error if text.startswith("📏") else None))
@@ -912,6 +918,99 @@ def test_message_is_not_modified_after_the_summary_went_is_a_warning_in_on_error
     sent.clear()
     evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
     assert sent == ["ROBOT"]  # delivered once
+
+
+# --- independent audit 24.12.2026 on 90dd4d5: changes that stayed green (T1, U5) ----------------------------------
+
+
+def test_the_evenings_error_line_is_written_although_the_job_raises(world, monkeypatch, caplog):
+    """T1: the decision times out (the job raises it to on_error) and the S5 notice gets a Forbidden (a line of the
+    evening's ERROR). Written after `raise failed` instead of in the `finally`, that line would be lost."""
+    failures = {DECISION_HEAD: TimedOut, NOTICE_HEAD: lambda: Forbidden("Forbidden: blocked")}
+    sent = []
+    with pytest.raises(TimedOut):
+        evening(monkeypatch, telegram(sent, lambda text: next((make() for head, make in failures.items()
+                                                               if text.startswith(head)), None)))
+    assert sent == ["ROBOT"]
+    lines = errors(caplog)
+    assert len(lines) == 1 and "s5_bildirim.json" in lines[0] and "Forbidden" in lines[0], lines
+    assert "s4_ilk_karar.json" not in lines[0]  # the network failure is on_error's WARNING
+
+
+@pytest.mark.parametrize("summary_failure, count", [("Forbidden", 2), ("TimedOut", 1)])
+def test_a_failed_summary_and_a_failed_check_keep_both_lines(world, monkeypatch, caplog, summary_failure, count):
+    """T1, B1 (a), accepted: the summary's failure is on_error's line (an ERROR unless it is a network failure) and
+    the failed check is the S4 path's own ERROR line; neither hides the other."""
+    def broken(**kwargs):
+        raise RuntimeError("veri yok")
+
+    monkeypatch.setattr(forward, "score_log", broken)
+    summary_error = {**NOT_NETWORK, "TimedOut": TimedOut}[summary_failure]()
+    evening_handled(monkeypatch, telegram([], lambda text: summary_error))
+    lines = errors(caplog)
+    assert len(lines) == count, lines
+    assert len([line for line in lines if "S4 decision check failed" in line]) == 1
+
+
+def test_a_run_that_raises_is_the_evenings_error_line_and_the_summary_goes(world, monkeypatch, caplog):
+    """U5: run() reports its own failures; if it raises all the same, the job writes the line, with the traceback."""
+    boom = RuntimeError("beklenmeyen hata")
+
+    def broken(day, problems=None):
+        raise boom
+
+    monkeypatch.setattr(s4_decision, "run", broken)
+    sent = []
+    evening(monkeypatch, telegram(sent))
+    assert sent == ["ROBOT"]
+    records = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(records) == 1 and records[0].exc_info[1] is boom
+    assert "S4 decision check failed (RuntimeError: beklenmeyen hata)" in records[0].getMessage()
+
+
+@pytest.mark.parametrize("why", ["not json", "not utf-8", "locked"])
+def test_migration_an_old_list_that_cannot_be_read_is_its_warning_and_no_error(world, monkeypatch, caplog, why):
+    """U5: with `_old_list` catching only OSError or only ValueError the messages still went, so the tests above
+    stayed green; the evening then had an ERROR line and no migration."""
+    make_records(world)
+    world.pending.write_bytes({"not json": b'["ilk karar", "S5 bild', "not utf-8": b"[\"\xff\"]", "locked": b"[]"}[why])
+    sent = []
+    with unreadable(world.pending) if why == "locked" else nullcontext():
+        evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", DECISION_HEAD, NOTICE_HEAD]
+    named = warnings_naming(caplog, "s4_bekleyen_bildirim.json")
+    assert len(named) == 1 and "okunamadı" in named[0]
+    assert errors(caplog) == []
+    assert (world.dir / "s4_bekleyen_bildirim.json.tasindi").exists()
+
+
+def test_a_decision_text_that_cannot_be_built_leaves_no_file(tmp_path, monkeypatch):
+    """U5: the decision is written once, so its message is built first (the notice's twin is F4 (f) above)."""
+    files = dict(decision=tmp_path / "s4_ilk_karar.json", drafts=tmp_path / "taslak",
+                 notice=tmp_path / "s5_bildirim.json")
+
+    def broken(day, decision):
+        raise KeyError("verdict")
+
+    monkeypatch.setattr(s4_decision, "_decision_text", broken)
+    with pytest.raises(KeyError):
+        s4_decision.check(DAY, log_of(), {}, **files)
+    assert sorted(p.name for p in tmp_path.rglob("*")) == []
+
+
+def test_migration_a_sent_marker_that_cannot_be_written_is_one_error_and_a_duplicate(world, monkeypatch, caplog):
+    """U5: the old design sent both records; the notice's marker cannot be written during the migration. The message
+    goes once more (a duplicate rather than a loss), in one ERROR line, and the migration is recorded."""
+    make_records(world)
+    world.pending.write_text("[]", encoding="utf-8")
+    sent = []
+    with refuse_writes("s5_bildirim.json.gonderildi"):
+        evening(monkeypatch, telegram(sent))
+    assert heads(sent) == ["ROBOT", NOTICE_HEAD]
+    assert sent_marker(world.decision).exists() and not sent_marker(world.notice).exists()
+    assert (world.dir / "s4_bekleyen_bildirim.json.tasindi").exists()
+    lines = errors(caplog)
+    assert len(lines) == 1 and "eski düzen göndermişti" in lines[0], lines
 
 
 # --- S204: a Saturday evening of these tests ---------------------------------------------------------------------

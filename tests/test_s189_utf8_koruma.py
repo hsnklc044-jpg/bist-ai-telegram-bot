@@ -63,7 +63,7 @@ def _utf8_names(tree: ast.Module) -> set[str]:
     return names
 
 
-def _first_call(func: ast.AST) -> str | None:
+def _first_call(func: ast.AST) -> ast.Call | None:
     """The first call main makes, in source order; calls inside nested functions or lambdas do not run yet."""
 
     calls, todo = [], list(ast.iter_child_nodes(func))
@@ -72,9 +72,17 @@ def _first_call(func: ast.AST) -> str | None:
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
             continue
         if isinstance(n, ast.Call):
-            calls.append((n.lineno, n.col_offset, _called(n)))
+            calls.append(n)
         todo.extend(ast.iter_child_nodes(n))
-    return min(calls, key=lambda c: (c[0], c[1]))[2] if calls else None  # f()(x): same place, no name
+    return min(calls, key=lambda c: (c.lineno, c.col_offset)) if calls else None  # f()(x): same place, no name
+
+
+def _on_stdout(call: ast.Call) -> bool:
+    """utf8_output() or utf8_output(sys.stdout). Independent audit 23.12 (T1): with another stream, sys.stderr say,
+    stdout keeps cp1254 and the command dies as before."""
+
+    given = [*call.args, *(k.value for k in call.keywords)]
+    return not given or (len(given) == 1 and isinstance(given[0], ast.Attribute) and given[0].attr == "stdout")
 
 
 def needs_utf8_first(source: str) -> bool | None:
@@ -86,7 +94,15 @@ def needs_utf8_first(source: str) -> bool | None:
         return None
     if not _writes_output(tree):
         return False
-    return _first_call(mains[0]) not in _utf8_names(tree)
+    first = _first_call(mains[0])
+    return first is None or _called(first) not in _utf8_names(tree) or not _on_stdout(first)
+
+
+# the 14 commands S189 (4) changed: a guard that no longer looks at one of these folders is red (audit 23.12, T2)
+CHANGED = {f"core/{name}.py" for name in (
+    "backtest/candidates", "backtest/diagnose", "backtest/expectations", "backtest/history", "backtest/reliability",
+    "backtest/run", "backtest/scenarios", "market/calendar", "market/crosscheck", "market/membership",
+    "market/quality", "reports/verify", "research/tahmin_defteri")} | set(EXTRA)
 
 
 def _commands() -> list[Path]:
@@ -127,10 +143,8 @@ class Utf8GuardTest(unittest.TestCase):
 
     def test_the_guard_examines_every_command(self):
         # positive control (audit 23.12): the guard really looks at the commands, bildir.py included
-        examined = examined_commands()
-        self.assertGreaterEqual(len(examined), 15)
-        self.assertIn("scripts/bildir.py", examined)
-        self.assertIn("core/reports/verify.py", examined)
+        self.assertEqual(len(CHANGED), 14)
+        self.assertEqual(sorted(CHANGED - set(examined_commands())), [])
 
     def test_the_guard_catches_output_before_utf8_output(self):
         imp = "    from core.infrastructure.console import utf8_output" + NL
@@ -143,6 +157,9 @@ class Utf8GuardTest(unittest.TestCase):
             "stdout.write first": ("import sys" + NL + "def main():" + NL + "    sys.stdout.write('x')" + NL + imp
                                    + "    utf8_output()"),
             "never": "def main():" + NL + "    print('x')",
+            "another stream": "import sys" + NL + "def main():" + NL + imp + "    utf8_output(sys.stderr)" + NL + "    print('x')",
+            "another stream by name": ("import sys" + NL + "def main():" + NL + imp + "    utf8_output(stream=sys.stderr)"
+                                       + NL + "    print('x')"),
         }
         for name, body in cases.items():
             with self.subTest(name):
@@ -153,9 +170,12 @@ class Utf8GuardTest(unittest.TestCase):
                    + NL + "    print('x')")
         plain = ("def main():" + NL + "    from core.infrastructure.console import utf8_output" + NL
                  + "    utf8_output()  # first" + NL + "    print('x' + str(len('y')))")
+        named = ("import sys" + NL + "from core.infrastructure.console import utf8_output" + NL + "def main():" + NL
+                 + "    utf8_output(sys.stdout)" + NL + "    print('x')")
         silent = "def main():" + NL + "    return 0"
         self.assertFalse(needs_utf8_first(_module(aliased)))
         self.assertFalse(needs_utf8_first(_module(plain)))
+        self.assertFalse(needs_utf8_first(_module(named)))
         self.assertFalse(needs_utf8_first(_module(silent)))
         self.assertIsNone(needs_utf8_first("def main():" + NL + "    print('x')" + NL))
 
