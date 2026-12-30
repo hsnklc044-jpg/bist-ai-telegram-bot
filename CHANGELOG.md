@@ -7,6 +7,7 @@ Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm tes
 - 21:00 özeti, sürüm başlığının içinde parantez varsa (ör. 'S215 (a)') başlığı yarıda kesiyordu; artık bütün yazar (S190).
 - Belgelerde sonraki kararlarla değişmiş yerlere tarihli not eklendi: olgunluk ölçütleri, model listesi, S4 karar notu, yol haritası (S218), robot kılavuzundaki kalkmış kuyruk ve kota sınırı (S127), yedek düzeni (S155), altı haftanın dönem kayıtları (S66). Eski satırlar silinmedi.
 - Cumartesi akşamını deneyen testler gerçek `logs/` klasörüne dosya bırakmıyor (S204). ruff artık `core/reports/` klasörünü de denetler; bulunan içe aktarma sırası ve iki kullanılmayan ad düzeltildi, davranış aynı (S123).
+- OPERATIONS saat tablosunda kapanmış görevler 'kapalı' yazıldı (S29); yanıtı kaybolan gönderimin bilerek iki kez gelebileceği yazıldı (S169 A1). Araştırma tablolarında 'XU100 al-tut' satırının adı 03.12'den beri 'XU100 al-tut (fiyat endeksi)'dir; not RESEARCH_LOG'a eklendi (S104).
 - Raporların içeriği, veri, ölçüm ve eşikler değişmedi.
 - Doğrulama: tests/test_s221_sohbet_kimligi.py ve tests/test_surum_basligi_3012.py (önce başarısız), tam test paketi, ruff, CI.
 

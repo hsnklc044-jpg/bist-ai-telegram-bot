@@ -22,10 +22,10 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | Haftalık izleme | pazartesi 09:00 | `bot/scheduler.py` `WEEKLY_WATCH_AT` |
 | Robot turları | 07:00 ve 22:15; hafta sonu 13:00 (11.12.2026'dan beri; 20:15 ve 01:17 hazırlık turu sahibin onayıyla kapandı) | zamanlanmış görevler `quantbist-otonom-*` |
 | Günlük bakım (salt okunur) | kapalı (11.12.2026, sahibin onayı); sağlık `cikti\koordinator\sistem_kontrol.csv` | `quantbist-gunluk-bakim` |
-| Hazırlık turları (kurulum yok) | her gün 01:17 ve 04:17; hafta içi 10:17 ve 16:17 | `quantbist-hazirlik-gece`, `quantbist-hazirlik-ikindi` (27.11 eklendi) |
-| Merkez gözetimi ve gelişim döngüsü (salt okunur) | 08:47; 18:37 | `quantbist-merkez-gozetim`, `quantbist-gelisim-dongusu` |
-| Gün sonu kapanış denetimi (salt okunur) | 23:37 (gün sonu sinyaliyle ya da bu yedek saatte) | `quantbist-gun-sonu-kapanis` |
-| Olgunluk ölçümü | 08:30 ve 23:30 | `quantbist-olgunluk-olcum`, `cikti/OLGUNLUK_GECMISI.md` |
+| Hazırlık turları (kurulum yok) | kapalı (11.12.2026, sahibin onayı); eskiden her gün 01:17 ve 04:17, hafta içi 10:17 ve 16:17 | `quantbist-hazirlik-gece`, `quantbist-hazirlik-ikindi` (27.11 eklendi) |
+| Merkez gözetimi ve gelişim döngüsü (salt okunur) | kapalı (19.12.2026, merkez koordinatörle birleşti); eskiden 08:47 ve 18:37 | `quantbist-merkez-gozetim`, `quantbist-gelisim-dongusu` |
+| Gün sonu kapanış denetimi (salt okunur) | kapalı (19.12.2026); gün sonunu koordinatör 23:01 adımında yapar, izi yoksa `quantbist-koordinator-adim-yedegi` uyandırır | `quantbist-gun-sonu-kapanis` |
+| Olgunluk ölçümü | pazar 23:30 (24.12.2026, KARARLAR 32; eskiden her gün 08:30 ve 23:30) | `quantbist-olgunluk-olcum`, `cikti/OLGUNLUK_GECMISI.md` |
 | Önce onarım (K-117) | günün ilk robot turunun ilk işi (07:00) | §0a, `docs/OTONOM_KURALLAR.md` |
 | Akşam tekrarı (K-117) | her gün, günün son kurulumunun sağlık kontrolünden hemen sonra; kurulum yoksa son robot turunun sonunda | §0a, `docs/DERS_DEFTERI.md`; yöntem: `aksam-tekrari` kılavuzu |
 | Gün sonu sinyali (K-122) | akşam tekrarının sonunda, 23:40'tan önce (merkezin gün sonu denetiminden önce); sağlık doğrulaması ya da yaşam sinyali bekliyorsa sinyal ertelenmez, "doğrulama 07:00 turunda" notuyla yazılır | §0a, `aksam-tekrari` kılavuzu adım 12, DERS_DEFTERI bulgu 13 |
@@ -286,7 +286,7 @@ Her satırın arkasında bir test var (parantez içinde). "Sistem" = kod kendili
 | PC 18:30'da uykuda/kapalı | Görev uyanınca çalışır (`StartWhenAvailable`) | Rapor geç gelir | Kendiliğinden | Sistem |
 | Uyanınca internet geç (rapor) | Hiç fiyat inmezse 1+2+4 dk bekleyip dener (`test_daily.LateInternetTest`) | Log "No price could be downloaded (network?)" | 7 dk'da gelmezse "yeni veri yok", Healthchecks `/fail`, 20:00 uyarısı | Sistem; sonra Kullanıcı: `Start-ScheduledTask "QuantBIST Gunluk Rapor"` |
 | PC 20:00'de uykuda | 20:00 kontrolü uyanınca, en fazla 4 saat gecikmeyle bir kez çalışır (`test_scheduler.SleepWakeTest`) | Uyarı mesajı geç gelir | Kendiliğinden | Sistem |
-| Telegram 429 / 5xx / ağ hatası (rapor gönderimi) | 3 deneme (5 ve 20 sn ara) (`test_write_safety.SendRetryTest`); metin göndermeden önce `logs/reports/rapor_<gün>.txt`'ye yazılır (`test_forward.ReportTextKeptTest`) | runs.csv `failed`, 20:00 uyarısı | Sonraki çalışma; o günün raporu dosyadan okunur | Sistem |
+| Telegram 429 / 5xx / ağ hatası (rapor gönderimi) | 3 deneme (5 ve 20 sn ara; yanıtı kaybolan bir gönderim yeniden denenince mesaj iki kez gelebilir: kayıp yerine çift, bilerek, S169) (`test_write_safety.SendRetryTest`); metin göndermeden önce `logs/reports/rapor_<gün>.txt`'ye yazılır (`test_forward.ReportTextKeptTest`) | runs.csv `failed`, 20:00 uyarısı | Sonraki çalışma; o günün raporu dosyadan okunur | Sistem |
 | Dosya Excel'de açık (rapor sırasında) | Rapor gider; "… kilitli" notu; o dosyaya yazılmaz; doldurulamayan sanal emir bekler (`test_corrupt_files.LockedFileTest`) | Raporun "Veri notları" | Dosyayı kapat; sonraki çalışma yazar | Kullanıcı (dosyayı kapatmak) |
 | Dosya Excel'de açık (bot komutu) | İşlem yazılmaz | Bot: "… kilitli … İşlem kaydedilmedi" | Dosyayı kapat, komutu tekrar gönder | Kullanıcı |
 | Disk dolu | Rapor yine gider (gönderim diske yazmaz); "… yazılamadı: disk dolu" notu (`test_corrupt_files.LockedFileTest.test_full_disk`) | Rapor notu; `/durum` "Disk" | Yer aç; sonraki çalışma yazar | Kullanıcı |
