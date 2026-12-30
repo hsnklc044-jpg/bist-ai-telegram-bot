@@ -31,6 +31,7 @@ from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, Time
 from bot import handlers, scheduler
 from core import otonom
 from core.backtest import expectations
+from core.config import paths
 from core.market.calendar import ISTANBUL
 from core.reports import forward, s4_decision
 from core.reports.forward import VIEW_ORDER
@@ -908,3 +909,32 @@ def test_message_is_not_modified_after_the_summary_went_is_a_warning_in_on_error
     sent.clear()
     evening_handled(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=2))
     assert sent == ["ROBOT"]  # delivered once
+
+
+# --- S204: a Saturday evening of these tests ---------------------------------------------------------------------
+
+
+def test_a_saturday_evening_writes_nothing_under_the_real_logs(world, monkeypatch):
+    """S204: on a Saturday the 21:00 job also writes the weekly SLO table and its series (K-17, K-93 (3)). In this
+    world they belong to tmp_path, like every other file. A write that aims at the real logs/ is named and refused
+    here (both writers make their folder first), so this test cannot leave a file there itself."""
+    real_logs, touched = paths.LOG_DIR, []
+
+    def watched(name):
+        real = getattr(Path, name)
+
+        def method(self, *args, **kwargs):
+            if real_logs in (self, *self.parents):
+                touched.append(f"{name} {self.name}")
+                raise PermissionError(13, "the real logs folder", str(self))
+            return real(self, *args, **kwargs)
+        return method
+
+    sent = []
+    with mock.patch.multiple(Path, **{name: watched(name)
+                                      for name in ("mkdir", "write_text", "write_bytes", "touch", "replace")}):
+        evening(monkeypatch, telegram(sent), WEDNESDAY + timedelta(days=3))
+
+    assert touched == []
+    assert (world.dir / "haftalik_slo" / "2027-01-09.txt").read_text(encoding="utf-8") == sent[0] + "\n"
+    assert sent[0].startswith("ROBOT") and heads(sent[1:]) == [DECISION_HEAD, NOTICE_HEAD]
