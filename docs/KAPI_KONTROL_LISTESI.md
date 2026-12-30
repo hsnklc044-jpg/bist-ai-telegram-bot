@@ -93,3 +93,21 @@ Aktarım notu (30.11.2026 07:13, robot sabah turu; KUSURLAR S22): aşağıdaki 4
 - [ ] Prova görevinde klasörlerin varlığı ilk adımda doğrulandı mı? (kaynak: KUSURLAR S196, DERS_DEFTERI taslağı 17.12 akşam tekrarı, 'İyileştir')
 
 Aktarım notu (30.12.2026, koordinatör; KUSURLAR S22): yukarıdaki 35 maddenin 34'i taslak satır 145–234'ün "kontrol maddesi" sütunundan olduğu gibi alındı, boş (— ya da -) hücreler yazılmadı; sonuncusu KUSURLAR S196'nın önlemidir. Taslak satır 78–144'ün maddeleri bu aktarımda yoktur.
+
+- [ ] Araç yalnız beklenen biçimi mi kabul ediyor? (kaynak: DERS_DEFTERI 30.11, taslak satır 83: Tekrar eden hata. Yeniden kontrol sonucu (1. gün), satır 77…)
+- [ ] Bu turda sistem_kontrol çalıştı mı, günlükte satırı var mı? (kaynak: DERS_DEFTERI 30.11, taslak satır 85: Tekrar eden hata. K-127 sistem kontrolü 29.11 22:15 ve 30.11…)
+- [ ] İz, turun ilk komutu muydu? (kaynak: DERS_DEFTERI 30.11, taslak satır 86: Tekrar eden hata. 16:17 ikindi turu 'turu başladı' izi…)
+- [ ] Vadesi bugün olan söz kapandı mı? (kaynak: DERS_DEFTERI 30.11, taslak satır 87: Z5 sözü (29.11: haftalık kusur ölçüsü karnede ve risk gözden…)
+- [ ] KAPI/sabah: otonom_gunluk.json ve beklenen_turlar.csv ef bb bf ile başlamaz; sistem_kontrol çıktısında 'doğrulanmadı' satırı 0 (kaynak: DERS_DEFTERI 06.12, taslak satır 105: Robot sabah turu cikti/otonom_gunluk.json'u 07:13:08'de UTF-8…)
+- [ ] KAPI/rapor: 'merkez kararı bekleniyor' ya da 'merkeze soruldu' geçen her kaydın yanında SendMessage kanıtı (mesaj kimliği ya da DEVIR'de 'SendMessage ile gitti') var (kaynak: DERS_DEFTERI 06.12, taslak satır 106: Merkez kararı bekleyen 11:46 raporu (iki G0 dalının CI'ı ve…)
+- [ ] KAPI/takvim: her kurulum satırında sınıf (paket, TEK BAŞINA, Paket dışı) ve gün türü yazılı; Paket dışı satır yalnız cumartesi ya da pazar (kaynak: DERS_DEFTERI 06.12, taslak satır 107: Güncelleyici paketi §G'de 17.12 perşembeye, §J'de 18.12…)
+- [ ] KAPI/gün sonu: görev kayıtlarındaki saat dosyanın son yazım zamanından ileri değil (OLGUNLUK_GECMISI son satırı, ls --full-time) (kaynak: DERS_DEFTERI 06.12, taslak satır 108: Tekrar eden hata (satır 63 ve 101: tahmini saat). Zamanlanmış…)
+- [ ] KAPI/kayıt: KUSURLAR yazımından sonra dalda_dogrula bulgu sayısı artmadı; izin listesinde yalnız commit SHA'sı var (kaynak: DERS_DEFTERI 08.12, taslak satır 118: Tekrar eden hata (üçüncü kez; satır 114 ve 05.12 koordinatör…; ayrıca satır 114)
+- [ ] KAPI/kayıt: beklenen turlar sistem kontrolünde tam (kaynak: DERS_DEFTERI 08.12, taslak satır 119: quantbist-otonom-sabah 07:00 turu saatinde çalışmadı; 07:00…)
+- [ ] KAPI/kurulum: kurulum satırından sonra güncelleyici günlüğünde KURULDU görüldü (kaynak: DERS_DEFTERI 08.12, taslak satır 120: 20:40 kurulumu olmadı: güncelleyici 20:46:58'de github.com…)
+- [ ] KAPI/güncelleyici: fetch başarısız testinde bot durdurulmuyor (kaynak: DERS_DEFTERI 08.12, taslak satır 121: Güncelleyici botu git fetch'ten önce durduruyor: kurulum…)
+- [ ] KAPI/kayıt: §2.7 EK satırı yazılırken CronList ile eşlenir (kaynak: DERS_DEFTERI 15.12, taslak satır 140: 22:02 adımı tetikleyicisi olmayan bir saate yazıldı (KUSURLAR…)
+- [ ] KAPI/kayıt: her kayıt betiğinde os.replace ya da 'a' kipi; 0 baytlık hedef ya da yedek kontrolü (kaynak: DERS_DEFTERI 16.12, taslak satır 142: DEVIR dosyası 15.12 19:31'de 0 bayta düştü (KUSURLAR S177…)
+- [ ] KAPI/kayıt: robot özetindeki kurulum sayısı güncelleyici günlüğündeki KURULDU sayısıyla eşleşir (kaynak: DERS_DEFTERI 16.12, taslak satır 143: Robot özeti kurulum olan günde 'Bugün kurulum yok' dedi…)
+
+Aktarım notu 2 (30.12.2026, koordinatör; KUSURLAR S22): yukarıdaki nottan sonraki 15 madde taslak satır 78–144'ün "kontrol maddesi" sütunundan olduğu gibi alındı; önceki notun "bu aktarımda yoktur" cümlesi bununla tamamlandı. O aralıkta 22 dolu hücre vardır. Yedisi ayrı madde yapılmadı: satır 84 ve 101 aynı metinle zaten listede; satır 82 (listedeki satır 76 maddesi), 88 (satır 43 maddesi), 104 (satır 154 maddesi) ve 115 (satır 157 maddesi) aynı denetimdir; satır 114'ün metni satır 118 maddesinin içindedir.
