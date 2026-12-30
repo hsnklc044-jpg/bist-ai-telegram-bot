@@ -68,6 +68,7 @@ EXCLUDE_DIRS = [".venv", "logs", "backups", ".git"]
 SNAPSHOT_EXCLUDE_DIRS = [".venv", "logs", "data", ".git", "__pycache__", ".pytest_cache", ".ruff_cache"]
 QUIET = ("GÜNCEL", "MEŞGUL", "BEKLİYOR", "BAĞLANTI YOK", "ATLANDI")  # no network: Telegram cannot be reached either  # outcomes that are not worth a message
 
+CLOSED = "BOT KAPALI, elle bakılmalı."  # the message's end when start_bot() said no
 ENV = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 LOG: list[str] = []
 
@@ -520,7 +521,7 @@ def _main(argv: list[str]) -> int:
     stamp = f"{datetime.now():%Y%m%d-%H%M}"
     (AUTO / "logs").mkdir(parents=True, exist_ok=True)
     summary = "bilinmiyor"
-    failed = None
+    failed, stopped = None, False
     code = 1
     try:
         if restart:  # B-041: the watchdog; a manual --no-restart run (and the tests) never starts the bot
@@ -633,13 +634,14 @@ def _main(argv: list[str]) -> int:
         robocopy(PROJECT, snapshot, [".env"], SNAPSHOT_EXCLUDE_DIRS)
 
         if restart:
+            stopped = True  # from here on every way out starts the bot again, an unexpected error too
             stop_bot()  # S159: only now; the install is certain and the commit is already fetched
         if git:
             error = move_to(PROJECT, old_head, sha)
             if error:  # checked before the stop, so rare: the old version is started again
-                if restart:
-                    start_bot()
-                summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."
+                runs = not restart or start_bot()
+                summary = f"KURULMADI: {error}. " + (f"v{installed} çalışmaya devam ediyor." if runs else
+                                                     f"Klasörde v{installed} var, {CLOSED}")
                 return code
         else:
             robocopy(src, PROJECT, EXCLUDE_FILES, EXCLUDE_DIRS)
@@ -668,6 +670,13 @@ def _main(argv: list[str]) -> int:
     except Exception as exc:  # noqa: BLE001 - reported, never silent
         summary = f"HATA: {type(exc).__name__}: {exc}"
         log(summary)
+        if stopped:
+            try:
+                runs = start_bot()
+            except Exception as again:  # noqa: BLE001 - the first error is the one that is told
+                runs = False
+                log(f"bot başlatılamadı: {type(again).__name__}: {again}")
+            summary += ". " + ("Bot yeniden başlatıldı." if runs else CLOSED)
         return 1
     finally:
         log(summary)
