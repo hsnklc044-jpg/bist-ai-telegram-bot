@@ -2,6 +2,14 @@
 
 Sade dille: ne değişti, nasıl doğrulandı. Her sürüm CI'da (ruff, tüm testler, v0.54.1'den beri kapsam ≥ %91) geçti; aksi yazılıysa o sürüm kırmızıydı ve bir sonraki düzeltti. Daha eski sürümler: `git log`.
 
+## v0.99.206 – 30.12.2026 (S143, S223: kurulum kapısı git'ten cevap alamazsa kapanır, adı değişen dosyayı da görür)
+- Uzak dalın bilgisi 60 saniyede alınamazsa ya da alma başarısız olursa kapı kapanır; eskiden eski bilgiyle açık kalabiliyordu.
+- 'Canlı klasör temiz' ve 'paket istisnası yok' satırları, git komutu çalışmazsa artık yeşil olmaz.
+- Birleştirme 120 saniyede bitmezse 'sonuç bilinmiyor' yazar (çıkış kodu 3); yeniden denemeden önce uzak dala bakılır.
+- Adı değiştirilen güncelleyici ya da yedek dosyası eski adıyla da denetlenir (S223).
+- Kapının koşulları, saatleri ve eşikleri gevşemedi; canlıdaki bot kodu değişmedi.
+- Doğrulama: tests/test_b005_kapi_akisi.py (önce başarısız), tam test paketi, ruff, CI.
+
 ## v0.99.205 – 30.12.2026 (KARARLAR 24: aylık resmî veri dosyaları bota Telegram'dan gönderilebilir)
 - Sahibin özel sohbetinden bota gönderilen aylık DataStore dosyası (zip ya da csv) denetlenip gece 02:30 işinin okuduğu klasöre kaydedilir. Başka sohbetten ya da kişiden gelen belge indirilmez.
 - Bir ayın tek dosyası olur: aynı içerik ikinci kez kaydedilmez, aynı ayın farklı içerikli ikinci dosyası var olanın adıyla reddedilir.

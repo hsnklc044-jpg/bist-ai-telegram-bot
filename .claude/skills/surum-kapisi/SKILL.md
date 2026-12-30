@@ -18,8 +18,10 @@ Canlıya giden her şey buradan geçer (kullanıcının 10.11.2026 onay devri; `
    (SHA, sürüm, "Telegram bot started", ≥3 yaşam sinyali, botun kendi ERROR'u yok; yfinance ERROR'u yalnız sayılır, B-040); 3 önceki kurulumdan beri hiçbir SLO kötüleşmedi;
    4 kurulum (güncelleyicinin sonraki :40 çalışması, 07:40–22:40; 23:40 kullanılmaz) seans günü 09:40–18:15 ve 18:00–20:00 dışında
    (hafta sonu/tatil açık); 5 aynı anda tek paket, günde ≤4 kurulum; 6 ileri sarılabilir; 7 paket istisnası yok; 8 şebeke gücü (pildeyse ertelenir, `cikti\kapi_guc.csv`).
+   Uzak dal bilgisi alınamazsa "0 uzak bot dalı güncel" satırı ❌ çıkar ve kapı kapanır (S143).
 5. Hepsi ✅ ise `--birlestir` ile tekrar çalıştır (kilit dosyası iki oturumun aynı anda birleştirmesini önler).
    Biri ❌ ise birleştirme; nedenini `cikti\OTONOM_RAPOR.md`'ye yaz ve sonraki işe geç.
+   Çıkış kodu 3 "sonuç bilinmiyor" demektir (S143): yeniden denemeden önce `git ls-remote origin` ile uzak dala bak.
 6. Kurulumdan sonra tek satır rapor: sürüm, paketteki dallar, CI bağlantıları, canlı sağlık kanıtı (SHA, sürüm,
    "Telegram bot started", yaşam sinyali, ERROR sayısı).
 
