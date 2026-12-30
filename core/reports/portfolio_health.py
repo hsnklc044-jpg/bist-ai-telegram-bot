@@ -201,6 +201,7 @@ def report(day: date | None = None) -> str:
     """Both accounts with the live files (the real one only when it has holdings)."""
 
     from core.config.paths import EQUITY_LOG_FILE
+    from core.infrastructure.exceptions import PersonalFileError
     from core.ledger.book import load_ledger
     from core.market import macro
     from core.market.universe import BENCHMARK
@@ -219,7 +220,13 @@ def report(day: date | None = None) -> str:
         rates = None
     parts = []
     for account in ("real", "paper"):
-        equity = read_equity(EQUITY_LOG_FILE, account) if EQUITY_LOG_FILE.exists() else pd.Series(dtype=float)
+        try:
+            equity = read_equity(EQUITY_LOG_FILE, account) if EQUITY_LOG_FILE.exists() else pd.Series(dtype=float)
+        except PersonalFileError as exc:
+            if account == "paper":
+                raise
+            parts.append(f"🩺 Portföy sağlık raporu – {ACCOUNT_NAMES[account]}\n⚠️ {exc}")
+            continue  # the paper account does not need the marks file; a damaged equity log stops it too
         h = build(account, day, entries, equity, adjusted_bars, bench, cpi, rates)
         try:
             from core.reports import events
