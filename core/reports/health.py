@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import csv
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -75,11 +76,26 @@ RESEARCH_API = "https://api.github.com/repos/hsnklc044-jpg/bist-ai-telegram-bot/
 BACKUP_MAX_AGE = timedelta(days=4)
 
 
+_MOVING = re.compile(r"0x[0-9a-fA-F]+|\d+(?:[.,:]\d+)*")  # dates, times, counts, sizes, addresses in memory
+
+
+def _stable(text: str) -> str:
+    """`text` without its numbers: the same problem reads the same on the next evening."""
+
+    return _MOVING.sub("#", text)
+
+
 @dataclass
 class Check:
     name: str
     state: str
     text: str
+    # S124: the identity of each open problem, for a check whose text can hold more than one problem or something
+    # that is not one; it must not change while the problem lasts. Empty: the text without its numbers.
+    problems: tuple[str, ...] = field(default=(), compare=False)
+
+    def problem_keys(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.problems)) or (_stable(self.text),)
 
     def line(self) -> str:
         return f"{self.state} {LABELS[self.state]} · {self.name}: {self.text}"
@@ -205,7 +221,14 @@ def data_quality_check(now: datetime, symbols: list[str] | None = None, read=Non
         info.append(f"{quality.BREACH_KIND} %10,5–20: {len(breaches)} hisse (bilgi; temettü/baz fiyat "
                     "düzeltmesi olabilir)")
     if warn:
-        return Check(name, WARN, f"{head}; " + " | ".join(warn + info) + f" | {limit}")
+        # S124: symbol and session, also of the items past DATA_QUALITY_SHOWN; a lagging symbol has no session of its
+        # own (its last candle can move every evening) and the symbols behind the share change, so these are one each
+        problems = [f"{kind} {item.split()[0]} {day}" for kind, items in found.items() for item in items
+                    for day in re.findall(r"\b\d\d\.\d\d\b", item)]
+        if stale_warn:
+            problems += [f"{quality.STALE_KIND} {bench}"] if any(i.split()[0] == bench for i in behind) else []
+            problems += [f"{quality.STALE_KIND} çok sayıda hisse"] if len(behind) > STALE_SHARE * len(symbols) else []
+        return Check(name, WARN, f"{head}; " + " | ".join(warn + info) + f" | {limit}", tuple(problems))
     if info:
         return Check(name, INFO, f"{head}: sorun yok; bilgi: " + " | ".join(info) + f" | {limit}")
     return Check(name, OK, f"{head}: sorun yok; {limit}")
@@ -254,12 +277,13 @@ def calendar_check(now: datetime) -> Check:
     if until is None or until < now.year:
         return Check("Tatil takvimi", UNKNOWN, f"{now.year} yılı tatilleri data/bist_holidays.csv'de yok")
     if until == now.year and now.month == 12:
-        return Check("Tatil takvimi", WARN, f"{until + 1} tatilleri henüz eklenmedi{soon}")
+        return Check("Tatil takvimi", WARN, f"{until + 1} tatilleri henüz eklenmedi{soon}", (f"{until + 1} eklenmedi",))
     near = now.year + 1 if now.month == 12 else now.year
     pending = sorted(y for y in PROVISIONAL if y <= near)
     if pending:
         years = ", ".join(f"{y} ({PROVISIONAL[y]})" for y in pending)
-        return Check("Tatil takvimi", WARN, f"{years} geçici; Borsa İstanbul duyurusuyla teyit edin{soon}")
+        return Check("Tatil takvimi", WARN, f"{years} geçici; Borsa İstanbul duyurusuyla teyit edin{soon}",
+                     tuple(f"{y} geçici" for y in pending))
     later = "".join(f"; {y} geçici" for y in sorted(PROVISIONAL) if y <= until)
     return Check("Tatil takvimi", OK, f"{until} sonuna kadar{later}{soon}")
 
@@ -287,7 +311,7 @@ def maintenance_check(now: datetime, last_review: date | None = None, last_revie
 
     name = "Bakım takvimi"
     today = now.date()
-    notes, state = [], OK
+    notes, problems, state = [], [], OK  # problems (S124): the notes that are not only a notice
     for index, file, last in (
             ("BIST 100", "bist100_changes.csv", last_review or _last_review()),
             ("BIST 30", "bist30_uyelik.csv",
@@ -295,12 +319,14 @@ def maintenance_check(now: datetime, last_review: date | None = None, last_revie
         if not last:
             state = UNKNOWN if state != WARN else state
             notes.append(f"{file} okunamadı")
+            problems.append(notes[-1])
             continue
         review = _next_quarter(last)
         if today >= review:
             state = WARN
             notes.append(f"{index} {review:%d.%m.%Y} dönem değişiklikleri girilmedi: data/{file} "
                          "(Borsa İstanbul duyurusu)")
+            problems.append(notes[-1])
         elif review - today <= REVIEW_NOTICE:
             state = INFO if state == OK else state
             notes.append(f"{index} dönem değişikliği {review:%d.%m.%Y}'de; duyuru çıkınca {file}'ye girilecek")
@@ -309,7 +335,8 @@ def maintenance_check(now: datetime, last_review: date | None = None, last_revie
     if PYTHON_END_OF_LIFE - today <= EOL_NOTICE:
         state = WARN
         notes.append(f"Python 3.11 desteği {PYTHON_END_OF_LIFE:%d.%m.%Y}'de bitiyor: yeni sürüme geçiş planlanmalı")
-    return Check(name, state, "; ".join(notes))
+        problems.append(notes[-1])
+    return Check(name, state, "; ".join(notes), tuple(problems))
 
 
 def signal_check(path: Path | str | None = None, now: datetime | None = None) -> Check:
@@ -322,19 +349,25 @@ def signal_check(path: Path | str | None = None, now: datetime | None = None) ->
     except (OSError, csv.Error) as exc:
         return Check("Canlı ölçüm kaydı", WARN, f"okunamadı ({exc})")
 
+    def problems(missing, late) -> tuple[str, ...]:  # S124: per kind; older gaps are in the text, not a problem
+        return tuple(kind for kind, there in (
+            ("boş dosya", audit.empty_file), ("okunamayan satır", audit.bad_rows), ("tekrar kayıt", audit.duplicates),
+            ("kaydı olmayan seans", missing), ("eski veriyle kayıt", late)) if there)
+
     if not audit.days:
-        return Check("Canlı ölçüm kaydı", WARN if audit.problems else UNKNOWN, audit.text())
+        return Check("Canlı ölçüm kaydı", WARN if audit.problems else UNKNOWN, audit.text(),
+                     problems(audit.missing, audit.late))
     # a missing or late day cannot be filled afterwards: like the SLO, only the last 7 days warn, older
     # gaps stay in the text as history (04.11.2026: 30.10 would have warned for good)
     from core.reports.slo import WINDOW
 
     start = (now or datetime.now(ISTANBUL)).date() - WINDOW + timedelta(days=1)
-    recent = [d for d in audit.missing + audit.late if d >= start]
-    current = bool(audit.bad_rows or audit.duplicates or audit.empty_file or recent)
+    found = problems([d for d in audit.missing if d >= start], [d for d in audit.late if d >= start])
+    current = bool(found)
     text = audit.text()
     if audit.problems and not current:
         text += " (7 günden eski; geri doldurulamaz, uyarı değil)"
-    return Check("Canlı ölçüm kaydı", WARN if current else OK, text)
+    return Check("Canlı ölçüm kaydı", WARN if current else OK, text, found)
 
 
 def equity_check(path: Path | str | None = None) -> Check:
@@ -468,14 +501,16 @@ def official_check(path: Path | None = None) -> Check:
             return "?"
 
     if state.get("error"):
-        return Check(name, WARN, f"son çalışma {when(state.get('at'))} başarısız: {state['error'][:150]}; ayrıntı log'da")
+        return Check(name, WARN, f"son çalışma {when(state.get('at'))} başarısız: {state['error'][:150]}; ayrıntı log'da",
+                     (_stable(f"başarısız: {state['error']}"),))
     last = state.get("last_read")
     if not last:
         return Check(name, OK, f"son çalışma {when(state.get('at'))}: yeni dosya yok")
     if last.get("rejected"):
         names = ", ".join(last["rejected"][:3])
         return Check(name, WARN, f"{when(last.get('at'))}: {len(last['rejected'])} dosya okunamadı ({names}); "
-                                 "ayrıntı: python -m core.official.prices --durum")
+                                 "ayrıntı: python -m core.official.prices --durum",
+                     tuple(_stable(f"okunamadı: {file}") for file in last["rejected"]))
     return Check(name, OK, f"son okuma {when(last.get('at'))}: {last.get('files')} dosya, {last.get('rows')} satır")
 
 
@@ -573,7 +608,7 @@ def personal_files_check(readers: dict | None = None) -> Check:
         except Exception as exc:  # noqa: BLE001 - e.g. an impossible ledger history; shown, not hidden
             problems.append(f"{path.name}: {exc}")
     if problems:
-        return Check("Kişisel dosyalar", CRIT, " | ".join(problems))
+        return Check("Kişisel dosyalar", CRIT, " | ".join(problems), tuple(problems))
     return Check("Kişisel dosyalar", OK, f"{checked} dosya sonuna kadar okundu")
 
 
@@ -614,7 +649,7 @@ def schema_check(schemas: dict | None = None) -> Check:
         if missing:
             problems.append(f"{path.name} eksik sütun: {', '.join(sorted(missing))}")
     if problems:
-        return Check("Veri şeması", CRIT, "; ".join(problems))
+        return Check("Veri şeması", CRIT, "; ".join(problems), tuple(problems))
     if not seen:
         return Check("Veri şeması", UNKNOWN, "kişisel dosya yok")
     return Check("Veri şeması", OK, f"{seen} dosya bu sürümle uyumlu")
@@ -629,7 +664,7 @@ def research_check(now: datetime, get=None) -> Check:
         response.raise_for_status()
         runs = [r for r in response.json().get("workflow_runs", []) if r.get("status") == "completed"]
     except Exception as exc:  # noqa: BLE001 - offline or API change: unknown, never OK
-        return Check("GitHub araştırması", UNKNOWN, f"sorgulanamadı ({type(exc).__name__})")
+        return Check("GitHub araştırması", UNKNOWN, f"sorgulanamadı ({type(exc).__name__})", ("sorgulanamadı",))
     if not runs:
         return Check("GitHub araştırması", UNKNOWN, "tamamlanmış çalışma yok")
     last = runs[0]
@@ -653,10 +688,10 @@ def monitoring_check(now: datetime, state_path: Path | None = None) -> Check:
         return Check(name, INFO, "kurulmadı (isteğe bağlı): .env'de HC_REPORT_URL ve HC_BOT_URL yok; OPERATIONS §7")
     missing = [env for env, ok in have.items() if not ok]
     if missing:
-        return Check(name, WARN, f"{', '.join(missing)} .env'de yok; iki adres de gerekli (OPERATIONS §7)")
+        return Check(name, WARN, f"{', '.join(missing)} .env'de yok; iki adres de gerekli (OPERATIONS §7)", tuple(missing))
     malformed = [f"{env} biçimi hatalı: {why}" for env in have if (why := ping.address_problem(env))]
     if malformed:
-        return Check(name, WARN, "; ".join(malformed) + " (OPERATIONS §7)")
+        return Check(name, WARN, "; ".join(malformed) + " (OPERATIONS §7)", tuple(malformed))
 
     pings = ping.last_pings(state_path)
     problems, parts = [], []
@@ -681,7 +716,7 @@ def monitoring_check(now: datetime, state_path: Path | None = None) -> Check:
         else:
             parts.append(f"rapor sinyali {at:%d.%m %H:%M}" + (" (/fail: rapor gitmedi)" if report.get("fail") else ""))
     if problems:
-        return Check(name, WARN, "; ".join(problems + parts))
+        return Check(name, WARN, "; ".join(problems + parts), tuple(_stable(p) for p in problems))
     return Check(name, OK, "açık; " + ", ".join(parts))
 
 
@@ -733,10 +768,11 @@ def macro_check(now: datetime) -> Check:
     try:
         from core.market import macro
 
-        state, text = macro.freshness(now.date())
+        problems: list[str] = []
+        state, text = macro.freshness(now.date(), problems=problems)
     except Exception as exc:  # noqa: BLE001 - /durum must still answer
         return Check("Makro veri", UNKNOWN, f"okunamadı: {type(exc).__name__}")
-    return Check("Makro veri", {"ok": OK, "warn": WARN}.get(state, UNKNOWN), text)
+    return Check("Makro veri", {"ok": OK, "warn": WARN}.get(state, UNKNOWN), text, tuple(problems))
 
 
 def gate_check(now: datetime) -> Check:
@@ -757,10 +793,11 @@ def validation_check(now: datetime) -> Check:
     try:
         from core.reports import validation
 
-        state, text = validation.status(now.date())
+        problems: list[str] = []
+        state, text = validation.status(now.date(), problems=problems)
     except Exception as exc:  # noqa: BLE001 - /durum must still answer
         return Check("Model doğrulama", UNKNOWN, f"okunamadı: {type(exc).__name__}")
-    return Check("Model doğrulama", {"ok": OK, "warn": WARN}.get(state, INFO), text)
+    return Check("Model doğrulama", {"ok": OK, "warn": WARN}.get(state, INFO), text, tuple(problems))
 
 
 def health_checks(now: datetime | None = None, bars=adjusted_bars, online: bool = True) -> list[Check]:

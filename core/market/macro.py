@@ -478,13 +478,15 @@ def four_basis(nominal: float, start: date, end: date, cpi=_DEFAULT, usd=_DEFAUL
 
 def freshness(now: date, cpi: pd.DataFrame | None = None, usd: pd.Series | None = None,
               second: dict | None | object = None, fetch: dict | None = None,
-              empty: list[date] | None = None) -> tuple[str, str]:
-    """(state, text) for /durum: state 'ok', 'warn' or 'unknown'."""
+              empty: list[date] | None = None, problems: list | None = None) -> tuple[str, str]:
+    """(state, text) for /durum: state 'ok', 'warn' or 'unknown'. problems, when given, gets one fixed name per
+    reason for 'warn' (S124: the 20:00 alert tells them apart)."""
 
     cpi = load_cpi() if cpi is None else cpi
     usd = load_usdtry() if usd is None else usd
     second = _load_second() if second is None else second
     notes, state = [], "ok"
+    problems = [] if problems is None else problems
     if cpi.empty:
         return "unknown", "TÜFE dosyası yok"
     last = pd.Period(cpi.index[-1], "M")
@@ -493,8 +495,10 @@ def freshness(now: date, cpi: pd.DataFrame | None = None, usd: pd.Series | None 
     if now > due:
         state = "warn"
         notes.append(f"{last + 1:%m.%Y} verisi eklenmedi (data/macro/cpi.csv)")
+        problems.append("TÜFE eklenmedi")
     if usd.empty:
         notes.append("kur önbelleği boş")
+        problems.append("kur önbelleği boş")
         state = "warn" if state == "ok" else state
     else:
         age = (pd.Timestamp(now) - usd.index[-1]).days
@@ -502,11 +506,13 @@ def freshness(now: date, cpi: pd.DataFrame | None = None, usd: pd.Series | None 
         if age > 5:
             state = "warn"
             notes += _stale_reasons(now, fetch, empty)
+            problems.append("kur eski")
     if second:
         gap = f"{second['max_diff_pct']:.1f}".replace(".", ",")
         notes.append(f"Yahoo farkı en çok %{gap} ({second['days']} gün)")
         if second["max_diff_pct"] > SECOND_LIMIT:
             state = "warn"
+            problems.append("Yahoo farkı")
     return state, ", ".join(notes)
 
 

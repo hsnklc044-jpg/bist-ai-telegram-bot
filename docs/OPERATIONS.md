@@ -110,7 +110,7 @@ Her bildirim şunları içerir:
 
 BİLİNMİYOR yalnız iki kontrolde bildirilir: "Günlük rapor" ve "GitHub araştırması" (tek satır). Ötekiler `/durum`'da görünür.
 
-Aynı sorun 3 gün içinde tekrar gönderilmez. Çözülen bir sorun geri gelirse hemen yeniden bildirilir.
+Aynı sorun 3 gün içinde tekrar gönderilmez; metindeki tarih ya da sayının ilerlemesi yeni sorun sayılmaz. Aynı kontrolde yeni bir sorun çıkarsa eskisi sürse de o akşam gönderilir. Çözülen bir sorun geri gelirse hemen yeniden bildirilir.
 
 | Önem (KRİTİK durumda) | Kontroller |
 |---|---|

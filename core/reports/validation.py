@@ -68,8 +68,8 @@ def reports(folder: Path | None = None) -> dict[str, Report]:
     return out
 
 
-def status(today: date, folder: Path | None = None) -> tuple[str, str]:
-    """(state 'ok' / 'info' / 'warn', text) for /durum."""
+def status(today: date, folder: Path | None = None, problems: list | None = None) -> tuple[str, str]:
+    """(state 'ok' / 'info' / 'warn', text) for /durum. problems, when given, gets one name per expired model (S124)."""
 
     found = reports(folder)
     done = [m for m in HIGH_RISK if m in found]
@@ -83,6 +83,8 @@ def status(today: date, folder: Path | None = None) -> tuple[str, str]:
     if unusable:  # K-74: a known verdict the model gate enforces; information, not a standing warning
         text += f"; kullanılamaz: {', '.join(unusable)} (model kapısı otomatik eylemlerini kapalı tutar)"
     if expired:
+        if problems is not None:
+            problems += [f"{m} süresi geçti" for m in expired]
         return "warn", text
     return ("ok" if len(done) == len(HIGH_RISK) else "info"), text
 

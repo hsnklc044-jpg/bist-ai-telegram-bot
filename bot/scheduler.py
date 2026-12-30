@@ -186,11 +186,19 @@ def _write_sent_alerts(path, sent: dict) -> None:
     path.write_text(json.dumps(sent, indent=1), encoding="utf-8")
 
 
+def _alert_keys(check) -> list[str]:
+    """S124: one key per problem, "name|state|problem" (Check.problem_keys), so that a problem that goes on never hides
+    a new one of the same check. Up to v0.99.200 the key was "name|state"."""
+
+    return [f"{check.name}|{check.state}|{problem}" for problem in check.problem_keys()]
+
+
 def due_alerts(checks, now, state_path, mark: bool = True) -> list:
-    """Problems to send now: new ones, or ones last sent REPEAT_AFTER_DAYS or more ago.
+    """Checks to send now: those with a problem that is new or was last sent REPEAT_AFTER_DAYS or more ago.
     B-002 (audit 28.11.2026): the 20:00 job passes mark=False and marks each alert with mark_sent only after
     Telegram took it. The state file is written only when it changed."""
 
+    from datetime import date
     from pathlib import Path
 
     from core.reports.health import CRIT, UNKNOWN, WARN
@@ -202,14 +210,17 @@ def due_alerts(checks, now, state_path, mark: bool = True) -> list:
     for check in checks:
         if check.state not in (CRIT, WARN) and not (check.state == UNKNOWN and check.name in ALERT_ON_UNKNOWN):
             continue
-        key = f"{check.name}|{check.state}"
-        last = sent.get(key)
-        if last is None or (now.date() - __import__("datetime").date.fromisoformat(last)).days >= REPEAT_AFTER_DAYS:
+        keys = _alert_keys(check)
+        # a file from before S124 does not say which problems went out: the open ones take its date, once
+        old = sent.pop(f"{check.name}|{check.state}", None)
+        if old is not None:
+            sent = {**dict.fromkeys(keys, old), **sent}
+        if any(k not in sent or (now.date() - date.fromisoformat(sent[k])).days >= REPEAT_AFTER_DAYS for k in keys):
             due.append(check)
             if mark:
-                sent[key] = now.date().isoformat()
+                sent.update(dict.fromkeys(keys, now.date().isoformat()))
     # a solved problem may alert again as soon as it comes back (written at once: it never holds an alert back)
-    current = {f"{c.name}|{c.state}" for c in checks}
+    current = {key for c in checks for key in _alert_keys(c)}
     sent = {k: v for k, v in sent.items() if k in current}
     if sent != before:
         _write_sent_alerts(path, sent)
@@ -217,13 +228,13 @@ def due_alerts(checks, now, state_path, mark: bool = True) -> list:
 
 
 def mark_sent(check, now, state_path) -> None:
-    """B-002: an alert counts as sent only once Telegram took it."""
+    """B-002: an alert counts as sent only once Telegram took it; with it every problem in its text (S124)."""
 
     from pathlib import Path
 
     path = Path(state_path)
     sent = _sent_alerts(path)
-    sent[f"{check.name}|{check.state}"] = now.date().isoformat()
+    sent.update(dict.fromkeys(_alert_keys(check), now.date().isoformat()))
     _write_sent_alerts(path, sent)
 
 
@@ -249,7 +260,7 @@ def just_woke_up(now, path=None) -> bool:
 
 
 async def report_watch_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Weekday 20:00: all health checks; each problem is sent once, repeated only after 3 days.
+    """Weekday 20:00: all health checks; each problem is sent once, repeated only after 3 days (S124: per problem).
     B-002: an alert is marked only after it went out, and one that fails never stops the next one.
     B-036: right after a wake-up nothing is checked yet; the check runs once WAKE_WAIT later, and that run never waits."""
 
