@@ -5,11 +5,13 @@ until the watchdog's next :40 (after 23:40 that is 07:40). And after a failed me
 read: the message said "çalışmaya devam ediyor" with the bot closed. Now every way out after the stop starts the bot,
 and the message says what start_bot() really answered. b005's world. Written before the fix: red first."""
 
+import shutil
 import subprocess
 
 import pytest
 
 from tests.test_b005_guncelleyici_akisi import NEW, OLD, World, gun
+from tests.test_s159_sifirlama_denetimi import Clone
 
 CLOSED = "BOT KAPALI, elle bakılmalı"
 
@@ -53,7 +55,8 @@ def test_an_error_while_the_bot_is_being_stopped_starts_it_too(world, monkeypatc
 
     monkeypatch.setattr(gun, "stop_bot", stop)
     code, summary = world.run()
-    assert code == 1 and summary.startswith("HATA: OSError") and world.kinds()[-1] == "start"
+    assert code == 1 and summary.startswith("HATA: OSError")
+    assert [k for k in world.kinds() if k in ("stop", "start")][-1] == "start"
 
 
 def test_a_start_that_raises_is_told_as_closed_and_keeps_the_first_error(world, monkeypatch):
@@ -99,3 +102,82 @@ def test_a_foreign_edit_and_a_bot_that_does_not_start_name_the_version_in_the_fo
     world.dirty_after_merge, world.start_results = " M docs/baska.md", [False]  # S228: verified, nothing reset
     summary = world.run()[1]
     assert f"Klasörde v{NEW} var, {CLOSED}" in summary and "başlatıldı" not in summary
+
+
+# --- the folder may be mixed (the second read of 30.12.2026, F1) ------------------------------------------------
+
+MIXED = "Klasör temiz değil, eski ve yeni dosyalar karışık olabilir; elle bakılmalı."
+
+
+def spoil(world, step, status=None):
+    """`step` ("merge" or "reset") leaves a file of the release behind; a merge hangs, a reset answers 128. `status`:
+    what git status does from then on ("fails", "raises")."""
+
+    real, spoiled = world.fake_run, []
+
+    def run(cmd, cwd=None, timeout=900):
+        if cmd[:2] == ["git", step]:
+            world.events.append(("run", f"git {step}"))
+            world.dirty = " M core/__init__.py"
+            spoiled.append(step)
+            if step == "merge":
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return world.proc(128)
+        if cmd[:2] == ["git", "status"] and spoiled and status:
+            world.events.append(("run", "git status"))
+            if status == "raises":
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return world.proc(128)
+        done = real(cmd, cwd, timeout)
+        if cmd[:2] == ["git", "merge"]:  # the merge that fails halfway, before the reset
+            world.dirty = " M core/__init__.py"
+        return done
+
+    world.fake_run = run
+
+
+def asked_after_the_start(world):
+    """git may hang: the bot's start does not wait for the note."""
+
+    return ("run", "git status") in [(k, d[:10]) for k, d in world.events[world.index_of("start"):]]
+
+
+@pytest.mark.parametrize("status", [None, "fails", "raises"])
+@pytest.mark.parametrize("starts, told", [([True], "Bot yeniden başlatıldı."), ([False], CLOSED)])
+def test_an_error_that_leaves_a_mixed_folder_says_so_after_the_bot_is_started(world, starts, told, status):
+    spoil(world, "merge", status)
+    world.start_results = starts
+    code, summary = world.run()
+
+    assert code == 1 and summary.startswith("HATA: TimeoutExpired") and summary.endswith(f"{told} {MIXED}")
+    assert asked_after_the_start(world)
+    assert world.notices == [summary]
+
+
+@pytest.mark.parametrize("status", [None, "fails", "raises"])
+@pytest.mark.parametrize("starts, told", [([True], "var, bot onunla başlatıldı."), ([False], f"var, {CLOSED}")])
+def test_a_reset_that_fails_too_is_not_told_as_the_old_version_running(world, starts, told, status):
+    world.rc["merge"], world.start_results = 1, starts
+    spoil(world, "reset", status)  # git status answers until the reset: only the note's own question fails
+    code, summary = world.run()
+
+    assert code == 1 and summary.startswith("KURULMADI") and "çalışmaya devam ediyor" not in summary
+    assert summary.endswith(f"Klasörde v{OLD} {told} {MIXED}") and asked_after_the_start(world)
+
+
+def test_a_reset_that_fails_in_a_manual_run_says_nothing_of_the_bot(world):
+    world.rc["merge"] = 1
+    spoil(world, "reset")
+    assert world.run("--no-restart")[1].endswith(f"Klasörde v{OLD} var. {MIXED}")
+
+
+def test_the_note_on_real_git(tmp_path, monkeypatch):
+    if shutil.which("git") is None:
+        pytest.skip("git yok")
+    clone = Clone(tmp_path / "klon")
+    monkeypatch.setattr(gun, "PROJECT", clone.folder)
+    assert gun.folder_note() == ""
+    clone.write("a.py", "yarım")
+    assert gun.folder_note() == f" {MIXED}"
+    monkeypatch.setattr(gun, "PROJECT", tmp_path / "yok")  # no such folder: git cannot even start
+    assert gun.folder_note() == f" {MIXED}"
