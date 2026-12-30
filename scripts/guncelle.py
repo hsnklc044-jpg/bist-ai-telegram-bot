@@ -357,6 +357,40 @@ def rollback_git(project: Path, old: str, run=None) -> None:
     run(["git", "reset", "--hard", old], cwd=project)  # the tree was clean before the update
 
 
+def local_changes(project: Path, run) -> list[str] | None:
+    """Tracked files that differ from HEAD (git status --porcelain); None when git cannot tell."""
+
+    status = run(["git", "status", "--porcelain", "--untracked-files=no", "--no-renames"], cwd=project)
+    if status.returncode != 0:
+        return None
+    return [line[3:] for line in status.stdout.splitlines() if line.strip()]
+
+
+def move_to(project: Path, old: str, sha: str, run=None) -> str | None:
+    """After the bot's stop: the clone moves to `sha`, or stays at `old`; error or None. `git reset --hard` never
+    throws away somebody's edit (the owner's condition, KARARLAR 29, 16.12.2026): the trial copy took minutes, so
+    the tree is looked at again right before the merge, and after a failed merge only the merge's own remains (files
+    the release changes; merkez review 09.12: a checkout stopped halfway by a locked file must not stay) are reset."""
+
+    run = run or globals()["run"]
+    changed = local_changes(project, run)
+    if changed is None or changed:
+        what = ", ".join(changed[:3]) if changed else "git status okunamadı"
+        return f"deneme sırasında projede yerel değişiklik oluştu ({what}); birleştirilmedi, sıfırlanmadı"
+    error = fast_forward(project, sha, run)
+    if error is None:
+        return None
+    changed = local_changes(project, run)
+    release = run(["git", "diff", "--name-only", "--no-renames", old, sha], cwd=project)
+    if changed is None or release.returncode != 0:
+        return f"{error}; git durumu okunamadı, sıfırlanmadı, elle bakılmalı"
+    foreign = sorted(set(changed) - set(release.stdout.splitlines()))
+    if foreign:
+        return f"{error}; sürüme ait olmayan yerel değişiklik var ({', '.join(foreign[:3])}), sıfırlanmadı, elle bakılmalı"
+    rollback_git(project, old, run)
+    return error
+
+
 def robocopy(src: Path, dst: Path, xf: list[str], xd: list[str]) -> None:
     proc = run(["robocopy", str(src), str(dst), "/E", "/NFL", "/NDL", "/NP", "/R:2", "/W:2",
                 "/XF", *xf, "/XD", *xd], cwd=HOME)
@@ -599,11 +633,8 @@ def _main(argv: list[str]) -> int:
         if restart:
             stop_bot()  # S159: only now; the install is certain and the commit is already fetched
         if git:
-            error = fast_forward(PROJECT, sha)
+            error = move_to(PROJECT, old_head, sha)
             if error:  # checked before the stop, so rare: the old version is started again
-                # merkez review 09.12: a checkout stopped halfway (a locked file on Windows) must not stay, or
-                # every later run says "local changes" until a manual repair; back to the old commit first
-                rollback_git(PROJECT, old_head)
                 if restart:
                     start_bot()
                 summary = f"KURULMADI: {error}. v{installed} çalışmaya devam ediyor."

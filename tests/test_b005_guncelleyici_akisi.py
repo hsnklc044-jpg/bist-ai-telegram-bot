@@ -108,6 +108,8 @@ class World:
             return self.proc(self.rc["fetch"])
         if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:  # S159: checked before the bot is stopped
             return self.proc(0)
+        if cmd[:3] == ["git", "diff", "--name-only"]:  # KARARLAR 29: what the release itself changes
+            return self.proc(0, "core/__init__.py")
         if cmd[:3] == ["git", "merge", "--ff-only"]:
             if self.rc["merge"] == 0:
                 self.set_live_version(NEW)
