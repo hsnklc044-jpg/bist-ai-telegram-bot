@@ -131,6 +131,16 @@ def test_a_commit_that_is_already_on_the_branch_can_be_recorded_afterwards(world
     assert row(text, "5") is True and code == 0 and world.approved(), text
 
 
+def test_only_onay_yaz_accepts_a_commit_that_is_already_waiting(world):
+    """--birlestir and a dry run keep row 5 as it was: a waiting higher version closes the gate."""
+
+    world.tip, world.tip_version = SHA, "0.99.167"
+    for flags in ((), ("--birlestir",)):
+        code, text = world.run(*flags)
+        assert code == 1 and row(text, "5") is False, text
+    assert world.pushes() == [] and world.lines() == []
+
+
 def test_a_commit_already_on_the_branch_is_compared_with_the_live_version(world):
     """tip..SHA is empty then, so an updater change would pass row 7 unseen."""
 
