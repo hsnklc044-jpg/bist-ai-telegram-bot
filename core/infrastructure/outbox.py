@@ -113,7 +113,8 @@ def archive(now: datetime, path: Path | None = None) -> int:
         return 0
     cutoff = now - timedelta(days=ARCHIVE_DAYS)
     keep, old = [], {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    # not splitlines(): it also ends a line at U+2028 and the like, which a message may hold (S224)
+    for line in path.read_text(encoding="utf-8").split("\n"):
         if not line.strip():
             continue
         try:
