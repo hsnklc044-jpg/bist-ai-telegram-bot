@@ -449,6 +449,8 @@ def test_s124_macro_notes_are_separate_problems(alerts, monkeypatch):
     assert _due(alerts, 3, check(3)) == ["Makro veri"]
     sources["fetch"] = {"day": "2027-01-15", "asked": 4, "added": 0, "problems": {"zaman aşımı": 1, "404": 3}}
     assert _due(alerts, 4, check(4)) == []
+    monkeypatch.setattr(macro, "load_usdtry", lambda: pd.Series(dtype=float))  # the whole cache is gone
+    assert _due(alerts, 5, check(5)) == ["Makro veri"]
 
 
 def test_s124_the_upcoming_holidays_in_the_calendar_text_are_not_a_problem(alerts, monkeypatch):
@@ -513,6 +515,14 @@ def test_s124_official_files_another_file_is_new_another_day_of_the_same_file_is
     assert _due(alerts, 2, check(["A_20270113.csv", "B_3.csv", "C_3.csv", "ENDEKS_3.csv"])) == [
         "Resmî veri içe aktarımı"]  # the fourth file is not in the text
 
+    def failed(error):
+        status.record_run(error=error, path=path)
+        return health.official_check(path)
+
+    assert _due(alerts, 3, failed("OSError: disk dolu")) == ["Resmî veri içe aktarımı"]
+    assert _due(alerts, 4, failed("ValueError: 7 satır okunamadı")) == ["Resmî veri içe aktarımı"]
+    assert _due(alerts, 5, failed("ValueError: 12 satır okunamadı")) == []
+
 
 def test_s124_a_second_expired_model_is_new(alerts, monkeypatch):
     from core.reports import validation
@@ -557,7 +567,8 @@ def test_s124_a_second_damaged_personal_file_or_line_is_new(alerts, tmp_path):
     assert _due(alerts, 1, check(("ledger.csv", 12)), schema("tarih")) == []
     assert _due(alerts, 1, check(("ledger.csv", 12), ("watchlist.csv", 3)), schema("tarih", "adet")) == [
         "Kişisel dosyalar", "Veri şeması"]
-    assert _due(alerts, 2, check(("ledger.csv", 40)), schema("tarih")) == ["Kişisel dosyalar"]  # another line
+    assert _due(alerts, 2, check(("ledger.csv", 12)), schema("tarih")) == []  # one of the two was repaired
+    assert _due(alerts, 3, check(("ledger.csv", 40))) == ["Kişisel dosyalar"]  # the next bad line of the same file
 
 
 def test_s124_the_state_file_of_an_older_version_resends_nothing_and_hides_nothing(alerts):
