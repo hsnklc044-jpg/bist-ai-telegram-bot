@@ -234,6 +234,35 @@ def test_the_s4_decision_and_s5_notice_follow_the_summary(tmp_path, monkeypatch)
     assert [c.args[1] for c in bot.send_message.await_args_list] == ["ROBOT"]
 
 
+@pytest.mark.parametrize("now", [NOW, SATURDAY])
+def test_a_summary_that_cannot_be_built_does_not_stop_the_s4_decision(now, tmp_path, monkeypatch, caplog):
+    """S226: the job ended there, so that evening's decision was not computed. One line tells that the summary is
+    missing; the error's own text stays in the log and no broken text is saved as the week's table."""
+    from bot import scheduler
+    from core.reports import s4_decision
+
+    def broken(now):
+        raise RuntimeError("gizli ayrıntı")
+
+    days = []
+    monkeypatch.setattr(otonom, "build_summary", broken)
+    monkeypatch.setattr(otonom, "WEEKLY_DIR", tmp_path / "haftalik_slo")
+    monkeypatch.setattr(scheduler, "now_istanbul", lambda: now)
+    monkeypatch.setattr(scheduler, "_weekly_series_lines", lambda now: ["SLO serisi: 1/4"])
+    record = tmp_path / "s4_ilk_karar.json"
+    monkeypatch.setattr(s4_decision, "run", lambda day, problems=None: days.append(day) or [(record, "📏 ilk karar")])
+    bot = SimpleNamespace(send_message=mock.AsyncMock())
+    context = SimpleNamespace(job=SimpleNamespace(chat_id=42), bot=bot)
+    asyncio.run(scheduler.otonom_summary_job(context))
+    assert days == [now.date()]
+    summary, decision = [c.args[1] for c in bot.send_message.await_args_list]
+    assert "özeti hazırlanamadı (RuntimeError)" in summary and "gizli" not in summary
+    assert decision == "📏 ilk karar"
+    assert (tmp_path / "s4_ilk_karar.json.gonderildi").exists()
+    assert not (tmp_path / "haftalik_slo").exists()
+    assert [r.levelname for r in caplog.records if "Autonomous summary failed" in r.message] == ["ERROR"]
+
+
 
 if __name__ == "__main__":
     unittest.main()
