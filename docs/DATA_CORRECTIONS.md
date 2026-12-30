@@ -166,3 +166,10 @@ Denetimde 10 hissede 15 çözülmemiş ±%20 sıçrama bulundu. Bunlardan bugün
 - **Ortak not:** 09.04.2024 yarım günü yalnız İş Yatırım'da var (bilinen Yahoo eksiği). 42 tek günlük kapanış hatası ertesi gün düzeliyor (bilinen Yahoo hatası; iz bırakmaz).
 - **Sonuç:** 15 sıçramanın hepsi kayıtlı. Karnenin dışarıda bıraktığı liste 12 hisseden 2'ye indi: PAHOL (kısa geçmiş, Kasım 2025'te işleme başladı; borç değil) ve RGYAS. RGYAS ikinci kaynakla tutarlı (860 hisse-gün, 0 fark). v0.91.1 sonrası açıklama çalışmasında (`screens.yml`, 3beeba3) listede yok; o çalışmadaki Yahoo indirmesinin geçici bir aksaklığıydı. **Dışarıda yalnız PAHOL kaldı (kısa geçmiş, 235 mum).**
 
+## BUCIM %100 bedelsiz ve %100 bedelli, aynı gün: 10.12.2026 (30.12.2026, S229)
+
+- **Olay (KAP 1706661, 04.12.2026):** mevcut sermaye 1,5 milyar TL; bedelsiz 1,5 milyar TL (%100), bedelli 1,5 milyar TL (%100), fiyat 1,00 TL; iki hakkın da başlangıcı 10.12.2026; ulaşılacak sermaye 4,5 milyar TL.
+- **Bulgu:** Yahoo yalnız bedelsizi düzeltmiş. Botun o akşam yazdığı fiyat / depodaki kapanış 10.12 öncesi 32 günde 2,0, 10.12 ve sonrası 13 günde 1,0 (bağımsız denetçi, 30.12.2026).
+- **Satır:** `rights`, oran 0,5, fiyat 1. Bedelli, bedelsiz sonrası sermayeye oranlanır (1,5 / 3,0). Kuramsal fiyat (1,955 + 0,5) / 1,5 = 1,6367; o günkü açılış 1,63.
+- **Etki:** 09.12.2026 ve önceki BUCIM mumları okunurken 0,8372 ile çarpılır; ham veri değişmez. `/tara` BUCIM'i 60 seans "bedelli 10.12" diye eler (beklenen davranış). Sağlayıcı bedelliyi de düzeltirse çift düzeltme koruması satırı atlar.
+- **Neden geç görüldü:** haftalık tarama 05, 12 ve 19.12'de BUCIM'i yazmış, çıktı sonuca bağlanmamış; günlük denetim %10,5-20 arasını yalnız sayı olarak veriyor (S230).
