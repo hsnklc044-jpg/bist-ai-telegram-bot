@@ -50,7 +50,7 @@ class Gate(World):
     def lines(self):
         return [json.loads(x) for x in self.record.read_text(encoding="utf-8").splitlines()] if self.record.exists() else []
 
-    def decision(self, number=48, text=f"05.12.2026 sahibin kararı: {SHA[:7]} geri alması için istisna ver", more=""):
+    def decision(self, number=48, text=f"05.12.2026 sahibin kararı: istisna: {SHA[:7]}", more=""):
         path = self.out / "koordinator" / "KARARLAR.md"
         path.parent.mkdir(exist_ok=True)
         path.write_text(f"| 4 | eski |\n| {number} | {text} |\n{more}", encoding="utf-8")
@@ -249,23 +249,29 @@ def test_a_decision_that_is_not_in_the_file_is_no_exception(world, number):
     "16.12.2026 sahibin kararı: güncelleyici paketini onaylıyorum",  # KARARLAR 29: an approval, no exception
     f"onay: {SHA[:7]} kurulsun",
     "05.12.2026 sahibin kararı: istisna ver",  # no commit named
-    f"istisna: yalnız {'e' * 7}",
-    f"istisna: yalnız {SHA[:6]}"])
+    f"istisna: {'e' * 7}",
+    f"istisna: {SHA[:6]}",
+    f"{SHA[:7]} için istisna yoktur",  # the second read, F3: the owner's no opened the rows
+    f"istisna yoktur: {SHA[:7]}",
+    f"{SHA[:7]} için istisna vermiyorum",
+    f"istisna: yok, {SHA[:7]} beklesin",
+    f"istisna {SHA[:7]}",
+    f"istisna:{SHA[:7]}"])
 def test_a_decision_that_is_not_an_exception_for_this_commit_is_refused(world, text):
     """Review 30.12.2026, Z4: any number in the file opened rows 2, 3 and 5."""
 
     sick(world)
     world.decision(text=text)
     code, printed = world.run("--onay-yaz", "--sahip-karari", "48")
-    assert code == 1 and world.lines() == [] and "istisna" in printed and SHA[:7] in printed
+    assert code == 1 and world.lines() == [] and f"'istisna: {SHA[:7]}'" in printed
 
 
 @pytest.mark.parametrize("more, recorded", [
-    (f"| 48 ek | istisna: geri alma {SHA[:7]} |\n", True),
-    (f"| 48 ek 2 | istisna: geri alma {SHA[:7]} |\n", True),
-    (f"| 48 ek | geri alma {SHA[:7]} |\n", False),  # the two words must be in one row
-    (f"| 49 | istisna: geri alma {SHA[:7]} |\n", False),
-    (f"| 48x | istisna: geri alma {SHA[:7]} |\n", False)])
+    (f"| 48 ek | geri alma için istisna: {SHA[:7]} |\n", True),
+    (f"| 48 ek 2 | geri alma için istisna: {SHA[:7]} |\n", True),
+    (f"| 48 ek | geri alma {SHA[:7]} |\n", False),
+    (f"| 49 | istisna: {SHA[:7]} |\n", False),
+    (f"| 48x | istisna: {SHA[:7]} |\n", False)])
 def test_the_commit_may_be_named_in_a_later_addition_to_the_same_decision(world, more, recorded):
     """The revert's SHA is often known after the decision; KARARLAR is only appended to ("| 47 ek |")."""
 
