@@ -163,12 +163,8 @@ def main() -> None:
 
     app = build_app()
 
-    logger.info(
-        "%s v%s Telegram bot started (chat_id=%s).",
-        config.app_name,
-        config.version,
-        config.chat_id,
-    )
+    # S221: no chat id here; the gate and the health scripts look for "v<version> Telegram bot started"
+    logger.info("%s v%s Telegram bot started.", config.app_name, config.version)
 
     try:
         app.run_polling(bootstrap_retries=BOOTSTRAP_RETRIES)
