@@ -24,7 +24,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -33,10 +33,13 @@ import pytest
 
 from core.official import compare, indices, prices
 from tests.test_official_indices import NEW_HEAD as INDEX_HEAD
+from tests.test_official_indices import OLD_HEAD as OLD_INDEX_HEAD
 from tests.test_official_indices import new_row as index_row
 from tests.test_official_prices import NEW_HEAD as PRICE_HEAD
 from tests.test_official_prices import NEW_HEAD_EN as PRICE_HEAD_EN
+from tests.test_official_prices import OLD_HEAD as OLD_PRICE_HEAD
 from tests.test_official_prices import new_row as price_row
+from tests.test_official_prices import old_row as old_price_row
 
 OWNER = 42
 TODAY = date(2026, 12, 9)
@@ -44,13 +47,23 @@ PRICE = "PP_GUNSONUFIYATHACIM.M.202611.csv"
 INDEX = "PP_GUNSONUENDEKS_M.csv"
 
 
-def price_csv(month="202611", codes=("THYAO", "GARAN", "ASELS"), head=PRICE_HEAD) -> bytes:
-    day = f"{month[:4]}-{month[4:]}-02"
+def last_weekday(month: str) -> date:
+    """The month's last session day (no month here ends with a holiday; the test that needs one says its days)."""
+
+    day = (date(int(month[:4]), int(month[4:]), 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    while day.weekday() > 4:
+        day -= timedelta(days=1)
+    return day
+
+
+def price_csv(month="202611", codes=("THYAO", "GARAN", "ASELS"), head=PRICE_HEAD, day=None) -> bytes:
+    day = f"{month[:4]}-{month[4:]}-{day or last_weekday(month).day:02d}"
     rows = [price_row(day, f"{code}.E", close=str(10 + i)) for i, code in enumerate(codes)]
     return ("\r\n".join([head, PRICE_HEAD_EN, *rows]) + "\r\n").encode("utf-8")
 
 
-def index_csv(month="202611", days=(2, 3), head=INDEX_HEAD) -> bytes:
+def index_csv(month="202611", days=None, head=INDEX_HEAD) -> bytes:
+    days = days or (2, last_weekday(month).day)
     rows = [index_row(f"{d:02d}/{month[4:]}/{month[:4]}", "XU100", str(10000 + d)) for d in days]
     return ("\r\n".join(["Günsonu Endeks - Aylık", "", head, *rows]) + "\r\n").encode("utf-16")
 
@@ -80,7 +93,11 @@ def inbox(tmp_path, monkeypatch):
                               indices=tmp_path / "inbox" / "bist_endeks")
     monkeypatch.setattr(prices, "INBOX", folders.prices)
     monkeypatch.setattr(indices, "INBOX", folders.indices)
-    return folders
+    yield folders
+    # D1 (independent review 30.12.2026): whatever a test got accepted, the night's real import reads it to the end
+    night = tmp_path / "gece.db"
+    prices.import_folder(db=night)
+    indices.import_folder(db=night)
 
 
 def files_in(root: Path) -> list[str]:
@@ -392,7 +409,8 @@ class TestRefused:
 
         price = send(tmp_path, "PP_GUNSONUFIYATHACIM.M.202612.csv", price_csv("202612"))
         assert statuses(price) == [upload.REFUSED] and "bitmedi" in price.outcomes[0].reason
-        assert statuses(send(tmp_path, INDEX, index_csv("202612"))) == [upload.REFUSED]
+        index = send(tmp_path, INDEX, index_csv("202612", days=(2, 3)))  # not "cut": the month is not over
+        assert statuses(index) == [upload.REFUSED] and "bitmedi" in index.outcomes[0].reason
         assert "bitmedi" in send(tmp_path, "veri.zip", zipped({f"202612/{INDEX}": index_csv("202612")})).refused
         assert files_in(inbox.root) == []
 
@@ -428,11 +446,11 @@ class TestOneFileAMonth:
     def test_a_second_index_file_of_the_month_under_another_name_is_refused(self, inbox, tmp_path):
         from core.official import upload
 
-        assert statuses(send(tmp_path, INDEX, index_csv(days=(2, 3)))) == [upload.SAVED]
-        result = send(tmp_path, OTHER_INDEX, index_csv(days=(2, 3, 4)))
+        assert statuses(send(tmp_path, INDEX, index_csv(days=(2, 30)))) == [upload.SAVED]
+        result = send(tmp_path, OTHER_INDEX, index_csv(days=(2, 3, 30)))
         assert statuses(result) == [upload.OTHER_NAME]
         assert files_in(inbox.root) == [f"bist_endeks/202611/{INDEX}"]
-        assert (inbox.indices / "202611" / INDEX).read_bytes() == index_csv(days=(2, 3))
+        assert (inbox.indices / "202611" / INDEX).read_bytes() == index_csv(days=(2, 30))
         text = upload.message(result)
         assert text.startswith("Dosya kaydedilmedi")
         assert "202611" in text and "başka adla" in text and f"bist_endeks/202611/{INDEX}" in text
@@ -451,8 +469,8 @@ class TestOneFileAMonth:
     def test_two_names_of_one_month_in_a_zip_save_only_the_first(self, inbox, tmp_path):
         from core.official import upload
 
-        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv(), f"202611/{INDEX}": index_csv(days=(2, 3)),
-                                                    f"202611/{OTHER_INDEX}": index_csv(days=(2, 3, 4))}))
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv(), f"202611/{INDEX}": index_csv(days=(2, 30)),
+                                                    f"202611/{OTHER_INDEX}": index_csv(days=(2, 3, 30))}))
         assert statuses(result) == [upload.SAVED, upload.SAVED, upload.OTHER_NAME]
         assert files_in(inbox.root) == [f"bist/{PRICE}", f"bist_endeks/202611/{INDEX}"]
         assert upload.message(result).startswith("Dosya alındı")
@@ -648,12 +666,12 @@ class TestUploadSafety:
             return link(temp, target)
 
         def run(name, days):
-            path = tmp_path / f"belge-{days[-1]}"
+            path = tmp_path / f"belge-{days[0]}"
             path.write_bytes(index_csv(days=days))
             results.extend(statuses(upload.save_document(path, name, today=TODAY)))
 
         with mock.patch.object(upload, "_link", slow_link):
-            threads = [threading.Thread(target=run, args=a) for a in ((INDEX, (2, 3)), (second, (2, 3, 4)))]
+            threads = [threading.Thread(target=run, args=a) for a in ((INDEX, (2, 30)), (second, (3, 30)))]
             for t in threads:
                 t.start()
             for t in threads:
@@ -707,9 +725,176 @@ class TestUploadSafety:
         # S106 (03.12.2026): the readers do not keep a row with a bad price; the owner hears it before the night
         from core.official import upload
 
-        day = "2026-11-02"
+        day = "2026-11-30"
         rows = [price_row(day, "THYAO.E", close="10"), price_row(day, "GARAN.E", close="-5")]
         data = ("\r\n".join([PRICE_HEAD, PRICE_HEAD_EN, *rows]) + "\r\n").encode("utf-8")
         result = send(tmp_path, PRICE, data)
         assert statuses(result) == [upload.SAVED]
         assert "1 hisse-gün; 1 satır geçersiz" in upload.message(result)
+
+
+def with_cell(row: str, head: str, column: str, value: str) -> str:
+    """The row with one cell changed, by the header's own name."""
+
+    cells = row.split(";")
+    cells[head.split(";").index(column)] = value
+    return ";".join(cells)
+
+
+NOT_NUMBERS = ("nan", "NaN", "inf", "-inf", "1e999")
+
+
+class TestTheNightNeverStops:
+    """D1 (independent review 30.12.2026): a volume of "nan" was accepted; SQLite writes NaN as NULL, the column is NOT
+    NULL, and the 02:30 import stopped on that file every night. S106's price check does not look at the volume and the
+    quantity. The `inbox` fixture runs the real import on every file any test here gets accepted."""
+
+    def accepted_or_refused(self, inbox, tmp_path, name, data):
+        """REFUSED leaves no file; an accepted file goes through the real import, then makes room for the next."""
+
+        from core.official import upload
+
+        (outcome,) = send(tmp_path, name, data).outcomes
+        assert outcome.status in (upload.SAVED, upload.REFUSED)
+        assert bool(files_in(inbox.root)) == (outcome.status == upload.SAVED)
+        prices.import_folder(db=tmp_path / "deneme.db")
+        indices.import_folder(db=tmp_path / "deneme.db")
+        shutil.rmtree(inbox.root, ignore_errors=True)
+        return outcome
+
+    @pytest.mark.parametrize("value", NOT_NUMBERS)
+    @pytest.mark.parametrize("column", ["TOPLAM ISLEM HACMI", "TOPLAM ISLEM ADEDI"])
+    def test_a_price_file_whose_volume_or_quantity_is_not_a_number_is_refused(self, inbox, tmp_path, column, value):
+        from core.official import upload
+
+        good, bad = price_row("2026-11-30", "THYAO.E"), price_row("2026-11-30", "GARAN.E")
+        data = "\r\n".join([PRICE_HEAD, PRICE_HEAD_EN, good, with_cell(bad, PRICE_HEAD, column, value)]).encode()
+        outcome = self.accepted_or_refused(inbox, tmp_path, PRICE, data)
+        assert outcome.status == upload.REFUSED
+        assert "GARAN 30.11.2026" in outcome.reason and "hacim" in outcome.reason
+
+    @pytest.mark.parametrize("value", NOT_NUMBERS)
+    def test_an_index_file_whose_volume_is_not_a_number_is_refused(self, inbox, tmp_path, value):
+        from core.official import upload
+
+        rows = [index_row("30/11/2026", "XU100", "10000"), index_row("30/11/2026", "XU030", "11000", value=value)]
+        outcome = self.accepted_or_refused(inbox, tmp_path, INDEX, "\r\n".join([INDEX_HEAD, *rows]).encode("utf-16"))
+        assert outcome.status == upload.REFUSED
+        assert "XU030 30.11.2026" in outcome.reason and "hacim" in outcome.reason
+
+    def test_no_value_in_any_column_can_stop_the_night(self, inbox, tmp_path):
+        """Every column of the four formats, with values a reader may take: refused, or imported without an error."""
+
+        old_index = dict.fromkeys(OLD_INDEX_HEAD.split(";"), "1") | {"TARIH": "02.11.2009", "ENDEKS KODU": "XU100"}
+        formats = [
+            (PRICE, PRICE_HEAD, price_row("2026-11-30", "THYAO.E")),
+            ("PP_GUNSONUFIYATHACIM.M.200911.csv", OLD_PRICE_HEAD, old_price_row("02.11.2009", 1, "THYAO")),
+            (INDEX, INDEX_HEAD, index_row("30/11/2026", "XU100", "10000")),
+            ("PP_GUNSONUENDEKSHACIM.M.200911.csv", OLD_INDEX_HEAD, ";".join(old_index.values())),
+        ]
+        seen = set()
+        for name, head, row in formats:
+            assert self.accepted_or_refused(inbox, tmp_path, name, f"{head}\r\n{row}".encode()).status == "kaydedildi"
+            for column in head.split(";"):
+                for value in ("nan", "inf", "-1", "0", "", "x", "\0"):
+                    data = f"{head}\r\n{row}\r\n{with_cell(row, head, column, value)}".encode()
+                    seen.add(self.accepted_or_refused(inbox, tmp_path, name, data).status)
+        assert seen == {"kaydedildi", "reddedildi"}
+
+    def test_more_codes_in_a_day_than_the_importers_query_takes_are_refused(self, inbox, tmp_path):
+        # prices.import_folder asks for a day's codes in one query; SQLite takes 32,766 values there. The exchange has
+        # about 600 shares.
+        from core.official import upload
+
+        cells = price_row("2026-11-30", "KOD.E")
+        rows = [cells.replace("KOD.E", f"K{i}.E") for i in range(33_000)]
+        outcome = self.accepted_or_refused(inbox, tmp_path, PRICE, "\r\n".join([PRICE_HEAD, *rows]).encode())
+        assert outcome.status == upload.REFUSED and "33.000" in outcome.reason
+
+
+class TestCutFile:
+    """D2 (independent review 30.12.2026): a month's file cut short was accepted, and the whole one was then refused
+    because a saved file is never replaced."""
+
+    def test_a_file_without_the_months_last_session_day_is_refused_and_the_whole_one_goes_in(self, inbox, tmp_path):
+        from core.official import upload
+
+        for name, cut, whole in ((PRICE, price_csv(day=27), price_csv()),
+                                 (INDEX, index_csv(days=(2, 27)), index_csv())):
+            result = send(tmp_path, name, cut)
+            assert statuses(result) == [upload.REFUSED]
+            text = upload.message(result)
+            assert "30.11.2026" in text and "27.11.2026" in text  # the day that is missing, the last one there
+            assert "yarım" in text and "yeniden" in text
+            assert statuses(send(tmp_path, name, whole)) == [upload.SAVED]
+
+    def test_a_half_day_can_be_the_last_session(self, inbox, tmp_path):
+        # 28.10.2027 is a half day (it has prices), 29.10 a holiday, 30-31.10 a weekend
+        from core.official import upload
+
+        after = date(2027, 11, 2)
+        assert statuses(send(tmp_path, INDEX, index_csv("202710", days=(1, 27)), today=after)) == [upload.REFUSED]
+        assert statuses(send(tmp_path, INDEX, index_csv("202710", days=(1, 28)), today=after)) == [upload.SAVED]
+        price = "PP_GUNSONUFIYATHACIM.M.202710.csv"
+        assert statuses(send(tmp_path, price, price_csv("202710", day=28), today=after)) == [upload.SAVED]
+
+    @pytest.mark.parametrize("month", ["202510", "202802"])
+    def test_a_year_the_holiday_file_does_not_cover_is_not_judged(self, inbox, tmp_path, month):
+        from core.market import calendar
+        from core.official import upload
+
+        assert int(month[:4]) not in {d.year for d in calendar.holidays()}
+        result = send(tmp_path, INDEX, index_csv(month, days=(2, 3)), today=date(2028, 12, 1))
+        assert statuses(result) == [upload.SAVED]
+
+    def test_the_first_half_of_november_2015_never_needs_the_last_day(self, inbox, tmp_path, monkeypatch):
+        from core.market import calendar
+        from core.official import upload
+
+        known = {date(2015, 10, 29): calendar.Holiday(date(2015, 10, 29), "full", "Cumhuriyet Bayramı")}
+        monkeypatch.setattr(calendar, "holidays", lambda path=None: known)  # as if the file covered 2015
+        name = "PP_GUNSONUENDEKSHACIM.M.201511.csv"
+        assert statuses(send(tmp_path, f"BISTECH_Oncesi_{name}", index_csv("201511", (2, 13)))) == [upload.SAVED]
+        assert statuses(send(tmp_path, name, index_csv("201511", (16, 27)))) == [upload.REFUSED]
+        assert statuses(send(tmp_path, name, index_csv("201511", (16, 30)))) == [upload.SAVED]
+
+
+class TestSmallFindings:
+    """D3-D5 (independent review 30.12.2026)."""
+
+    def test_a_damaged_zip_is_refused_whatever_the_library_says(self, inbox, tmp_path, caplog):
+        raw = bytearray(zipped({PRICE: price_csv()}))
+        with zipfile.ZipFile(io.BytesIO(bytes(raw))) as zf:
+            raw[zf.start_dir + 6] = 99  # "version needed to extract": zipfile raises NotImplementedError
+        with pytest.raises(NotImplementedError):
+            zipfile.ZipFile(io.BytesIO(bytes(raw)))
+        replies, _ = deliver("veri.zip", bytes(raw))
+        assert replies[0].startswith("Dosya kaydedilmedi") and "zip açılamadı" in replies[0]
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]  # an ERROR of the bot closes the gate
+
+    def test_a_saved_file_is_said_to_be_saved_when_the_copy_cannot_be_removed(self, inbox, tmp_path):
+        from core.official import upload
+
+        def held(self, missing_ok=False):
+            raise PermissionError(errno.EACCES, "held by a virus scanner")
+
+        with mock.patch.object(Path, "unlink", held):
+            result = send(tmp_path, PRICE, price_csv())
+        assert statuses(result) == [upload.SAVED]
+        assert (inbox.prices / PRICE).read_bytes() == price_csv()
+        (left,) = (n for n in files_in(inbox.root) if n.endswith(".tmp"))  # the next sweep takes it
+        os.utime(inbox.root / left, (time.time() - 7200, time.time() - 7200))
+        send(tmp_path, INDEX, index_csv())
+        assert files_in(inbox.root) == [f"bist/{PRICE}", f"bist_endeks/202611/{INDEX}"]
+
+    def test_a_reason_from_the_file_is_short_in_the_log_too(self, inbox, tmp_path, caplog):
+        from core.official import upload
+
+        caplog.set_level(logging.INFO, logger="core.official.upload")
+        data = price_csv(head=PRICE_HEAD + ";" + "UZUN\u202e" * 5_000)
+        result = send(tmp_path, PRICE, data)
+        assert statuses(result) == [upload.REFUSED]
+        send(tmp_path, "veri.zip", zipped({"../" + "x" * 5_000: b"x"}))
+        lines = [r.getMessage() for r in caplog.records if r.name == "core.official.upload"]
+        assert len(lines) == 2 and max(map(len, lines)) <= upload.REASON_LIMIT + 200
+        assert not any("\u202e" in line for line in lines)
