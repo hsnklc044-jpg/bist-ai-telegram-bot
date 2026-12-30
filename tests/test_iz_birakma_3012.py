@@ -15,6 +15,7 @@ text can hold an address with a key, or the message itself.
 import logging
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -135,4 +136,47 @@ def test_s146_a_second_usd_source_without_a_common_day_is_ordinary(caplog):
     rates = pd.Series([40.0], index=pd.to_datetime(["2026-12-28"]))
 
     assert macro.second_source_check(rates, today=date(2026, 12, 30), fetch=lambda s, start: {}) is None
+    assert lines(caplog, "core.market.macro") == []
+
+
+# --- S148 ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cpi_files(tmp_path):
+    repo = tmp_path / "cpi.csv"
+    repo.write_text(CPI_HEADER + "2026-10,2.10,28.10,2026-11-03,x\n", encoding="utf-8")
+    return repo, tmp_path / "cpi_new.csv"
+
+
+def page(status: int, body: str):
+    return SimpleNamespace(status_code=status, content=body.encode("utf-8"))
+
+
+@pytest.mark.parametrize("answer, seen", [
+    (OSError(SECRET), "OSError"),
+    (page(503, "Service Unavailable"), "503"),
+    (page(200, "<html>bakım</html>"), "200"),  # the table is not on the page: the figure cannot be read either
+])
+def test_s148_a_failed_cpi_fetch_is_one_warning_and_is_asked_once(caplog, cpi_files, answer, seen):
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert macro.update_cpi(date(2026, 12, 30), *cpi_files, get=get) is False
+    assert len(asked) == 1  # no retry
+    assert not cpi_files[1].exists()
+    text = logging.Formatter().format(one_warning(caplog, "core.market.macro"))
+    assert seen in text and SECRET not in text
+
+
+def test_s148_a_month_not_published_yet_and_a_new_month_leave_no_line(caplog, cpi_files):
+    old = "<td>10-2026</td> <td>28.10</td> <td>2.10</td>"
+    assert macro.update_cpi(date(2026, 12, 3), *cpi_files, get=lambda url, **_: page(200, old)) is False
+    new = "<td>11-2026</td> <td>27.00</td> <td>1.50</td> " + old
+    assert macro.update_cpi(date(2026, 12, 4), *cpi_files, get=lambda url, **_: page(200, new)) is True
     assert lines(caplog, "core.market.macro") == []
