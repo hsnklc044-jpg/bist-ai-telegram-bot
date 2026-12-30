@@ -39,7 +39,7 @@ class Updater:
         monkeypatch.setattr(g, "PROJECT", project)
         monkeypatch.setattr(g, "HOME", tmp)
         monkeypatch.setattr(g, "AUTO", tmp / "otomasyon")
-        monkeypatch.setattr(g, "report_window", lambda now: False)
+        monkeypatch.setattr(g, "closed_hour", lambda now, start=True: None)  # S140: the real clock never decides
         monkeypatch.setattr(g, "with_network", self.ask)
         monkeypatch.setattr(g, "fetch", lambda url: b'__version__ = "1.0.0"\n')
         monkeypatch.setattr(g, "notify", self.notify)

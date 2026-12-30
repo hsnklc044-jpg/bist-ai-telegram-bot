@@ -8,8 +8,12 @@ moved by fast-forward to the green commit (never another branch, never over loca
 rollback = back to the old commit); an unpacked folder is updated by copying as before.
 18:00–20:00 it waits for the daily report. Steps, each one a
 gate (a failure stops before the live folder changes):
+0. S140: no install in the session (09:40-18:15 on a session day), 18:00-20:00 or in the 23:40 run
+   (scripts/kurulum_kurali.py, shared with the release gate); asked again after step 5.
 1. The newest commit of the branch whose CI run succeeded (GitHub API); its version must be
    newer than the installed one, else nothing to do. A red or running CI is never installed.
+   S140: the release gate must have recorded exactly this commit (cikti/kapi_onay.jsonl of the
+   tools folder); without the record nothing is installed and the owner is told once.
    A git clone is checked and fetched here, while the bot runs: right branch, clean tree,
    git fetch, and the green commit must be a fast-forward of HEAD (KUSURLAR S159, 08.12.2026:
    the bot was stopped 6 min 36 s for a fetch that failed). Only then can step 7 stop the bot.
@@ -49,8 +53,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # this folder: loaded by path in the tests
+import kurulum_kurali as kural  # noqa: E402
+from kurulum_kurali import report_window  # noqa: E402
 
 PROJECT = Path(__file__).resolve().parents[1]  # the folder this script is in (04.11: QuantBIST-yeni, a git clone)
 HOME = PROJECT.parent
@@ -313,10 +321,58 @@ def locks_differ(a: Path, b: Path) -> bool:
     return lines(a) != lines(b)
 
 
-def report_window(now: datetime) -> bool:
-    """18:00–19:59: the daily report runs; the bot is not restarted under it."""
+def session_day(day: date) -> bool:
+    """The project's calendar; when it cannot be read every weekday counts as a session day, so the session stays
+    closed and the weekend open (a broken release is repaired at the weekend)."""
 
-    return 18 <= now.hour < 20
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.append(root)
+    try:
+        from core.market.calendar import is_session_day
+
+        return is_session_day(day)
+    except Exception as exc:  # noqa: BLE001 - never stops the updater
+        log(f"takvim okunamadı ({type(exc).__name__}: {exc}); hafta içi seans günü sayıldı")
+        return day.weekday() < 5
+
+
+def closed_hour(now: datetime, start: bool = True) -> str | None:
+    """S140: why no install may run now, or None. `start`: a run that begins (the 23:40 run is closed); after the
+    trial copy a 22:40 run may still finish after 23:00."""
+
+    if report_window(now):
+        return "rapor saati (18:00–20:00)"
+    ok, why = (kural.window_ok if start else kural.hours_ok)(now, session_day(now.date()))
+    return None if ok else why
+
+
+INSTALL_TIME = timedelta(minutes=5)  # packages, snapshot, stop, merge and the 45 s wait of start_bot
+
+
+def approval_record() -> Path:
+    """Where the release gate leaves its record (read at call time: HOME may differ in tests)."""
+
+    return kural.approval_record(HOME / "QuantBIST-araclar" / "cikti")
+
+
+def gate_approved(sha: str) -> bool:
+    return kural.approved(approval_record(), sha)
+
+
+UNAPPROVED_NAME = "onaysiz_surum.json"  # S140: the commit without the gate's record the owner was told about
+
+
+def told_unapproved(sha: str) -> bool:
+    try:
+        return json.loads((AUTO / UNAPPROVED_NAME).read_text(encoding="utf-8")).get("sha") == sha
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def remember_unapproved(sha: str) -> None:
+    record = {"sha": sha, "zaman": f"{datetime.now():%Y-%m-%d %H:%M}"}
+    (AUTO / UNAPPROVED_NAME).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
 
 def prepare_git(project: Path, sha: str, run=None) -> tuple[str, str | None]:
@@ -520,6 +576,7 @@ def _main(argv: list[str]) -> int:
     stamp = f"{datetime.now():%Y%m%d-%H%M}"
     (AUTO / "logs").mkdir(parents=True, exist_ok=True)
     summary = "bilinmiyor"
+    unapproved = None
     code = 1
     try:
         if restart:  # B-041: the watchdog; a manual --no-restart run (and the tests) never starts the bot
@@ -530,8 +587,9 @@ def _main(argv: list[str]) -> int:
                 log(f"bekçi çalışamadı: {exc}")
             if note:
                 notify(note)
-        if report_window(datetime.now()):
-            summary = "BEKLİYOR: rapor saati (18:00–20:00); bir sonraki çalışmada denenecek."
+        why = closed_hour(datetime.now())
+        if why:
+            summary = f"BEKLİYOR: {why}; bir sonraki çalışmada denenecek."
             code = 0
             return code
         installed = version_of((PROJECT / "core" / "__init__.py").read_text(encoding="utf-8"))
@@ -555,6 +613,16 @@ def _main(argv: list[str]) -> int:
         if not newer(latest, installed):
             summary = f"GÜNCEL: v{installed} kurulu, yeni sürüm yok."
             code = 0
+            return code
+        if not gate_approved(sha):  # S140: before the backup, the download and the stop; the bot is never touched
+            if told_unapproved(sha):
+                summary = (f"ATLANDI: v{latest} ({sha[:7]}) için kapı onayı yok ve bildirildi; onay kaydı ya da yeni bir "
+                           f"yeşil commit bekleniyor. v{installed} çalışıyor.")
+                code = 0
+                return code
+            unapproved = sha
+            summary = (f"KURULMADI: v{latest} ({sha[:7]}) sürüm kapısından geçmemiş, onay kaydı yok "
+                       f"({approval_record()}). v{installed} çalışmaya devam ediyor.")
             return code
         if failed_before(sha):
             summary = (f"ATLANDI: v{latest} ({sha[:7]}) deneme kopyasında daha önce başarısız oldu ve bildirildi; "
@@ -620,6 +688,13 @@ def _main(argv: list[str]) -> int:
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 
+        # S140: the trial copy takes minutes; a run that began late must not stop the bot in the session
+        why = closed_hour(datetime.now(), start=False) or closed_hour(datetime.now() + INSTALL_TIME, start=False)
+        if why:
+            summary = f"BEKLİYOR: v{latest} deneme kopyasından geçti ama {why}; sonraki uygun çalışmada kurulacak."
+            code = 0
+            return code
+
         if packages_changed:
             pip = run([str(PYTHON), "-m", "pip", "install", "-q", "-r", str(src / "requirements.lock")], cwd=PROJECT, timeout=1800)
             if pip.returncode != 0:
@@ -675,11 +750,14 @@ def _main(argv: list[str]) -> int:
             log(f"{kind} sürüyor ve sahibe daha önce bildirildi; Telegram'a yeniden gönderilmedi (S75)")
         (AUTO / "logs" / f"guncelle_{stamp}.log").write_text("\n".join(LOG) + "\n", encoding="utf-8")
         print("ÖZET: " + summary)
-        if should_notify(summary) and not repeat and notify(summary) and kind:
+        if should_notify(summary) and not repeat and notify(summary) and (kind or unapproved):
             try:
-                remember_refusal(kind)
+                if kind:
+                    remember_refusal(kind)
+                else:
+                    remember_unapproved(unapproved)
             except OSError as exc:
-                print(f"GitHub reddi kaydı yazılamadı ({exc}); bir sonraki çalışma yeniden bildirir.")
+                print(f"bildirim kaydı yazılamadı ({exc}); bir sonraki çalışma yeniden bildirir.")
 
 
 if __name__ == "__main__":

@@ -50,7 +50,8 @@ class Updater:
         monkeypatch.setattr(g, "PROJECT", self.project)
         monkeypatch.setattr(g, "HOME", tmp)
         monkeypatch.setattr(g, "AUTO", tmp / "otomasyon")
-        monkeypatch.setattr(g, "report_window", lambda now: False)
+        monkeypatch.setattr(g, "closed_hour", lambda now, start=True: None)  # S140: the real clock never decides
+        monkeypatch.setattr(g, "gate_approved", lambda sha: True)  # S140: the gate recorded the commit
         monkeypatch.setattr(g, "watch_bot", lambda: None)  # B-041's watchdog: the bot runs
         monkeypatch.setattr(g, "with_network", lambda fn, sleep=None: SHA)
         monkeypatch.setattr(g, "fetch", self.fetch)
