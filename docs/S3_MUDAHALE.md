@@ -22,6 +22,13 @@ Bu belge yeni bir ölçüt ya da eşik koymaz. Tanım K-93 (6)'dır; oturum açm
 | 6 | **Pil ve güç** | Uyku AC ve DC'de "hiç" (`powercfg STANDBYIDLE` 0). Bot görevi pilde durmaz. 04.11 21:48–05.11 07:58 kalp atışı boşluğu var (610 dk) | Elektrik kesintisi tanım gereği müdahale değildir, SLO'ya yazılır. Kapının 8. satırı pilde kurulumu erteler | Kesintiden sonra bilgisayarı açmak ve oturum açmak 1. satırla aynı sorudur | 1. satırdaki karar burayı da kapsar |
 | 7 | **Elle dosya düzenleme** | 03.11'de canlı kurulum elle taşındı; sayaç bu yüzden 04.11'de başladı | CLAUDE.md: canlı klasöre elle dosya yazılmaz, her şey `surum-kapisi`'nden geçer. Canlı klasörde beklenmeyen değişiklik otomatik fren koyar | `.env` düzenlemesi, Excel'de defter düzeltmesi ya da yarım satır silme (OPERATIONS §8) birer müdahaledir | 12.12'ye kadar `.env` ve canlı dosyalar değişmez (gündüz kuralı ile aynı) |
 
+**Satır 4 notu (30.12.2026): bekçinin botu yeniden başlatması müdahale sayılır mı? Karar yok.** Yazılı kayıtlar bu durumu adıyla karara bağlamıyor:
+- K-93 (6) tanımı: "çalışan sistemin sürmesi için kullanıcının elle yaptığı onarım, kurulum, dosya düzenleme ya da yeniden başlatma".
+- K-105: "S3 müdahalesi: Office kurulumu için yeniden başlatma ve oturum açma". Sahibin kendi yeniden başlatmasını anlatır; bekçiden söz etmez.
+- MATURITY S3 satırı: "08.12 20:46:59 güncelleyicinin kendi yeniden başlatması otomasyondur". Kurulum sırasındaki yeniden başlatmadır, ölen botu bekçinin açması değildir.
+
+Bu belge yeni kural koymaz; soru 30.12.2026'da koordinatöre bildirildi.
+
 ## Karar K-96 (18.11.2026): oturum açmak müdahaledir
 - Kullanıcı kararı Claude'a bıraktı. Koordinatör oturumu K-96'yı yazdı (`claude/k96-s3-oturum-acma` b2817f2).
 - Gerekçe: 12.11'de bot, kullanıcının elle yaptığı bir işlemle geri geldi. Elektrik ya da ağ kesintisinde sistem kendi kendine döner, burada dönmedi. Tanımı lehe yorumlamak ölçütü sonradan gevşetmek olurdu.
