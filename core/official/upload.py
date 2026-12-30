@@ -61,7 +61,7 @@ MAX_RATIO = 100  # unpacked / packed size of one zip member; a CSV file packs ab
 MAX_MEMBERS = 50  # zip entries; a month's files are a handful
 MAX_CODES = 10_000  # shares in one day; the exchange has about 600
 FIRST_YEAR = 1986  # Borsa İstanbul's first trading year; the DataStore files start in 1988
-REASON_LIMIT = 300  # characters of a refusal reason in the chat (the importer lists every unknown column)
+REASON_LIMIT = 300  # characters of a refusal reason, chat and log (the importer lists every unknown column)
 STALE_TEMP = 3600  # seconds: an older .gelen-*.tmp in an inbox folder was left by a power cut (a save takes seconds)
 DOWNLOAD_PREFIX, _SCRATCH_PREFIX = "quantbist-belge-", "quantbist-veri-"  # folders in the system's temporary folder
 MIN_FREE = 1_000_000_000  # free bytes: one document needs at most MAX_TOTAL twice (unpacked, then the copy)
@@ -225,7 +225,8 @@ def _space_problem() -> str:
 def _from_zip(path: Path, scratch: Path, today: date, result: Result) -> None:
     try:
         archive = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError, ValueError, EOFError):
+    except Exception as exc:  # noqa: BLE001 - damaged bytes also give NotImplementedError ("version needed")
+        logger.info("Zip could not be opened | %s", type(exc).__name__)
         result.refused = "zip açılamadı"
         return
     with archive:
@@ -502,7 +503,10 @@ def _place(source: Path, target: Path) -> str:
         if not _link(Path(temp), target):
             return _compare(source, target)
     finally:
-        Path(temp).unlink(missing_ok=True)  # after the link the target keeps the data
+        try:
+            Path(temp).unlink(missing_ok=True)  # after the link the target keeps the data
+        except OSError as exc:  # e.g. held by a virus scanner: the file is saved all the same, _sweep_all takes this
+            logger.warning("Temporary file could not be removed | %s | %s", temp, exc)
     return SAVED
 
 
@@ -535,9 +539,11 @@ def _compare(source: Path, target: Path) -> str:
 
 def _log(result: Result) -> None:
     if result.refused:
-        logger.info("Official file sent to the bot refused | %s | %s", shown(result.document), result.refused)
+        logger.info("Official file sent to the bot refused | %s | %s", shown(result.document),
+                    shown(result.refused, REASON_LIMIT))
     for o in result.outcomes:
-        logger.info("Official file sent to the bot | %s | %s | %s", shown(o.name), o.status, o.target or o.reason)
+        logger.info("Official file sent to the bot | %s | %s | %s", shown(o.name), o.status,
+                    o.target or shown(o.reason, REASON_LIMIT))
 
 
 def message(result: Result) -> str:
@@ -565,7 +571,7 @@ def message(result: Result) -> str:
             lines.append(f"⚠️ {shown(o.name)}: {shown(o.reason, REASON_LIMIT)}")
         elif o.status == SKIPPED:
             lines.append(f"• {shown(o.name)} atlandı: {shown(o.reason, REASON_LIMIT)}")
-        else:  # the whole reason stays in the log
+        else:
             lines.append(f"❌ {shown(o.name)}: {shown(o.reason, REASON_LIMIT)}")
     if saved:
         lines.append(f"İçe aktarma gece {prices.IMPORT_AT:%H:%M}'da çalışır.")
