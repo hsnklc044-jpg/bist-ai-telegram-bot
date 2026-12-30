@@ -504,19 +504,21 @@ async def otonom_summary_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
     from core import otonom
 
+    now, built = now_istanbul(), True
     try:
-        now = now_istanbul()
         text = await asyncio.to_thread(otonom.build_summary, now)
-    except Exception:  # noqa: BLE001 - a summary never stops the bot
+    except Exception as exc:  # noqa: BLE001 - a summary never stops the bot, nor the S4 decision below (S226)
         logger.exception("Autonomous summary failed")
-        return
+        built = False
+        text = f"⚠️ {now:%d.%m} robot özeti hazırlanamadı ({type(exc).__name__}); ayrıntı log dosyasında."
     if now.weekday() == 5:  # K-93 (3), (7): the Saturday row of the weekly series
         try:
             text += "\n" + "\n".join(await asyncio.to_thread(_weekly_series_lines, now))
         except Exception:  # noqa: BLE001 - the series never stops the summary
             logger.exception("Weekly SLO series could not be written")
     try:
-        otonom.save_weekly(now, text)
+        if built:  # the week's table is never a text without its table
+            otonom.save_weekly(now, text)
     except OSError:
         logger.exception("Weekly SLO table could not be written")
     problems = None

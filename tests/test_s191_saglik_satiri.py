@@ -547,7 +547,9 @@ def test_a_summary_that_crashes_leaves_no_file_of_today(healthy, monkeypatch):
 
     monkeypatch.setattr(otonom, "summary_text", fail)
     sent = []
-    assert job(monkeypatch, sent) == [] and sent == []
+    assert job(monkeypatch, sent)  # S226: the S4 step runs all the same
+    [(text, file_there)] = sent
+    assert "özeti hazırlanamadı" in text and "Sağlık" not in text and not file_there
     assert not saglik_satiri.STATE_FILE.exists()
 
 

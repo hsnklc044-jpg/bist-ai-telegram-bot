@@ -38,3 +38,5 @@ sarma; geçmiş yeniden yazılmaz), hangi dalın sorun çıkardığını dallar�
 KRİTİK SLO, canlı klasörde beklenmeyen değişiklik, güncelleyicinin üst üste 2 başarısız çalışması ya da aynı hatayı
 iki kez düzeltememek otomatik frendir: `cikti\otonom_dur.flag` yaz, dur, kullanıcıya tek paragraf yaz. Fren
 bayrağını yalnız kullanıcı kaldırır.
+
+Geri alma paketi daha YÜKSEK bir sürüm numarası taşır (`pyproject.toml`, `core/__init__.py`, `CHANGELOG.md`); eşit ya da düşük sürümü güncelleyici "GÜNCEL" sayar ve kurmaz. Tam test, CI ve kapı aynen geçerlidir.
