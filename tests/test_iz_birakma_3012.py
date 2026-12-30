@@ -12,6 +12,7 @@ What reaches the log from a network failure or from a message's own copy is the 
 text can hold an address with a key, or the message itself.
 """
 
+import asyncio
 import logging
 import os
 import subprocess
@@ -22,8 +23,9 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from telegram.error import Conflict, NetworkError
 
-from bot import analysis
+from bot import analysis, handlers
 from core.infrastructure import outbox
 from core.market import macro
 from core.screen import command
@@ -190,7 +192,6 @@ def test_s148_a_month_not_published_yet_and_a_new_month_leave_no_line(caplog, cp
 # A child process with its own TZ: Windows has no time.tzset, but its C library reads TZ at the start.
 # 1798610405 = 30.12.2026 06:00:05 UTC = 09:00:05 in Istanbul.
 CHILD = """
-import sys
 from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
@@ -217,3 +218,51 @@ def test_s150_the_provenance_record_says_istanbul_time_on_every_machine(tz, loca
     assert out.returncode == 0, out.stderr
     assert f"yerel {local}" in out.stdout  # the simulated machine clock is really in force
     assert "kaynak 'Yahoo 1h, period=1y, indirildi 30.12.2026 09:00:05'" in out.stdout
+
+
+# --- S195 ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(handlers, "_conflict_reported", False, raising=False)
+    monkeypatch.setattr(handlers, "_conflict_reported_at", None, raising=False)
+    monkeypatch.setattr(handlers, "_network_reported_at", None)
+    monkeypatch.setattr(handlers.time, "monotonic", lambda: now[0])
+    return now
+
+
+def fail(error) -> None:
+    asyncio.run(handlers.on_error(None, SimpleNamespace(error=error)))
+
+
+def conflicts(caplog) -> list[logging.LogRecord]:
+    return [r for r in lines(caplog, "bot.handlers") if "aynı anda iki bot" in r.getMessage()]
+
+
+def test_s195_a_conflict_that_lasts_is_one_error_per_ten_minutes(caplog, clock):
+    for _ in range(360):  # half an hour, one refusal every 5 seconds
+        fail(Conflict("terminated by other getUpdates request"))
+        clock[0] += 5
+    assert [r.levelno for r in conflicts(caplog)] == [logging.ERROR] * 3  # 0, 10 and 20 minutes
+
+
+def test_s195_a_conflict_that_comes_back_later_is_written_again(caplog, clock):
+    fail(Conflict("terminated by other getUpdates request"))
+    clock[0] += 5
+    fail(Conflict("terminated by other getUpdates request"))
+    assert len(conflicts(caplog)) == 1
+    clock[0] += 7200
+    fail(Conflict("terminated by other getUpdates request"))
+    assert [r.levelno for r in conflicts(caplog)] == [logging.ERROR] * 2
+    assert all(r.exc_info is None for r in conflicts(caplog))
+
+
+def test_s195_an_outage_and_a_conflict_do_not_hide_each_other(caplog, clock):
+    fail(NetworkError("getaddrinfo failed"))
+    clock[0] += 5
+    fail(Conflict("terminated by other getUpdates request"))
+    clock[0] += 5
+    fail(NetworkError("getaddrinfo failed"))
+    assert [r.levelno for r in lines(caplog, "bot.handlers")] == [logging.WARNING, logging.ERROR]
