@@ -13,8 +13,16 @@ indices.INBOX/YYYYMM). Written before the code: red first.
   the old file."""
 
 import asyncio
+import errno
 import io
 import logging
+import os
+import shutil
+import stat
+import struct
+import tempfile
+import threading
+import time
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -117,8 +125,8 @@ class FakeBot:
         return File()
 
 
-def deliver(name, data, chat=OWNER, user=OWNER, kind="private", size=None, bot=None):
-    """A document message through the bot's handler; the replies and the fake bot."""
+def deliver(name, data, chat=OWNER, user=OWNER, kind="private", size=None, bot=None, allowed=0):
+    """A document message through the bot's handler (`allowed`: USER_ID); the replies and the fake bot."""
 
     from bot.documents import document_handler
 
@@ -133,7 +141,7 @@ def deliver(name, data, chat=OWNER, user=OWNER, kind="private", size=None, bot=N
                              effective_chat=SimpleNamespace(id=chat, type=kind),
                              effective_user=SimpleNamespace(id=user))
     bot = bot or FakeBot(data)
-    asyncio.run(document_handler(OWNER)(update, SimpleNamespace(bot=bot)))
+    asyncio.run(document_handler(OWNER, *([allowed] if allowed else []))(update, SimpleNamespace(bot=bot)))
     return replies, bot
 
 
@@ -171,6 +179,14 @@ class TestOwnerOnly:
         documents = [h for h in added if isinstance(h, MessageHandler)]
         assert len(documents) == 1
         assert documents[0].callback.owner_id == 777
+        assert documents[0].callback.user_id == 555
+
+    def test_user_id_holds_for_documents_as_for_the_commands(self, inbox):
+        # USER_ID (settings.user_id) names the only user the commands answer; a document is no way around it
+        replies, bot = deliver(PRICE, price_csv(), allowed=555)
+        assert replies == [] and bot.asked == [] and files_in(inbox.root) == []
+        replies, _ = deliver(PRICE, price_csv(), allowed=OWNER)
+        assert replies[0].startswith("Dosya alındı")
 
     def test_a_slow_download_never_holds_the_commands(self):
         # merkez 09.12.2026: with the default block=True every command, /panik too, waits for a 20 MB download
@@ -288,9 +304,6 @@ class TestSaved:
     def test_a_temporary_file_a_power_cut_left_is_cleared_and_a_fresh_one_kept(self, inbox, tmp_path):
         # merkez 09.12.2026: a power cut between the copy and the link leaves .gelen-*.tmp in the inbox. A fresh one
         # may be another upload in progress (the handler does not block), so only an old one goes.
-        import os
-        import time
-
         from core.official import upload
 
         inbox.prices.mkdir(parents=True)
@@ -503,3 +516,190 @@ class TestOneFileAMonth:
             result = send(tmp_path, name, data)
             assert statuses(result) == [upload.REFUSED] and "11.2015" in result.outcomes[0].reason
         assert files_in(inbox.root) == []
+
+
+class TestUploadSafety:
+    """Z47 security review (30.12.2026): what a bad document, a full disk, a power cut or two documents at once can do."""
+
+    @pytest.mark.parametrize("name", ["PP_GUNSONUFIYATHACIM.M.\u0662\u0660\u0662\u0666\u0661\u0661.csv",  # Arabic digits
+                                      "PP_GUN\u017fONUFIYATHACIM.M.202611.csv",  # long s: upper() makes it an S
+                                      "PP_GUNSONUF\u0131YATHACIM.M.202611.csv",  # dotless i: upper() makes it an I
+                                      "PP_GUNSONUFIYATHACIM.M.202611.csv.", "PP_GUNSONUFIYATHACIM.M.202611.csv:x",
+                                      "PP_GUNSONUFIYATHACIM.M.202611.csv\n", "..\\" + PRICE, "C:" + PRICE])
+    def test_a_look_alike_name_is_not_the_name(self, inbox, name):
+        replies, bot = deliver(name, price_csv())
+        assert bot.asked == [] and replies[0].startswith("Dosya kaydedilmedi")
+        assert files_in(inbox.root) == []
+
+    def test_the_answer_shows_no_control_or_direction_character(self, inbox):
+        replies, _ = deliver("gizli\u202evsc.exe\n2. satır", b"x")
+        assert "\u202e" not in replies[0] and "gizli?vsc.exe?2. satır" in replies[0]
+
+    def test_a_month_folder_in_other_digits_refuses_the_zip(self, inbox, tmp_path):
+        folder = "".join(chr(0x660 + int(c)) for c in "202611")
+        assert "klasör" in send(tmp_path, "veri.zip", zipped({f"{folder}/{INDEX}": index_csv()})).refused
+        assert files_in(inbox.root) == []
+
+    def test_too_many_entries_refuse_the_zip(self, inbox, tmp_path):
+        from core.official import upload
+
+        members = {f"{i}.txt": b"x" for i in range(upload.MAX_MEMBERS)} | {PRICE: price_csv()}
+        assert "çok fazla dosya" in send(tmp_path, "veri.zip", zipped(members)).refused
+        assert files_in(inbox.root) == []
+
+    def test_a_member_that_lies_about_its_size_is_refused(self, inbox, tmp_path):
+        from core.official import upload
+
+        raw = bytearray(zipped({PRICE: price_csv()}))
+        with zipfile.ZipFile(io.BytesIO(bytes(raw))) as zf:
+            struct.pack_into("<L", raw, zf.start_dir + 24, 100)  # central directory: the unpacked size
+        assert statuses(send(tmp_path, "veri.zip", bytes(raw))) == [upload.REFUSED]
+        assert files_in(inbox.root) == []
+
+    @pytest.mark.parametrize("method", [zipfile.ZIP_LZMA, zipfile.ZIP_BZIP2])
+    def test_only_the_usual_compression_is_unpacked(self, inbox, tmp_path, method):
+        # an LZMA member names its own dictionary size (memory taken before the first byte); phones and Windows
+        # write deflate
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", method) as zf:
+            zf.writestr(PRICE, price_csv())
+        assert "sıkıştırma" in send(tmp_path, "veri.zip", buffer.getvalue()).refused
+        assert files_in(inbox.root) == []
+
+    def test_a_symbolic_link_in_a_zip_is_never_made(self, inbox, tmp_path):
+        from core.official import upload
+
+        link = zipfile.ZipInfo(PRICE)
+        link.create_system, link.external_attr = 3, (stat.S_IFLNK | 0o777) << 16
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            zf.writestr(link, "../../market.db")
+        assert statuses(send(tmp_path, "veri.zip", buffer.getvalue())) == [upload.REFUSED]
+        assert files_in(inbox.root) == []
+
+    def test_apples_extra_folder_is_ignored_but_its_paths_are_checked(self, inbox, tmp_path):
+        # Apple's zip tool adds __MACOSX/._<name> beside the file; the documented way is "Sıkıştır" on the phone
+        from core.official import upload
+
+        extra = {f"__MACOSX/._{PRICE}": b"\0\5\x16\7", f"__MACOSX/202611/._{INDEX}": b"\0\5\x16\7"}
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv(), **extra}))
+        assert statuses(result) == [upload.SAVED]
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+        assert send(tmp_path, "veri.zip", zipped({"__MACOSX/../../x": b"x", PRICE: price_csv()})).refused
+
+    def test_a_nearly_full_disk_refuses_before_anything_is_written(self, inbox, tmp_path, monkeypatch):
+        from core.official import upload
+
+        usage = shutil.disk_usage(tmp_path)
+        monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=upload.MIN_FREE - 1))
+        result = send(tmp_path, "veri.zip", zipped({PRICE: price_csv()}))
+        assert "diskte" in result.refused and result.outcomes == []
+        assert not inbox.root.exists()
+
+    def test_a_disk_that_fills_while_saving_leaves_nothing(self, inbox, tmp_path):
+        from core.official import upload
+
+        with mock.patch.object(upload.shutil, "copyfileobj", side_effect=OSError(errno.ENOSPC, "disk full")):
+            result = send(tmp_path, PRICE, price_csv())
+        assert statuses(result) == [upload.REFUSED] and "yazılamadı" in result.outcomes[0].reason
+        assert files_in(inbox.root) == []
+
+    def test_what_a_power_cut_left_is_cleared_everywhere(self, inbox, tmp_path, monkeypatch):
+        # the inbox sweep looked only at the target's own folder; the temporary folders (up to 20 MB downloaded, 200 MB
+        # unpacked) were never looked at
+        temp = tmp_path / "temp"
+        temp.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(temp))
+        old = time.time() - 7200
+        other_month = inbox.indices / "202610"
+        other_month.mkdir(parents=True)
+        (other_month / ".gelen-eski.tmp").write_bytes(b"yarim")
+        os.utime(other_month / ".gelen-eski.tmp", (old, old))
+        for name, stamp in (("quantbist-belge-eski", old), ("quantbist-veri-eski", old), ("quantbist-veri-yeni", None),
+                            ("baska-eski", old)):
+            (temp / name).mkdir()
+            (temp / name / "belge").write_bytes(b"yarim")
+            if stamp:
+                os.utime(temp / name, (stamp, stamp))
+        send(tmp_path, PRICE, price_csv())
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+        assert sorted(p.name for p in temp.iterdir()) == ["baska-eski", "quantbist-veri-yeni"]
+
+    def test_without_hard_links_a_file_is_still_never_replaced(self, inbox, tmp_path):
+        from core.official import upload
+
+        with mock.patch.object(upload.os, "link", side_effect=OSError(errno.ENOTSUP, "no hard links")):
+            assert statuses(send(tmp_path, PRICE, price_csv())) == [upload.SAVED]
+            assert statuses(send(tmp_path, PRICE, price_csv(codes=("AKBNK",)))) == [upload.DIFFERENT]
+        assert (inbox.prices / PRICE).read_bytes() == price_csv()
+        assert files_in(inbox.root) == [f"bist/{PRICE}"]
+
+    @pytest.mark.parametrize("second", [INDEX, OTHER_INDEX])
+    def test_two_uploads_of_a_month_at_once_save_one(self, inbox, tmp_path, second):
+        from core.official import upload
+
+        both, link, results = threading.Barrier(2), upload._link, []
+
+        def slow_link(temp, target):  # both uploads have looked at the folder before either saves
+            try:
+                both.wait(timeout=1)
+            except threading.BrokenBarrierError:
+                pass
+            return link(temp, target)
+
+        def run(name, days):
+            path = tmp_path / f"belge-{days[-1]}"
+            path.write_bytes(index_csv(days=days))
+            results.extend(statuses(upload.save_document(path, name, today=TODAY)))
+
+        with mock.patch.object(upload, "_link", slow_link):
+            threads = [threading.Thread(target=run, args=a) for a in ((INDEX, (2, 3)), (second, (2, 3, 4)))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+        assert len(results) == 2 and results.count(upload.SAVED) == 1
+        assert len(files_in(inbox.root)) == 1
+
+    def test_documents_are_taken_one_after_another(self, inbox):
+        # a month's file is 50 MB of text in memory while it is checked: a year of files at once would fill it, and
+        # the threads the evening report uses too
+        from bot.documents import document_handler
+        from core.official import upload
+
+        now, most = [], []
+
+        class SlowBot(FakeBot):
+            async def get_file(self, file_id, **kwargs):
+                now.append(file_id)
+                most.append(len(now))
+                await asyncio.sleep(0.02)
+                return await super().get_file(file_id, **kwargs)
+
+        async def reply_text(text, **kwargs):
+            now.pop()
+
+        def update():
+            document = SimpleNamespace(file_name=PRICE, file_id="b", file_size=10)
+            return SimpleNamespace(effective_message=SimpleNamespace(document=document, reply_text=reply_text),
+                                   effective_chat=SimpleNamespace(id=OWNER, type="private"),
+                                   effective_user=SimpleNamespace(id=OWNER))
+
+        async def together():
+            handler, context = document_handler(OWNER), SimpleNamespace(bot=SlowBot(price_csv()))
+            await asyncio.gather(*(handler(update(), context) for _ in range(3)))
+
+        with mock.patch.object(upload, "save_document", return_value=upload.Result(PRICE, refused="deneme")):
+            asyncio.run(together())
+        assert most == [1, 1, 1]
+
+    def test_rows_the_importer_will_drop_are_said(self, inbox, tmp_path):
+        # S106 (03.12.2026): the readers do not keep a row with a bad price; the owner hears it before the night
+        from core.official import upload
+
+        day = "2026-11-02"
+        rows = [price_row(day, "THYAO.E", close="10"), price_row(day, "GARAN.E", close="-5")]
+        data = ("\r\n".join([PRICE_HEAD, PRICE_HEAD_EN, *rows]) + "\r\n").encode("utf-8")
+        result = send(tmp_path, PRICE, data)
+        assert statuses(result) == [upload.SAVED]
+        assert "1 hisse-gün; 1 satır geçersiz" in upload.message(result)
