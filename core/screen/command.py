@@ -16,10 +16,12 @@ from pathlib import Path
 
 from core.config.paths import SCREENS_FILE
 from core.infrastructure.csvfiles import open_append, read_rows
+from core.infrastructure.logger import get_logger
 from core.screen import card as C
 from core.screen import engine, universe
 from core.screen.language import ScreenError, normalize, parse
 
+logger = get_logger(__name__)
 SOURCE = "tara"
 MAX_ROWS = 15
 MAX_SAVED = 20
@@ -243,7 +245,8 @@ def explain_text(words: list[str], chat_id=None, live=None, history_data=None, s
     text = " ".join(words[1:])
     try:
         saved = load_saved(saved_path)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - as in resolve()
+        logger.warning("Saved screens could not be read", exc_info=True)
         saved = {}
     text = saved.get(normalize(text), text)
     try:
@@ -443,6 +446,7 @@ def resolve(words: list[str], chat_id=None, saved_path=None):
     try:
         saved = load_saved(saved_path)
     except Exception:  # noqa: BLE001 - a damaged saved file must not stop a plain /tara
+        logger.warning("Saved screens could not be read", exc_info=True)
         saved = {}
     if not text:
         return None, help_text(saved)
@@ -489,8 +493,6 @@ def screen_text(words: list[str], chat_id=None, live=None, history_data=None, si
     """The whole answer in one go (the bot uses resolve / screen_list / finish to send the card
     later when it takes long)."""
 
-    from core.infrastructure.logger import get_logger
-
     query, answer = resolve(words, chat_id, saved_path)
     if query is None:
         return answer
@@ -502,7 +504,7 @@ def screen_text(words: list[str], chat_id=None, live=None, history_data=None, si
         else:
             history = C.cached_history(query, _history_data)
     except Exception:  # noqa: BLE001 - the list still goes out
-        get_logger(__name__).exception("History card failed")
+        logger.exception("History card failed")
         history = None
     return finish(query, chat_id, result, trials, history, now, signal_path)
 
@@ -526,6 +528,7 @@ def screen_list(query, chat_id=None, live=None, suspects=None):
     try:
         trials = C.record_trial(chat_id if chat_id is not None else 0, query.text)
     except Exception:  # noqa: BLE001 - the count is a warning, never a reason to fail
+        logger.warning("Screen trial could not be counted", exc_info=True)
         trials = None
     return result, trials
 

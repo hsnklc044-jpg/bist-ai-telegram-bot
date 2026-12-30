@@ -151,6 +151,7 @@ def _level_block(symbol: str, k: int | None) -> str:
     try:
         return levels_text(symbol, adjusted_bars(symbol), k=k)
     except Exception:  # noqa: BLE001
+        logger.warning("Level block failed for %s", symbol, exc_info=True)
         return ""
 
 

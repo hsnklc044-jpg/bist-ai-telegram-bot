@@ -379,7 +379,9 @@ def second_source_check(rates: pd.Series, today: date | None = None, fetch=None,
 
             fetch = _second_fetch or get_provider().fetch  # the store's provider (Yahoo on the PC)
         yahoo = fetch(["USDTRY=X"], start).get("USDTRY=X")
-    except Exception:  # noqa: BLE001 - a second source never stops anything
+    except Exception as exc:  # noqa: BLE001 - a second source never stops anything
+        # S146: the type only, a network error's text can hold the address asked
+        logger.warning("USD/TRY second source failed | %s", type(exc).__name__)
         return None
     if yahoo is None or yahoo.empty:
         return None

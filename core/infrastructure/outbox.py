@@ -8,13 +8,14 @@ per message with zaman, kaynak (bot / günlük rapor / robot özeti / güncelley
 - Token, chat_id and monitoring addresses never reach the file (scrubbed, tested).
 - The file only grows. Lines older than ARCHIVE_DAYS move to a monthly archive telegram_giden_YYYY-MM.jsonl (by
   the message's month), never deleted; the archive is appended to.
-- Recording never stops a message: any error here is swallowed.
+- Recording never stops a message: an error here is one WARNING line (S146), nothing more.
 """
 
 from __future__ import annotations
 
 import contextvars
 import json
+import logging
 import os
 import re
 from contextlib import contextmanager
@@ -23,6 +24,7 @@ from pathlib import Path
 
 from core.config.paths import LOG_DIR
 
+logger = logging.getLogger(__name__)  # not logger.get_logger: core.infrastructure.logger imports this module
 OUTBOX_FILE = LOG_DIR / "telegram_giden.jsonl"
 ARCHIVE_DAYS = 30
 SOURCES = ("bot", "günlük rapor", "robot özeti", "güncelleyici", "sağlık uyarısı")
@@ -89,8 +91,9 @@ def record(kind: str, text: str, ok: bool, now: datetime | None = None, path: Pa
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except Exception:  # noqa: BLE001 - a copy must never stop the message itself
-        pass
+    except Exception as exc:  # noqa: BLE001 - a copy must never stop the message itself
+        # the type only: the exception's own text could hold the message
+        logger.warning("Outgoing message copy not written | %s | %s", kind, type(exc).__name__)
 
 
 def _archive_once(now: datetime, path: Path) -> None:
