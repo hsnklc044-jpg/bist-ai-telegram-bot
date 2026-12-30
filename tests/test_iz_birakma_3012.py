@@ -226,8 +226,7 @@ def test_s150_the_provenance_record_says_istanbul_time_on_every_machine(tz, loca
 @pytest.fixture
 def clock(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(handlers, "_conflict_reported", False, raising=False)
-    monkeypatch.setattr(handlers, "_conflict_reported_at", None, raising=False)
+    monkeypatch.setattr(handlers, "_conflict_reported_at", None)
     monkeypatch.setattr(handlers, "_network_reported_at", None)
     monkeypatch.setattr(handlers.time, "monotonic", lambda: now[0])
     return now

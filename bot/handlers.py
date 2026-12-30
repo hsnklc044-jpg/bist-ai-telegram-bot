@@ -76,7 +76,8 @@ from core.infrastructure.exceptions import PersonalFileError
 from core.infrastructure.logger import get_logger
 
 logger = get_logger(__name__)
-_conflict_reported = False  # a second bot with the same token is reported once per run
+_conflict_reported_at: float | None = None  # a second bot with the same token: once per CONFLICT_REPORT_EVERY
+CONFLICT_REPORT_EVERY = 600  # seconds (S195: once per run hid whether it lasted or came back)
 _network_reported_at: float | None = None  # a polling outage is reported once per NETWORK_REPORT_EVERY
 NETWORK_REPORT_EVERY = 600  # seconds; a job's failure is never held back by it (B-060)
 
@@ -221,9 +222,10 @@ async def on_error(
 
     if isinstance(context.error, Conflict):
         # another process polls with the same token; Telegram repeats this every few seconds
-        global _conflict_reported
-        if not _conflict_reported:
-            _conflict_reported = True
+        global _conflict_reported_at
+        now = time.monotonic()
+        if _conflict_reported_at is None or now - _conflict_reported_at >= CONFLICT_REPORT_EVERY:
+            _conflict_reported_at = now
             logger.error(
                 "Bu token ile aynı anda iki bot çalışıyor; Telegram ikincisini reddediyor. "
                 "Yalnız biri açık kalsın: elle açılan 'python main.py' penceresini kapatın, "

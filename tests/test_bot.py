@@ -111,7 +111,7 @@ class SecondInstanceTest(unittest.TestCase):
         error = Conflict("terminated by other getUpdates request; make sure that only one bot instance is running")
         from unittest import mock
 
-        with mock.patch.object(handlers, "_conflict_reported", False), \
+        with mock.patch.object(handlers, "_conflict_reported_at", None), \
                 self.assertLogs("bot.handlers", level="ERROR") as logs:
             asyncio.run(handlers.on_error(None, SimpleNamespace(error=error)))
             asyncio.run(handlers.on_error(None, SimpleNamespace(error=error)))  # repeats every few seconds
