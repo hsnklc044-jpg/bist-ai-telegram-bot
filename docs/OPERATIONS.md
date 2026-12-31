@@ -52,7 +52,7 @@ Saatler İstanbul saatidir. Görev metniyle çelişirse bu tablo geçerlidir; ç
 | İşlem defteri | `data/ledger.csv` | — | Portföy hesaplanamaz | **Yüksek** (yalnız bu PC'de) | Günlük doğrulamalı yedek, yazmalarda kilit |
 | Sanal emirler | `data/paper_orders.csv` | defter | Bekleyen emir kaybolur | **Yüksek** | Günlük yedek, kilit, çift dolum koruması, v0.28 öncesi kopya |
 | Canlı ölçüm kaydı | `data/signal_log.csv` | rapor | Ölçüm örneklemi bozulur | **Yüksek** (geri üretilemez) | Günlük yedek, bütünlük denetimi |
-| Hesap değeri kaydı | `data/equity_log.csv` | rapor | Hesap geçmişi kaybolur | Orta | Günlük yedek |
+| Hesap değeri kaydı | `data/equity_log.csv`, `data/equity_log_marks.csv` | rapor | Hesap geçmişi kaybolur | Orta | Günlük yedek |
 | Risk uyarı kaydı | `data/alerts_log.csv` | rapor | Uyarı geçmişi kaybolur | Düşük | Günlük yedek |
 | Takip listesi | `data/watchlist.json` | bot | Liste kaybolur | Düşük | Günlük yedek |
 | Yapılandırma | `.env` | — | Bot başlamaz | Token Telegram'dan yeniden alınır | **Yedeklenmez** (gizli bilgi; uzak klasöre açık metin gönderilmez) |

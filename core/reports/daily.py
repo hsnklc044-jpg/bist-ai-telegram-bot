@@ -202,15 +202,17 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
     its end; dividing by the old value alone made a buy day's return explode (validation M14).
     The paper account's value includes its cash, so its trades move nothing in or out.
 
-    A trade typed after a day's record but dated that day is not in that record's value: a record that
-    carries the last ledger id it contains (read_equity) passes such a trade on to the next one. Records
-    without the id count trades by date alone. Dividends and rights always count by date: the price fell on
-    their day whether or not they had been typed.
+    A trade typed after a day's record but dated that day is not in that record's value. A record that carries
+    the last ledger id it contains (read_equity) shows this: such a sale counts at the first record that had it,
+    such a buy counts on its own day and is added at cost to the records that lacked it, so the total ends where
+    a buy typed in time would end. Records without the id count trades by date alone. Dividends and rights always
+    count by date: the price fell on their day whether or not they had been typed.
     """
 
     if len(equity) < 2:
         return pd.Series(1.0, index=equity.index, dtype=float)
     flows = pd.Series(0.0, index=equity.index)
+    values = equity.to_numpy(dtype=float, copy=True)
     if account == "real":
         marks = equity.attrs.get("last_ids", {})
         for e in entries:
@@ -220,13 +222,17 @@ def performance_index(equity: pd.Series, entries, account: str) -> pd.Series:
             row = equity.index.searchsorted(pd.Timestamp(e.date))
             if e.side in ("buy", "sell") and e.id is not None:
                 # the first record on or after the trade date which already had the trade when it was written
+                had_it = row
                 for i in range(row, len(equity)):
                     last_id = marks.get(equity.index[i])
                     if last_id is not None and e.id > last_id:
-                        row = i + 1  # it did not exist yet when record i was written
+                        had_it = i + 1  # it did not exist yet when record i was written
+                if e.side == "buy":
+                    values[row:had_it] -= e.amount  # at cost
+                else:
+                    row = had_it
             if 0 < row < len(equity):
                 flows.iloc[row] += -e.amount
-    values = equity.to_numpy(dtype=float)
     growth = [1.0]
     for i in range(1, len(values)):
         previous, flow = values[i - 1], flows.iloc[i]

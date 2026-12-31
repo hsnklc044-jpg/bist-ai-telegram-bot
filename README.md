@@ -214,7 +214,7 @@ docker compose logs -f                   # çıkmak için Ctrl+C (bot çalışma
 - Cuma raporunun sonunda canlı ölçüm özeti (XU100'e göre ileri getiri ve sanal hesap) yer alır;
   ayrıntı `/performans` komutundadır.
 - **Kişisel kayıtları taşıyın:** bilgisayardaki `data\ledger.csv`, `paper_orders.csv`,
-  `watchlist.json`, `alerts_log.csv`, `signal_log.csv`, `equity_log.csv` dosyalarını sunucudaki
+  `watchlist.json`, `alerts_log.csv`, `signal_log.csv`, `equity_log.csv`, `equity_log_marks.csv` dosyalarını sunucudaki
   `data/` klasörüne kopyalayın (ör. Windows'tan `scp`). `data/` içindeki diğer dosyalar depodan gelir.
 - **Aynı anda tek bot:** sunucu çalışırken bilgisayardaki `python main.py`'yi kapatın ve
   zamanlanmış görevi kaldırın (`scripts\register_daily_task.ps1 -Remove`). İki bot aynı token'la

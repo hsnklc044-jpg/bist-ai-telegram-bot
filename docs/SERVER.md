@@ -60,7 +60,7 @@ PC'de son bir yedek alın, sonra dosyaları sunucuya kopyalayın (PowerShell):
 ```
 cd C:\Projeler\QuantBIST
 .venv\Scripts\python -m core.backup
-scp data\ledger.csv data\paper_orders.csv data\watchlist.json data\signal_log.csv data\equity_log.csv data\alerts_log.csv data\market.db kullanici@sunucu:QuantBIST/data/
+scp data\ledger.csv data\paper_orders.csv data\watchlist.json data\signal_log.csv data\equity_log.csv data\equity_log_marks.csv data\alerts_log.csv data\market.db kullanici@sunucu:QuantBIST/data/
 ```
 
 Sunucuda klasörleri konteyner kullanıcısına (uid 1000) verin:
