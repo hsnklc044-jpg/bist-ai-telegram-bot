@@ -69,14 +69,34 @@ class LateTradeTest(unittest.TestCase):
         got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 20000, 2)], entries)
         self.assertEqual(got, [1.0, 1.0])
 
+    def test_a_share_swap_typed_late_moves_no_money(self):
+        # 100 A sold and 110 B bought for the same money on the 22nd, both typed after the record
+        for close in (110.0, 90.0):
+            with self.subTest(close=close):
+                self.path.unlink(missing_ok=True)
+                marks_path(self.path).unlink(missing_ok=True)
+                entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                           Entry(date(2026, 12, 22), "real", "THYAO.IS", "sell", 100, close, id=2),
+                           Entry(date(2026, 12, 22), "real", "ASELS.IS", "buy", close, 100.0, id=3)]
+                got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 100 * close, 1),
+                                   (date(2026, 12, 23), 100 * close, 3)], entries)
+                self.assertEqual(got, [1.0, close / 100, close / 100])
+
+    def test_the_fee_of_a_late_buy_is_a_cost_on_the_day_it_is_seen(self):
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 100, 100.0, fee=50.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
+                           (date(2026, 12, 23), 20000, 2)], entries)
+        self.assertEqual(got, [1.0, 1.0, round(20000 / 20050, 6)])
+
     def test_a_late_buy_and_its_late_sale_keep_the_gain_between_them(self):
-        # bought at 100 and sold at 110 on the 22nd, both typed after the record: 1000 earned on 20000
+        # bought at 100 and sold at 110 on the 22nd, both typed after the record: 1000 earned on 10000
         entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
                    Entry(date(2026, 12, 22), "real", "ASELS.IS", "buy", 100, 100.0, id=2),
                    Entry(date(2026, 12, 22), "real", "ASELS.IS", "sell", 100, 110.0, id=3)]
         got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
                            (date(2026, 12, 23), 10000, 3)], entries)
-        self.assertEqual(got, [1.0, 1.0, 1.05])
+        self.assertEqual(got, [1.0, 1.0, 1.1])
 
     def test_rows_without_a_mark_keep_the_date_rule(self):
         entries = [Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 50, 100.0, id=1)]
