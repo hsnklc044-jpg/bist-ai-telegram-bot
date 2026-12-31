@@ -11,7 +11,7 @@ import pandas as pd
 from core.infrastructure.exceptions import PersonalFileError
 from core.ledger.book import Entry
 from core.reports import weekly_series as ws
-from core.reports.daily import performance_index, read_equity, record_equity
+from core.reports.daily import marks_path, performance_index, read_equity, record_equity
 
 
 class LateTradeTest(unittest.TestCase):
@@ -38,6 +38,45 @@ class LateTradeTest(unittest.TestCase):
         got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
                            (date(2026, 12, 23), 20000, 2)], entries)
         self.assertEqual(got, [1.0, 1.0, 1.0])
+
+    def test_a_late_buy_ends_where_a_buy_typed_in_time_ends(self):
+        # auditor's K-4: 100 shares, 100 more bought at the close of the 22nd, typed after that day's record
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1)]
+        for close in (90.0, 97.0, 100.0, 103.0, 110.0):
+            with self.subTest(close=close):
+                self.path.unlink(missing_ok=True)
+                marks_path(self.path).unlink(missing_ok=True)
+                bought = [*entries, Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 100, close, id=2)]
+                late = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 100 * close, 1),
+                                    (date(2026, 12, 23), 200 * close, 2)], bought)
+                in_time = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 200 * close, 2),
+                                       (date(2026, 12, 23), 200 * close, 2)], bought)
+                self.assertEqual(late, in_time)
+
+    def test_a_buy_typed_several_records_late_ends_where_it_should(self):
+        # bought at 103, typed three records later at 106: the total is 21200 / (10000 + 10300)
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 100, 103.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10300, 1),
+                           (date(2026, 12, 23), 10400, 1), (date(2026, 12, 24), 10500, 1),
+                           (date(2026, 12, 25), 21200, 2)], entries)
+        self.assertEqual(got[-1], round(21200 / 20300, 6))
+        self.assertGreater(min(got), 0.99)  # no false loss on the days between
+
+    def test_a_buy_of_the_first_record_day_typed_later_is_no_gain(self):
+        entries = [Entry(date(2026, 12, 18), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=2)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 20000, 2)], entries)
+        self.assertEqual(got, [1.0, 1.0])
+
+    def test_a_late_buy_and_its_late_sale_keep_the_gain_between_them(self):
+        # bought at 100 and sold at 110 on the 22nd, both typed after the record: 1000 earned on 20000
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "ASELS.IS", "buy", 100, 100.0, id=2),
+                   Entry(date(2026, 12, 22), "real", "ASELS.IS", "sell", 100, 110.0, id=3)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
+                           (date(2026, 12, 23), 10000, 3)], entries)
+        self.assertEqual(got, [1.0, 1.0, 1.05])
 
     def test_rows_without_a_mark_keep_the_date_rule(self):
         entries = [Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 50, 100.0, id=1)]
