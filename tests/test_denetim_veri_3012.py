@@ -82,6 +82,15 @@ class LateTradeTest(unittest.TestCase):
                                    (date(2026, 12, 23), 100 * close, 3)], entries)
                 self.assertEqual(got, [1.0, close / 100, close / 100])
 
+    def test_trades_of_one_day_typed_on_different_evenings_stay_apart(self):
+        # a buy typed after the first record and a sale typed after the second: neither is a gain
+        entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
+                   Entry(date(2026, 12, 22), "real", "ASELS.IS", "buy", 100, 100.0, id=2),
+                   Entry(date(2026, 12, 22), "real", "THYAO.IS", "sell", 50, 100.0, id=3)]
+        got = self.growth([(date(2026, 12, 21), 10000, 1), (date(2026, 12, 22), 10000, 1),
+                           (date(2026, 12, 23), 20000, 2), (date(2026, 12, 24), 15000, 3)], entries)
+        self.assertEqual(got, [1.0, 1.0, 1.0, 1.0])
+
     def test_the_fee_of_a_late_buy_is_a_cost_on_the_day_it_is_seen(self):
         entries = [Entry(date(2026, 12, 21), "real", "THYAO.IS", "buy", 100, 100.0, id=1),
                    Entry(date(2026, 12, 22), "real", "THYAO.IS", "buy", 100, 100.0, fee=50.0, id=2)]
